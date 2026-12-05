@@ -21,6 +21,9 @@ Fitur yang harus ada:
 | 4 | **Service Stack (service control)** | Lihat status & start/stop/restart layanan milik pelanggan (web, PHP, dsb.) |
 | 5 | **Manage FTP** | Buat/hapus/ganti password akun FTP agar pelanggan bisa memindahkan file dari komputer lokal ke server |
 | 6 | **Provisioning Logs** | Riwayat semua aktivitas (siapa, melakukan apa, kapan, berhasil/gagal) |
+| 7 | **DNS (otomatis)** | Record DNS dibuat otomatis lewat Cloudflare API saat domain ditambah; admin juga bisa tambah record manual (TXT, MX, dll.) |
+
+> Keputusan tim: **tidak ada fitur ganti server** (hanya 1 mini PC).
 
 Tahap saat ini: **backend (REST API) dulu**, frontend menyusul.
 
@@ -43,6 +46,7 @@ Tahap saat ini: **backend (REST API) dulu**, frontend menyusul.
 │   Backend API (FastAPI) ──► Docker Engine (lewat Docker SDK)           │
 │        │                ──► MariaDB (DB panel + DB pelanggan)          │
 │        │                ──► Pure-FTPd (akun FTP virtual)               │
+│        │                ──► Cloudflare API (record DNS + tunnel)       │
 │        └── tulis semua aksi ke tabel provisioning_logs                 │
 │                                                                        │
 │   ┌── tenant1 (cpus=1.5, mem=2g) ──┐  ┌── tenant2 (cpus=1.5, mem=2g) ─┐│
@@ -84,6 +88,7 @@ Disk tiap tenant dibatasi dengan kuota (lihat `TENANT_DISK_QUOTA_MB`).
 | Kontainer | Docker Engine + Docker SDK for Python (`docker`) |
 | Web server/proxy | Nginx |
 | FTP | Pure-FTPd (virtual users, mode FTPS) |
+| DNS & akses publik | Cloudflare (DNS + Cloudflare Tunnel), diakses lewat Cloudflare API |
 | Auth | JWT (access token) + password hash bcrypt/argon2 |
 | Testing | pytest + httpx |
 | Lint/format | ruff |
@@ -108,7 +113,7 @@ Komputasi-Awan/
 │   │   ├── models/         # tabel: user, tenant, domain, db, ftp, log
 │   │   ├── schemas/        # Pydantic request/response
 │   │   ├── routers/        # 1 file per fitur: files.py, domains.py, databases.py,
-│   │   │                   #   services.py, ftp.py, logs.py, auth.py, tenants.py
+│   │   │                   #   services.py, ftp.py, dns.py, logs.py, auth.py, tenants.py
 │   │   ├── services/       # logika bisnis per fitur
 │   │   ├── provisioners/   # SATU-SATUNYA tempat yang menyentuh sistem
 │   │   │   ├── base.py     #   (docker, nginx, mariadb, ftp, filesystem)
@@ -116,6 +121,7 @@ Komputasi-Awan/
 │   │   │   ├── nginx.py
 │   │   │   ├── mariadb.py
 │   │   │   ├── ftp.py
+│   │   │   ├── cloudflare.py # record DNS + hostname tunnel
 │   │   │   └── dryrun.py   # versi palsu untuk development di laptop
 │   │   └── core/           # security (JWT, hash), dependency, error handler
 │   ├── alembic/            # migrasi database
@@ -146,13 +152,14 @@ Semua endpoint diawali `/api/v1`. Role: `admin` (bisa semua tenant) dan
 | | `GET /tenants/{id}/files/download?path=` | Download |
 | | `POST /tenants/{id}/files/mkdir` · `/rename` | Buat folder / rename |
 | | `DELETE /tenants/{id}/files?path=` | Hapus |
-| Domain | `GET/POST /tenants/{id}/domains`, `DELETE /domains/{id}` | Tulis vhost Nginx → `nginx -t` → reload |
+| Domain | `GET/POST /tenants/{id}/domains`, `DELETE /domains/{id}` | Tulis vhost Nginx → `nginx -t` → reload → buat CNAME ke tunnel (rollback jika gagal) |
 | Database | `GET/POST /tenants/{id}/databases`, `DELETE /databases/{id}` | Buat DB + user + GRANT |
 | | `POST /databases/{id}/reset-password` | |
 | Service | `GET /tenants/{id}/services` | Status container (running/stopped, CPU, RAM) |
 | | `POST /tenants/{id}/services/{name}/{start\|stop\|restart}` | |
 | FTP | `GET/POST /tenants/{id}/ftp-accounts`, `DELETE /ftp-accounts/{id}` | |
 | | `POST /ftp-accounts/{id}/reset-password` | |
+| DNS | `GET/POST /tenants/{id}/dns-records`, `DELETE /dns-records/{id}` | Lewat Cloudflare API; record otomatis dibuat saat domain ditambah |
 | Logs | `GET /logs?tenant_id=&action=&status=&page=` | Riwayat aktivitas, ada paginasi |
 
 Format error seragam:
@@ -171,6 +178,8 @@ tenants          (id, name, slug, container_id, cpu_limit, mem_limit_mb,
 domains          (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases (id, tenant_id, db_name UNIQUE, db_user, created_at)
 ftp_accounts     (id, tenant_id, username UNIQUE, home_dir, created_at)
+dns_records      (id, tenant_id, domain_id NULL, cf_record_id, type, name, content,
+                  ttl, proxied, source [auto|manual], created_at)
 provisioning_logs(id, user_id, tenant_id, action, target, status
                   [pending|success|failed], message, created_at)
 ```
@@ -202,6 +211,9 @@ Panel ini menjalankan perintah sistem, jadi kesalahan kecil = server bisa diambi
    nginx, dsb.) lewat aturan `sudoers` yang dibatasi ke perintah tertentu saja.
 8. Password user/DB/FTP di-hash (panel) atau dibuat acak; jangan disimpan plaintext.
 9. Gunakan FTPS (FTP over TLS), bukan FTP polos, saat di server asli.
+10. Token Cloudflare API hanya di `.env`, dengan izin minimal (Zone:DNS:Edit untuk
+    zona yang dipakai + Cloudflare Tunnel:Edit). Customer hanya boleh mengubah
+    record di domain miliknya; validasi tipe record (A, AAAA, CNAME, TXT, MX).
 
 ---
 
@@ -267,6 +279,7 @@ ruff check . && ruff format .
 | Database (MariaDB) | _(nama)_ |
 | Service Control (Docker) | _(nama)_ |
 | FTP | _(nama)_ |
+| DNS (Cloudflare) | _(nama)_ |
 | Infra server (mini PC, jaringan, tunnel) | _(nama)_ |
 
 ---
@@ -276,11 +289,11 @@ ruff check . && ruff format .
 1. **Minggu 1 — Fondasi**: struktur folder, FastAPI jalan, koneksi MariaDB,
    Alembic, auth JWT, model `users` & `tenants`, `provisioning_logs`, provisioner `dryrun`.
 2. **Minggu 2 — Fitur inti**: Files, Domain, Database (mode dryrun + test).
-3. **Minggu 3 — Fitur lanjutan**: Service Control, FTP, filter & paginasi Logs.
+3. **Minggu 3 — Fitur lanjutan**: Service Control, FTP, DNS (dryrun), filter & paginasi Logs.
 4. **Minggu 4 — Server asli**: install Ubuntu di mini PC, Docker, Nginx,
-   Pure-FTPd, provisioner mode `docker`, uji dengan 2 tenant, batas CPU/RAM.
-5. **Minggu 5 — Frontend & demo**: dashboard, domain publik (Cloudflare Tunnel),
-   SSL, laporan & presentasi.
+   Pure-FTPd, Cloudflare Tunnel, provisioner mode `docker` + DNS Cloudflare,
+   uji dengan 2 tenant, batas CPU/RAM.
+5. **Minggu 5 — Frontend & demo**: dashboard, SSL, laporan & presentasi.
 
 ---
 
