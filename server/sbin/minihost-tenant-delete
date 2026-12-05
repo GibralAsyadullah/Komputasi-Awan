@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Menghapus tenant beserta SEMUA datanya (website, domain, akun FTP).
+# Database MariaDB tenant dihapus oleh backend panel, bukan skrip ini.
+# Pemakaian: minihost-tenant-delete <slug> --yes
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+slug=${1:-}
+validate_slug "$slug"
+require_tenant "$slug"
+[[ ${2:-} == --yes ]] || die "tambahkan --yes untuk konfirmasi (semua data tenant akan hilang)"
+home=$(tenant_home "$slug")
+
+info "menghentikan php-fpm-tenant@$slug"
+systemctl disable --now "php-fpm-tenant@$slug.service" || true
+rm -rf "/etc/systemd/system/php-fpm-tenant@$slug.service.d"
+rm -f "/etc/php/$PHP_VERSION/fpm/tenants/$slug.conf"
+systemctl daemon-reload
+
+info "menghapus domain milik $slug"
+shopt -s nullglob
+for f in /etc/nginx/sites-available/minihost-*.conf; do
+  if grep -qx "# minihost-tenant: $slug" "$f"; then
+    rm -f "/etc/nginx/sites-enabled/$(basename "$f")" "$f"
+  fi
+done
+nginx -t && systemctl reload nginx
+
+info "menghapus akun FTP milik $slug"
+while read -r ftpuser ftpdir _; do
+  [[ $ftpdir == "$home"/* || $ftpdir == "$home" ]] && pure-pw userdel "$ftpuser" -m
+done < <(pure-pw list 2>/dev/null || true)
+
+info "menghapus user dan folder $slug"
+pkill -u "$slug" || true
+userdel --remove "$slug" 2>/dev/null || true
+rm -rf "$home"
+rm -f "$MH_TENANTS_DIR/$slug"
+info "tenant $slug dihapus"

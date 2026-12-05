@@ -1,18 +1,16 @@
 # Komputasi-Awan
 
-Final project Komputasi Awan: panel web hosting mini (PHP native) untuk 2 pelanggan
-di 1 mini PC. Panduan lengkap untuk tim ada di [CLAUDE.md](CLAUDE.md).
+Final project Komputasi Awan: panel web hosting mini (PHP native, Linux murni tanpa Docker)
+untuk 2 pelanggan di 1 mini PC (i5 gen 4, 4 thread).
 
-## Mulai cepat (tahap 1)
+- Panduan tim & aturan kode: [CLAUDE.md](CLAUDE.md)
+- Setup mini PC / VM Ubuntu: [docs/setup-mini-pc.md](docs/setup-mini-pc.md)
 
-Butuh Docker + Docker Compose.
+## Mulai cepat (Ubuntu Server 24.04)
 
 ```bash
-cp .env.example .env    # isi semua password
-docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+sudo bash server/setup-server.sh panel.domainkita.com
+sudo minihost-tenant-create tenant1
+sudo minihost-domain-add tenant1 tokokopi.test
+curl -H "Host: tokokopi.test" http://127.0.0.1/
 ```
-
-- tenant1 → http://localhost:8081
-- tenant2 → http://localhost:8082
-
-Halaman tersebut menampilkan versi PHP, koneksi ke database tenant, dan uji isolasi.

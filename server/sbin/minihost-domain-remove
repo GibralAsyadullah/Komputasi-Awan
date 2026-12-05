@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Menghapus domain milik tenant.
+# Pemakaian: minihost-domain-remove <slug> <domain>
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+slug=${1:-}; domain=${2:-}
+validate_slug "$slug"
+require_tenant "$slug"
+validate_domain "$domain"
+avail="/etc/nginx/sites-available/minihost-$domain.conf"
+[[ -f $avail ]] || die "domain $domain tidak ditemukan"
+grep -qx "# minihost-tenant: $slug" "$avail" || die "domain $domain bukan milik $slug"
+
+rm -f "/etc/nginx/sites-enabled/minihost-$domain.conf" "$avail"
+nginx -t && systemctl reload nginx
+info "domain $domain dihapus"

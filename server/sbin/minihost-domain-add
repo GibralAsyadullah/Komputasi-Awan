@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Menambah domain/subdomain untuk tenant: membuat vhost Nginx lalu reload.
+# Pemakaian: minihost-domain-add <slug> <domain> [folder_di_public_html]
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+slug=${1:-}; domain=${2:-}; rel=${3:-}
+validate_slug "$slug"
+require_tenant "$slug"
+validate_domain "$domain"
+validate_relpath "$rel"
+
+home=$(tenant_home "$slug")
+docroot="$home/public_html${rel:+/$rel}"
+avail="/etc/nginx/sites-available/minihost-$domain.conf"
+enabled="/etc/nginx/sites-enabled/minihost-$domain.conf"
+[[ -e $avail ]] && die "domain $domain sudah terdaftar"
+
+if [[ ! -d $docroot ]]; then
+  # Folder dibuat oleh user tenant (bukan root) dan mewarisi ACL public_html.
+  runuser -u "$slug" -- mkdir -p "$docroot"
+fi
+
+render_template "$MH_TEMPLATES/nginx-vhost.conf" "$avail" "SLUG=$slug" "DOMAIN=$domain" "DOCROOT=$docroot"
+chmod 0644 "$avail"
+ln -s "$avail" "$enabled"
+
+if ! nginx -t 2>/tmp/minihost-nginx-test.$$; then
+  rm -f "$enabled" "$avail"          # rollback
+  cat /tmp/minihost-nginx-test.$$ >&2; rm -f /tmp/minihost-nginx-test.$$
+  die "konfigurasi nginx gagal, perubahan dibatalkan"
+fi
+rm -f /tmp/minihost-nginx-test.$$
+systemctl reload nginx
+info "domain $domain → $docroot aktif"

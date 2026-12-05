@@ -8,8 +8,8 @@ bekerja di repositori ini. Baca sampai selesai sebelum menulis kode.
 ## 1. Ringkasan Proyek
 
 Final project mata kuliah **Komputasi Awan**: membangun **panel web hosting
-sederhana** (mirip cPanel versi mini) yang berjalan di **1 mini PC (4 core)**
-dan melayani **2 pelanggan (tenant)**.
+sederhana** (mirip cPanel versi mini) yang berjalan di **1 mini PC
+(Intel i5 gen 4, 4 thread)** dan melayani **2 pelanggan (tenant)**.
 
 Fitur yang harus ada:
 
@@ -18,14 +18,15 @@ Fitur yang harus ada:
 | 1 | **Files** | File manager: lihat, upload, download, rename, hapus, buat folder di direktori website pelanggan |
 | 2 | **Domain** | Tambah/hapus domain atau subdomain, otomatis membuat konfigurasi Nginx (virtual host) |
 | 3 | **Database** | Buat/hapus database MariaDB + user database milik pelanggan |
-| 4 | **Service Stack (service control)** | Lihat status & start/stop/restart layanan milik pelanggan (web, PHP) |
+| 4 | **Service Stack (service control)** | Lihat status & start/stop/restart PHP-FPM milik pelanggan |
 | 5 | **Manage FTP** | Buat/hapus/ganti password akun FTP agar pelanggan bisa memindahkan file dari komputer lokal ke server |
 | 6 | **Provisioning Logs** | Riwayat semua aktivitas (siapa, melakukan apa, kapan, berhasil/gagal) |
 | 7 | **DNS (otomatis)** | Record DNS dibuat otomatis lewat Cloudflare API saat domain ditambah; admin juga bisa tambah record manual (TXT, MX, dll.) |
 
 Keputusan tim:
-- **PHP native** (tanpa framework) dipakai untuk **website pelanggan** dan
-  **backend panel**.
+- **Linux murni, tanpa Docker.** Semua layanan dipasang langsung di Ubuntu
+  (alasan: CPU hanya 4 thread, jadi hemat resource dan mirip hosting sungguhan).
+- **PHP native** (tanpa framework) untuk **website pelanggan** dan **backend panel**.
 - **Tidak ada fitur ganti server** (hanya 1 mini PC).
 
 Tahap saat ini: **backend (REST API) dulu**, frontend menyusul.
@@ -38,46 +39,52 @@ Mockup tampilan admin: https://claude.ai/artifact/BVVrBD4L5feRnVv64ygsSz
 ```
                 Internet / Jaringan Kampus
                            │
-               Cloudflare (DNS + Cloudflare Tunnel)
-                           │
-┌──────────────────── Mini PC (Ubuntu Server 24.04) ────────────────────┐
-│                                                                        │
-│   Nginx host (reverse proxy, port 80/443)                              │
-│     ├── panel.domain.tld   ──► Backend panel (PHP native + PHP-FPM)    │
-│     ├── domain-pelanggan-1 ──► container tenant1-web                   │
-│     └── domain-pelanggan-2 ──► container tenant2-web                   │
-│                                                                        │
-│   Backend panel (PHP) ──► Docker Engine API (unix socket, via curl)    │
-│        │              ──► MariaDB (DB panel + DB pelanggan)            │
-│        │              ──► Pure-FTPd (akun FTP virtual)                 │
-│        │              ──► Cloudflare API (record DNS + tunnel)         │
-│        └── tulis semua aksi ke tabel provisioning_logs                 │
-│                                                                        │
-│   ┌──── tenant1 (total 1.5 core, 2 GB) ───┐ ┌── tenant2 (sama) ───────┐│
-│   │ tenant1-web : nginx                   │ │ tenant2-web : nginx     ││
-│   │ tenant1-php : php-fpm 8.3 (native)    │ │ tenant2-php : php-fpm   ││
-│   │ jaringan sendiri: tenant1_net         │ │ tenant2_net             ││
-│   │ folder: /srv/tenants/tenant1/public_html │ /srv/tenants/tenant2/...││
-│   └───────────────────────────────────────┘ └─────────────────────────┘│
-└────────────────────────────────────────────────────────────────────────┘
+     Cloudflare (DNS + Tunnel, HTTP/HTTPS)      LAN / port forward (FTP)
+                           │                              │
+┌──────────── Mini PC: Ubuntu Server 24.04 (i5 gen 4, 4 thread) ────────────┐
+│                                                                           │
+│  Nginx (port 80/443)                                                      │
+│    ├── panel.domain  ──► PHP-FPM pool "panel" (user panel) → backend PHP  │
+│    ├── tokokopi.test ──► php-fpm-tenant@tenant1 (user tenant1)            │
+│    └── studiolensa…  ──► php-fpm-tenant@tenant2 (user tenant2)            │
+│                                                                           │
+│  Backend panel (user "panel")                                             │
+│    ├── sudo -n /usr/local/sbin/minihost-*  → user Linux, vhost, PHP-FPM,  │
+│    │                                         systemctl, akun FTP          │
+│    ├── PDO → MariaDB (DB panel + DB tenant, user panel_admin)             │
+│    ├── fungsi file PHP → /home/<slug>/public_html (lewat ACL)             │
+│    ├── curl → Cloudflare API (DNS)                                        │
+│    └── catat semua aksi ke tabel provisioning_logs                        │
+│                                                                           │
+│  Pure-FTPd (akun virtual, chroot ke public_html, wajib TLS)               │
+│                                                                           │
+│  /home/tenant1  (user tenant1, 750)     /home/tenant2  (user tenant2, 750)│
+│    public_html/ logs/ tmp/ sessions/      public_html/ logs/ tmp/ ...     │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Alokasi resource (4 core)
+### Cara memisahkan pelanggan (isolasi)
 
-| Komponen | CPU | RAM (contoh jika total 8 GB) |
-|----------|-----|------------------------------|
-| Sistem + Nginx host + backend panel + MariaDB + FTP | ±1 core | ±3 GB |
-| Tenant 1 (php 1.25 core/1536 MB + web 0.25 core/512 MB) | 1.5 core | 2 GB |
-| Tenant 2 (sama) | 1.5 core | 2 GB |
+| Kebutuhan | Cara di Linux murni |
+|---|---|
+| Pemisahan file | 1 **user Linux** per tenant, home `/home/<slug>` mode 750 (owner tenant, group www-data) |
+| PHP | 1 **instance PHP-FPM** per tenant (`php-fpm-tenant@<slug>.service`), berjalan sebagai user tenant, `open_basedir` + `disable_functions` |
+| Batas CPU/RAM | **systemd/cgroups**: `CPUQuota=150%`, `MemoryMax=2048M` di drop-in service tenant |
+| Batas disk | **quota** Linux (`setquota`) pada partisi `/home` |
+| Akses panel ke file tenant | **ACL** (`setfacl`): user `panel` boleh baca/tulis `public_html` |
+| FTP | Akun virtual Pure-FTPd dipetakan ke UID tenant, chroot ke folder tenant |
+| Database | User MariaDB per tenant, hanya punya hak di database miliknya |
 
-Batas diterapkan lewat opsi Docker `cpus` dan `mem_limit` (lihat
-`infra/docker-compose.yml`). Disk tiap tenant dibatasi kuota (`TENANT_DISK_QUOTA_MB`).
+### Alokasi resource (4 thread)
 
-### Kenapa Docker per tenant?
-- Isolasi antar pelanggan: file, proses, dan jaringan tidak saling terlihat.
-- Batas CPU/RAM mudah diatur → sesuai materi komputasi awan (virtualisasi, multi-tenancy).
-- Fitur **Service Control** cukup memanggil start/stop/restart container.
-- Tenant gampang dihapus/dibuat ulang saat demo.
+| Komponen | CPU | RAM (contoh total 8 GB) |
+|----------|-----|-------------------------|
+| Sistem + Nginx + MariaDB + Pure-FTPd + panel | ±1 thread (tidak dibatasi) | ±3–4 GB |
+| PHP tenant1 | `CPUQuota=150%` | 2 GB |
+| PHP tenant2 | `CPUQuota=150%` | 2 GB |
+
+Catatan: batas di atas berlaku untuk proses PHP tenant. Nginx dan MariaDB dipakai
+bersama dan tidak dibatasi per tenant.
 
 ---
 
@@ -85,20 +92,21 @@ Batas diterapkan lewat opsi Docker `cpus` dan `mem_limit` (lihat
 
 | Bagian | Pilihan |
 |--------|---------|
-| OS server | Ubuntu Server 24.04 LTS |
-| Website pelanggan | **PHP 8.3 native** (php-fpm) + Nginx, di container per tenant |
+| OS server | Ubuntu Server 24.04 LTS (langsung di mini PC, tanpa Docker) |
+| Website pelanggan | **PHP 8.3 native** (PHP-FPM per tenant) + Nginx |
 | Backend panel | **PHP 8.3 native**, tanpa framework (tidak pakai Laravel/CodeIgniter/Slim) |
 | Akses database | PDO (`pdo_mysql`) dengan prepared statement |
 | Migrasi | File `.sql` berurutan + skrip `backend/scripts/migrate.php` |
-| Database | MariaDB 11 (database `panel` + database per tenant berawalan `tenantX_`) |
-| Kontainer | Docker Engine, dikontrol lewat **Docker Engine API** (curl ke unix socket) |
-| Web server/proxy | Nginx |
-| FTP | Pure-FTPd (virtual users, mode FTPS) |
+| Database | MariaDB 10.11 dari repo Ubuntu (database `panel` + database tenant berawalan `<slug>_`) |
+| Provisioning sistem | Skrip bash `server/sbin/minihost-*`, dipanggil backend lewat `sudo` terbatas |
+| Isolasi & batas | User Linux, ACL, systemd (cgroups), quota |
+| Web server | Nginx |
+| FTP | Pure-FTPd (akun virtual PureDB, FTPS wajib) |
 | DNS & akses publik | Cloudflare (DNS + Cloudflare Tunnel), lewat Cloudflare API (curl) |
 | Auth | Token acak (`random_bytes`) yang disimpan dalam bentuk hash + `password_hash()` untuk password |
 | Composer | Hanya untuk autoload PSR-4 dan PHPUnit (dev). Tidak ada library framework |
-| Testing | PHPUnit |
-| Gaya kode | PSR-12, `declare(strict_types=1);` di setiap file |
+| Testing | PHPUnit (backend), uji manual skrip di VM Ubuntu |
+| Gaya kode | PHP: PSR-12 + `declare(strict_types=1);`. Bash: `set -euo pipefail` |
 
 ---
 
@@ -108,43 +116,48 @@ Batas diterapkan lewat opsi Docker `cpus` dan `mem_limit` (lihat
 Komputasi-Awan/
 ├── CLAUDE.md
 ├── README.md
-├── .env.example                 # contoh variabel lingkungan (JANGAN commit .env)
-├── infra/                       # ✅ sudah ada (tahap 1)
-│   ├── docker-compose.yml       # MariaDB + 2 tenant (nginx + php-fpm) untuk dev
-│   ├── tenant-image/
-│   │   ├── Dockerfile           # image PHP native untuk tenant (pdo_mysql, mysqli)
-│   │   ├── php-tenant.ini       # open_basedir, disable_functions, batas upload
-│   │   └── nginx-site.conf      # vhost default container web tenant
-│   ├── mariadb/init/            # buat DB + user tiap tenant saat pertama kali
-│   └── dev-tenants/tenantX/public_html/   # contoh website tenant (index.php)
-├── backend/                     # ⏳ belum dibuat (panel, PHP native)
-│   ├── public/
-│   │   └── index.php            # front controller: semua request /api/v1/* masuk sini
-│   ├── src/
-│   │   ├── bootstrap.php        # autoload, baca .env, error handler → JSON
-│   │   ├── Config.php
-│   │   ├── Database.php         # koneksi PDO
-│   │   ├── Router.php           # router sederhana (method + pola path)
-│   │   ├── Http/                # Request.php, Response.php (json)
-│   │   ├── Middleware/          # Auth.php (cek token), TenantAccess.php (cek hak tenant)
-│   │   ├── Controllers/         # 1 file per fitur: AuthController, TenantController,
-│   │   │                        #   FileController, DomainController, DatabaseController,
-│   │   │                        #   ServiceController, FtpController, DnsController, LogController
-│   │   ├── Services/            # logika bisnis per fitur
-│   │   ├── Provisioners/        # SATU-SATUNYA tempat yang menyentuh sistem
-│   │   │   ├── Contracts/       # interface: Docker, Nginx, MariaDb, Ftp, Cloudflare, Filesystem
-│   │   │   ├── Real/            # implementasi asli (Docker API, nginx, mariadb, pure-ftpd, ...)
-│   │   │   ├── DryRun/          # versi palsu untuk laptop (hanya mencatat)
-│   │   │   └── ProvisionerFactory.php   # pilih Real / DryRun dari PROVISIONER_MODE
-│   │   └── Support/             # Validator.php, ProvisioningLogger.php
-│   ├── migrations/              # 001_create_users.sql, 002_create_tenants.sql, ...
-│   ├── scripts/migrate.php      # jalankan migrasi yang belum dijalankan
-│   ├── templates/nginx/         # template vhost untuk domain tenant
-│   ├── tests/                   # PHPUnit
-│   └── composer.json
-├── scripts/                     # skrip setup server (install docker, nginx, sudoers, dll.)
-└── docs/                        # diagram, laporan, dokumentasi API
+├── .env.example                 # contoh konfigurasi backend (JANGAN commit .env)
+├── docs/
+│   └── setup-mini-pc.md         # ✅ panduan instal Ubuntu + setup server
+├── server/                      # ✅ sudah ada & teruji di Ubuntu 24.04
+│   ├── setup-server.sh          # setup awal mini PC (sekali, idempotent)
+│   ├── lib/common.sh            # validasi input & fungsi bersama skrip
+│   ├── sbin/                    # dipasang ke /usr/local/sbin, dipanggil panel via sudo
+│   │   ├── minihost-tenant-create   <slug> [cpu%] [ram_mb] [disk_mb]
+│   │   ├── minihost-tenant-delete   <slug> --yes
+│   │   ├── minihost-service         <slug> start|stop|restart|status
+│   │   ├── minihost-domain-add      <slug> <domain> [folder]
+│   │   ├── minihost-domain-remove   <slug> <domain>
+│   │   └── minihost-ftp             add|passwd|del <ftpuser> <slug> [folder]  (password via stdin)
+│   ├── templates/               # php-fpm-tenant.conf, nginx-vhost.conf, index.php
+│   └── systemd/php-fpm-tenant@.service
+└── backend/                     # ⏳ belum dibuat (panel, PHP native)
+    ├── public/index.php         # front controller: semua request /api/v1/* masuk sini
+    ├── src/
+    │   ├── bootstrap.php        # autoload, baca .env, error handler → JSON
+    │   ├── Config.php
+    │   ├── Database.php         # koneksi PDO
+    │   ├── Router.php           # router sederhana (method + pola path)
+    │   ├── Http/                # Request.php, Response.php (json)
+    │   ├── Middleware/          # Auth.php (cek token), TenantAccess.php (cek hak tenant)
+    │   ├── Controllers/         # AuthController, TenantController, FileController,
+    │   │                        #   DomainController, DatabaseController, ServiceController,
+    │   │                        #   FtpController, DnsController, LogController
+    │   ├── Services/            # logika bisnis per fitur
+    │   ├── Provisioners/        # SATU-SATUNYA tempat yang menyentuh sistem
+    │   │   ├── Contracts/       # interface: Tenant, Domain, Service, Ftp, MariaDb, Files, Cloudflare
+    │   │   ├── Live/            # implementasi asli (sudo minihost-*, PDO admin, curl)
+    │   │   ├── DryRun/          # versi palsu untuk laptop (hanya mencatat)
+    │   │   ├── CommandRunner.php        # proc_open([...]) + stdin, satu-satunya pemanggil program
+    │   │   └── ProvisionerFactory.php   # pilih Live / DryRun dari PROVISIONER_MODE
+    │   └── Support/             # Validator.php, ProvisioningLogger.php
+    ├── migrations/              # 001_create_users.sql, 002_create_tenants.sql, ...
+    ├── scripts/migrate.php
+    ├── tests/                   # PHPUnit
+    └── composer.json
 ```
+
+Di server, kode backend dipasang di `/opt/minihost/backend` (milik user `panel`).
 
 ---
 
@@ -154,25 +167,19 @@ Semua endpoint diawali `/api/v1`, request & response berformat JSON.
 Role: `admin` (bisa semua tenant) dan `customer` (hanya tenant miliknya sendiri).
 Login → dapat token → kirim di header `Authorization: Bearer <token>`.
 
-| Fitur | Method & Path | Keterangan |
-|-------|---------------|-----------|
-| Auth | `POST /auth/login` | Kembalikan token |
-| | `POST /auth/logout` · `GET /auth/me` | |
-| Tenant (admin) | `GET/POST /tenants`, `DELETE /tenants/{id}` | Buat tenant = buat container + folder + kuota |
-| Files | `GET /tenants/{id}/files?path=` | List isi folder |
-| | `POST /tenants/{id}/files/upload` | Upload (multipart) |
-| | `GET /tenants/{id}/files/download?path=` | Download |
-| | `POST /tenants/{id}/files/mkdir` · `/rename` | Buat folder / rename |
-| | `DELETE /tenants/{id}/files?path=` | Hapus |
-| Domain | `GET/POST /tenants/{id}/domains`, `DELETE /domains/{id}` | Tulis vhost Nginx → `nginx -t` → reload → buat CNAME ke tunnel (rollback jika gagal) |
-| Database | `GET/POST /tenants/{id}/databases`, `DELETE /databases/{id}` | Buat DB + user + GRANT |
-| | `POST /databases/{id}/reset-password` | |
-| Service | `GET /tenants/{id}/services` | Status container (running/stopped, CPU, RAM) |
-| | `POST /tenants/{id}/services/{name}/{start\|stop\|restart}` | |
-| FTP | `GET/POST /tenants/{id}/ftp-accounts`, `DELETE /ftp-accounts/{id}` | |
-| | `POST /ftp-accounts/{id}/reset-password` | |
-| DNS | `GET/POST /tenants/{id}/dns-records`, `DELETE /dns-records/{id}` | Lewat Cloudflare API; record otomatis dibuat saat domain ditambah |
-| Logs | `GET /logs?tenant_id=&action=&status=&page=` | Riwayat aktivitas, ada paginasi |
+| Fitur | Method & Path | Di belakangnya |
+|-------|---------------|----------------|
+| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | tabel `users`, `api_tokens` |
+| Tenant (admin) | `GET/POST /tenants`, `DELETE /tenants/{id}` | `minihost-tenant-create` / `-delete` |
+| Files | `GET /tenants/{id}/files?path=` | fungsi file PHP pada `/home/<slug>/public_html` |
+| | `POST /tenants/{id}/files/upload` · `/mkdir` · `/rename` | |
+| | `GET /tenants/{id}/files/download?path=`, `DELETE /tenants/{id}/files?path=` | |
+| Domain | `GET/POST /tenants/{id}/domains`, `DELETE /domains/{id}` | `minihost-domain-add` / `-remove` (nginx -t, reload, rollback) → lalu DNS |
+| Database | `GET/POST /tenants/{id}/databases`, `DELETE /databases/{id}`, `POST /databases/{id}/reset-password` | PDO sebagai `panel_admin` |
+| Service | `GET /tenants/{id}/services`, `POST /tenants/{id}/services/{start\|stop\|restart}` | `minihost-service` |
+| FTP | `GET/POST /tenants/{id}/ftp-accounts`, `DELETE /ftp-accounts/{id}`, `POST /ftp-accounts/{id}/reset-password` | `minihost-ftp` (password via stdin) |
+| DNS | `GET/POST /tenants/{id}/dns-records`, `DELETE /dns-records/{id}` | Cloudflare API |
+| Logs | `GET /logs?tenant_id=&action=&status=&page=` | tabel `provisioning_logs` |
 
 Format error seragam:
 ```json
@@ -187,7 +194,7 @@ Format error seragam:
 users            (id, username, email, password_hash, role [admin|customer],
                   tenant_id NULL, created_at)
 api_tokens       (id, user_id, token_hash, expires_at, created_at)
-tenants          (id, name, slug, cpu_limit, mem_limit_mb, disk_quota_mb,
+tenants          (id, name, slug UNIQUE, cpu_percent, mem_mb, disk_mb,
                   status, created_at)
 domains          (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases (id, tenant_id, db_name UNIQUE, db_user, created_at)
@@ -200,91 +207,90 @@ migrations       (id, filename UNIQUE, applied_at)   -- dicatat oleh migrate.php
 ```
 
 **Setiap** aksi provisioning wajib membuat baris di `provisioning_logs`:
-status `pending` di awal → diubah ke `success`/`failed` di akhir (beserta pesan error).
+status `pending` di awal → diubah ke `success`/`failed` di akhir (beserta pesan
+error, mis. isi stderr skrip).
 
 ---
 
 ## 7. Aturan Keamanan (WAJIB)
 
-Panel ini menjalankan perintah sistem, jadi kesalahan kecil = server bisa diambil alih.
+Panel ini menjalankan perintah sebagai root lewat sudo, jadi kesalahan kecil =
+server bisa diambil alih.
 
 1. **Dilarang** memakai `exec`, `shell_exec`, `system`, `passthru`, `popen`,
-   backtick (`` `...` ``), atau menyusun perintah shell dari string input user.
-   Satu-satunya cara menjalankan program: `proc_open([...array argumen...])`
-   (tanpa shell), dan **hanya** di dalam `src/Provisioners/Real/`.
-2. **Validasi semua input** dengan regex whitelist sebelum menyentuh sistem
-   (taruh di `Support/Validator.php`):
-   - domain: `^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$`
-   - nama DB / user DB / user FTP: `^[a-z][a-z0-9_]{2,31}$`
+   backtick, atau menyusun perintah shell dari string. Satu-satunya cara
+   menjalankan program: `CommandRunner` dengan `proc_open([...array argumen...])`
+   (tanpa shell), dan hanya untuk `sudo -n /usr/local/sbin/minihost-*`.
+2. **Password tidak pernah jadi argumen** perintah (terlihat di `ps`); kirim lewat stdin.
+3. **Validasi berlapis**: backend memvalidasi (`Support/Validator.php`) **dan** skrip
+   `minihost-*` memvalidasi lagi (`server/lib/common.sh`). Pola yang sama:
+   - slug tenant, user DB, user FTP: `^[a-z][a-z0-9_]{2,31}$`
+   - domain: `^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$` (maks 253 karakter)
+   - folder di public_html: `^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$` (tanpa `..`)
    - tipe record DNS: hanya `A`, `AAAA`, `CNAME`, `TXT`, `MX`
-3. **File manager — cegah path traversal**: gabungkan path dengan root tenant,
-   lalu `realpath()` dan pastikan hasilnya diawali `root tenant + '/'`
-   (`str_starts_with`). Untuk file baru, cek `realpath()` folder induknya.
-   Tolak symlink yang keluar dari root.
-4. **Otorisasi**: customer hanya boleh mengakses `tenant_id` miliknya. Cek di
+4. **sudo dibatasi**: user `panel` hanya boleh menjalankan skrip di
+   `/etc/sudoers.d/minihost`. Skrip baru harus didaftarkan di sana dan di
+   `setup-server.sh`. Skrip tidak boleh menerima path/perintah bebas.
+5. **Kepemilikan dicek di skrip**: hapus domain/akun FTP hanya jika milik tenant
+   yang disebut (sudah diterapkan, pertahankan).
+6. **File manager — cegah path traversal**: gabungkan path dengan
+   `/home/<slug>/public_html`, `realpath()`, pastikan hasilnya diawali root + `/`
+   (`str_starts_with`). File baru: cek `realpath()` folder induknya. Tolak symlink.
+7. **Otorisasi**: customer hanya boleh mengakses `tenant_id` miliknya. Cek di
    middleware `TenantAccess`, bukan manual di tiap controller.
-5. **SQL**: selalu PDO prepared statement dengan
-   `PDO::ATTR_EMULATE_PREPARES => false`. Nama database/user (identifier) tidak
-   bisa di-bind → validasi regex dulu, lalu bungkus backtick.
-6. Rahasia (password root MariaDB, token Cloudflare) hanya di `.env`, **jangan di-commit**.
-7. Backend tidak dijalankan sebagai root. Akses yang butuh hak tinggi (reload
-   nginx, dsb.) lewat skrip khusus di `scripts/` yang diizinkan di `sudoers`
-   (perintah tertentu saja).
-8. Akses ke `/var/run/docker.sock` setara root: hanya user backend yang boleh,
-   dan socket **tidak pernah** di-mount ke container tenant.
-9. Password user panel pakai `password_hash()`/`password_verify()`. Password DB/FTP
-   dibuat acak (`random_bytes`), ditampilkan sekali, tidak disimpan plaintext.
-   Token login disimpan dalam bentuk hash (`hash('sha256', $token)`).
-10. Gunakan FTPS (FTP over TLS), bukan FTP polos, saat di server asli.
-11. Token Cloudflare API dengan izin minimal (Zone:DNS:Edit untuk zona yang dipakai
-    + Cloudflare Tunnel:Edit). Customer hanya boleh mengubah record di domain miliknya.
-12. Semua output HTML wajib `htmlspecialchars()`. Response API selalu
-    `json_encode` dengan header `Content-Type: application/json`. Batasi CORS
-    ke origin frontend saja.
-13. PHP milik tenant dibatasi `open_basedir` dan `disable_functions`
-    (`infra/tenant-image/php-tenant.ini`). Jangan dilonggarkan.
+8. **SQL**: PDO prepared statement, `PDO::ATTR_EMULATE_PREPARES => false`. Identifier
+   (nama DB/user) divalidasi regex lalu dibungkus backtick. Nama DB tenant wajib
+   berawalan `<slug>_`.
+9. Rahasia hanya di `.env` dan `/etc/minihost/secrets.env`, **jangan di-commit**.
+10. Password panel: `password_hash()`/`password_verify()`. Password DB/FTP dibuat acak
+    (`random_bytes`), ditampilkan sekali. Token login disimpan sebagai `hash('sha256', $token)`.
+11. FTP wajib TLS (sudah diatur `TLS=2` di Pure-FTPd). FTP tidak lewat Cloudflare Tunnel.
+12. Token Cloudflare API dengan izin minimal (Zone:DNS:Edit + Cloudflare Tunnel:Edit).
+13. Output HTML wajib `htmlspecialchars()`. API selalu `json_encode` +
+    `Content-Type: application/json`. CORS hanya untuk origin frontend.
+14. Jangan longgarkan `open_basedir`/`disable_functions` di
+    `server/templates/php-fpm-tenant.conf`, dan jangan ubah mode 750 home tenant.
 
 ---
 
-## 8. Mode Development (laptop) vs Production (mini PC)
+## 8. Mode Development (laptop) vs Live (mini PC)
 
 Variabel `PROVISIONER_MODE` di `.env`:
 
-- `dryrun` — default untuk laptop. Semua provisioner hanya **mencatat** apa yang
-  akan dilakukan (dan menulis ke `provisioning_logs`), tanpa menyentuh
-  Docker/Nginx/FTP/Cloudflare. Anggota tim di Windows/Mac tetap bisa mengembangkan API.
-- `docker` — dipakai di mini PC / VM Linux. Aksi benar-benar dijalankan.
+- `dryrun` — default untuk laptop (Windows/Mac/Linux). Provisioner hanya **mencatat**
+  apa yang akan dilakukan (dan menulis ke `provisioning_logs`). Cukup PHP 8.3 +
+  MariaDB/MySQL lokal (XAMPP/Laragon juga bisa).
+- `live` — di mini PC atau VM Ubuntu 24.04 yang sudah menjalankan
+  `server/setup-server.sh`. Aksi benar-benar dijalankan lewat `sudo minihost-*`.
 
-Kode di `Controllers/` dan `Services/` **tidak boleh** tahu mode mana yang
-aktif; hanya memanggil interface di `Provisioners/Contracts/` yang didapat dari
-`ProvisionerFactory`.
+Kode di `Controllers/` dan `Services/` **tidak boleh** tahu mode mana yang aktif;
+hanya memanggil interface di `Provisioners/Contracts/` dari `ProvisionerFactory`.
+
+Untuk mencoba skrip server sebelum mini PC datang, pakai VM (Multipass/VirtualBox),
+lihat `docs/setup-mini-pc.md` bagian 7.
 
 ---
 
 ## 9. Perintah Umum
 
 ```bash
-# Setup pertama kali (dari root repo)
-cp .env.example .env               # lalu isi semua password
-
-# Tahap 1: jalankan MariaDB + 2 tenant PHP native
-docker compose --env-file .env -f infra/docker-compose.yml up -d --build
-#   tenant1 → http://localhost:8081   tenant2 → http://localhost:8082
-docker compose --env-file .env -f infra/docker-compose.yml ps     # cek status
-docker compose --env-file .env -f infra/docker-compose.yml down   # matikan
-docker compose --env-file .env -f infra/docker-compose.yml down -v  # matikan + hapus data DB
+# Server (mini PC / VM Ubuntu 24.04) — lihat docs/setup-mini-pc.md
+sudo bash server/setup-server.sh panel.domainkita.com
+sudo minihost-tenant-create tenant1
+sudo minihost-domain-add tenant1 tokokopi.test
+sudo minihost-service tenant1 status
+echo 'PasswordKuat123' | sudo minihost-ftp add tenant1_upload tenant1
+bash -n server/sbin/* server/lib/common.sh server/setup-server.sh   # cek sintaks skrip
 
 # Backend panel (setelah folder backend/ dibuat)
+cp .env.example .env               # isi password DB
 cd backend
 composer install
 php scripts/migrate.php
 php -S localhost:8000 -t public    # API di http://localhost:8000/api/v1
-vendor/bin/phpunit                 # test
-find src public -name '*.php' -exec php -l {} \;   # cek sintaks
+vendor/bin/phpunit
+find src public -name '*.php' -exec php -l {} \;
 ```
-
-Catatan: file `infra/mariadb/init/` hanya dijalankan saat volume MariaDB masih
-kosong. Jika password di `.env` diubah, jalankan `down -v` lalu `up` lagi.
 
 ---
 
@@ -298,8 +304,9 @@ kosong. Jika password di `.env` diubah, jalankan `down -v` lalu `up` lagi.
   `feat(domain): tambah endpoint create domain`,
   `fix(files): cegah path traversal`, `docs: update CLAUDE.md`.
 - Setiap PR yang menambah endpoint harus menyertakan test di `backend/tests/`.
-- Perubahan skema database **wajib** lewat file migrasi baru di
-  `backend/migrations/` (jangan ubah file migrasi yang sudah di-merge).
+- Perubahan skrip `server/` harus diuji di VM Ubuntu 24.04 dan dijelaskan cara ujinya di PR.
+- Perubahan skema database **wajib** lewat file migrasi baru di `backend/migrations/`
+  (jangan ubah file migrasi yang sudah di-merge).
 
 ### Pembagian modul (isi sesuai kelompok)
 
@@ -309,26 +316,24 @@ kosong. Jika password di `.env` diubah, jalankan `down -v` lalu `up` lagi.
 | Files | _(nama)_ |
 | Domain (Nginx) | _(nama)_ |
 | Database (MariaDB) | _(nama)_ |
-| Service Control (Docker) | _(nama)_ |
-| FTP | _(nama)_ |
+| Service Control (systemd) | _(nama)_ |
+| FTP (Pure-FTPd) | _(nama)_ |
 | DNS (Cloudflare) | _(nama)_ |
-| Infra server (mini PC, jaringan, tunnel) | _(nama)_ |
+| Server mini PC (instal Ubuntu, jaringan, tunnel, skrip `server/`) | _(nama)_ |
 
 ---
 
 ## 11. Roadmap
 
 1. **Minggu 1 — Fondasi**
-   - ✅ Tahap 1: lingkungan 2 tenant PHP native + MariaDB (`infra/`).
-   - Lakukan tiap fitur **secara manual** sekali dan catat perintahnya
-     (vhost Nginx, buat DB, akun FTP, start/stop container, record DNS).
+   - ✅ Skrip server (`server/`) + panduan `docs/setup-mini-pc.md`.
+   - Semua anggota mencoba skrip di VM Ubuntu: buat 2 tenant, domain, FTP, start/stop.
    - Kerangka backend: front controller, router, PDO, migrasi, login token,
      tabel `users`, `api_tokens`, `tenants`, `provisioning_logs`, provisioner `DryRun`.
-2. **Minggu 2 — Fitur inti**: Files, Domain, Database (mode dryrun + test).
+2. **Minggu 2 — Fitur inti**: Files, Domain, Database (dryrun + test).
 3. **Minggu 3 — Fitur lanjutan**: Service Control, FTP, DNS (dryrun), filter & paginasi Logs.
-4. **Minggu 4 — Server asli**: install Ubuntu di mini PC, Docker, Nginx,
-   Pure-FTPd, Cloudflare Tunnel, provisioner mode `docker` + DNS Cloudflare,
-   uji dengan 2 tenant, batas CPU/RAM.
+4. **Minggu 4 — Server asli**: instal Ubuntu di mini PC, `setup-server.sh`, aktifkan
+   kuota, Cloudflare Tunnel, provisioner mode `live`, uji 2 tenant + batas CPU/RAM.
 5. **Minggu 5 — Frontend & demo**: dashboard (PHP native + HTML/CSS/JS), SSL,
    laporan & presentasi.
 
@@ -338,14 +343,17 @@ kosong. Jika password di `.env` diubah, jalankan `down -v` lalu `up` lagi.
 
 - Jawab & tulis komentar/dokumentasi dalam **Bahasa Indonesia**; nama variabel,
   fungsi, class, dan endpoint dalam **bahasa Inggris**.
-- **PHP native**: jangan menambahkan framework atau library pihak ketiga selain
-  PHPUnit. Composer hanya untuk autoload PSR-4.
+- **Tanpa Docker** dan **PHP native**: jangan menambahkan Docker, framework, atau
+  library pihak ketiga selain PHPUnit. Composer hanya untuk autoload PSR-4.
 - Setiap file PHP diawali `declare(strict_types=1);`, ikuti PSR-12.
 - Patuhi struktur folder di bagian 4 dan aturan keamanan di bagian 7 tanpa pengecualian.
-- Logika yang menyentuh sistem hanya di `backend/src/Provisioners/Real/`, dan
-  setiap provisioner baru harus punya pasangan di `Provisioners/DryRun/`.
+- Logika yang menyentuh sistem hanya di `backend/src/Provisioners/Live/` (lewat
+  `CommandRunner`), dan setiap provisioner baru harus punya pasangan di `DryRun/`.
+- Operasi yang butuh root ditambahkan sebagai skrip `server/sbin/minihost-*` baru
+  (validasi input di skrip, daftarkan di sudoers pada `setup-server.sh`), bukan
+  dengan memperluas izin sudo.
 - Setiap aksi provisioning baru harus menulis ke `provisioning_logs`.
 - Tambahkan/ubah test saat menambah endpoint; jalankan `vendor/bin/phpunit` dan
-  `php -l` sebelum selesai.
+  `php -l` sebelum selesai. Untuk skrip bash jalankan `bash -n`.
 - Jangan commit `.env`, file kunci, atau kredensial apa pun.
 - Jika ada keputusan arsitektur baru, perbarui file ini.
