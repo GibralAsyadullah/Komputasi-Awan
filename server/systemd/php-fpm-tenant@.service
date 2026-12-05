@@ -1,0 +1,19 @@
+# Satu instance PHP-FPM per tenant: php-fpm-tenant@<slug>.service
+# Batas CPU/RAM ada di drop-in: /etc/systemd/system/php-fpm-tenant@<slug>.service.d/limits.conf
+[Unit]
+Description=PHP-FPM tenant %i (minihost)
+After=network.target
+
+[Service]
+Type=notify
+ExecStartPre=/usr/sbin/php-fpm8.3 --test --fpm-config /etc/php/8.3/fpm/tenants/%i.conf
+ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config /etc/php/8.3/fpm/tenants/%i.conf
+ExecReload=/bin/kill -USR2 $MAINPID
+RuntimeDirectory=minihost/%i
+RuntimeDirectoryMode=0755
+Restart=on-failure
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

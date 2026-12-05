@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Database;
+use App\Http\HttpException;
+use App\Http\Request;
+use App\Http\Response;
+use App\Provisioners\ProvisionerFactory;
+use App\Services\FileService;
+use App\Services\TenantService;
+use App\Support\ProvisioningLogger;
+use App\Support\Validator;
+
+/** File manager public_html tenant. */
+final class FileController
+{
+    private function service(Request $request): FileService
+    {
+        $pdo = Database::connection();
+        $tenant = TenantService::findById($pdo, $request->intParam('id'));
+        return new FileService(
+            ProvisionerFactory::files($tenant['slug']),
+            new ProvisioningLogger($pdo),
+            (int) $request->user['id'],
+            (int) $tenant['id'],
+        );
+    }
+
+    /** GET /tenants/{id}/files?path= */
+    public function index(Request $request): Response
+    {
+        $path = Validator::filePath($request->query['path'] ?? '');
+        return Response::json(['data' => $this->service($request)->list($path)]);
+    }
+
+    /** GET /tenants/{id}/files/download?path= */
+    public function download(Request $request): Response
+    {
+        $path = Validator::filePath($request->query['path'] ?? '');
+        $file = $this->service($request)->fileForDownload($path);
+        return Response::download($file, basename($path));
+    }
+
+    /** POST /tenants/{id}/files/upload  (multipart: path, file, overwrite) */
+    public function upload(Request $request): Response
+    {
+        $dir = Validator::filePath($request->input('path', ''));
+        $file = $request->files['file'] ?? null;
+        if (!is_array($file) || is_array($file['name'] ?? null)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim satu file dengan nama field "file"', ['field' => 'file']);
+        }
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $message = match ($file['error'] ?? null) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'File terlalu besar (batas upload_max_filesize di php.ini)',
+                UPLOAD_ERR_NO_FILE => 'Tidak ada file yang dikirim',
+                default => 'Upload gagal (kode ' . (string) ($file['error'] ?? '?') . ')',
+            };
+            throw new HttpException(422, 'UPLOAD_FAILED', $message, ['field' => 'file']);
+        }
+        $result = $this->service($request)->upload(
+            $dir,
+            (string) $file['name'],
+            (string) $file['tmp_name'],
+            Validator::bool($request->input('overwrite')),
+        );
+        return Response::json(['data' => $result], 201);
+    }
+
+    /** POST /tenants/{id}/files/mkdir  {path, name} */
+    public function mkdir(Request $request): Response
+    {
+        $dir = Validator::filePath($request->input('path', ''));
+        $path = $this->service($request)->mkdir($dir, (string) $request->input('name', ''));
+        return Response::json(['data' => ['path' => $path]], 201);
+    }
+
+    /** POST /tenants/{id}/files/rename  {path, new_name} */
+    public function rename(Request $request): Response
+    {
+        $path = Validator::filePath($request->input('path', ''));
+        $newPath = $this->service($request)->rename($path, (string) $request->input('new_name', ''));
+        return Response::json(['data' => ['path' => $newPath]]);
+    }
+
+    /** DELETE /tenants/{id}/files?path= */
+    public function destroy(Request $request): Response
+    {
+        $path = Validator::filePath($request->query['path'] ?? '');
+        $this->service($request)->delete($path);
+        return Response::noContent();
+    }
+}

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Membuat tenant baru: user Linux, folder website, instance PHP-FPM + batas CPU/RAM, kuota disk.
+# Pemakaian: minihost-tenant-create <slug> [cpu_persen=150] [ram_mb=2048] [disk_mb=10240]
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+slug=${1:-}; cpu=${2:-$DEFAULT_CPU_PERCENT}; mem=${3:-$DEFAULT_MEM_MB}; disk=${4:-$DEFAULT_DISK_MB}
+validate_slug "$slug"
+validate_int "cpu_persen" "$cpu" 10 400
+validate_int "ram_mb" "$mem" 128 16384
+validate_int "disk_mb" "$disk" 100 1048576
+tenant_exists "$slug" && die "tenant '$slug' sudah ada"
+id "$slug" &>/dev/null && die "user Linux '$slug' sudah dipakai sistem"
+
+home=$(tenant_home "$slug")
+pool="/etc/php/$PHP_VERSION/fpm/tenants/$slug.conf"
+dropin="/etc/systemd/system/php-fpm-tenant@$slug.service.d"
+
+info "1/6 membuat user Linux $slug"
+useradd --no-create-home --home-dir "$home" --shell /usr/sbin/nologin --user-group "$slug"
+
+info "2/6 menyiapkan folder"
+install -d -o "$slug" -g www-data -m 0750 "$home"
+install -d -o "$slug" -g www-data -m 2750 "$home/public_html"
+install -d -o "$slug" -g "$slug" -m 0700 "$home/tmp" "$home/sessions"
+install -d -o "$slug" -g "$slug" -m 0750 "$home/logs"
+render_template "$MH_TEMPLATES/index.php" "$home/public_html/index.php" "SLUG=$slug"
+chown "$slug":www-data "$home/public_html/index.php"
+chmod 0640 "$home/public_html/index.php"
+# ACL: panel (file manager) boleh mengelola public_html; file/folder baru otomatis
+# bisa ditulis tenant & panel dan dibaca nginx (www-data). Tenant lain tidak bisa masuk.
+setfacl -m u:panel:x "$home"
+setfacl -R -m u:"$slug":rwX,u:panel:rwX,g:www-data:rX "$home/public_html"
+setfacl -d -m u:"$slug":rwX,u:panel:rwX,g:www-data:rX "$home/public_html"
+
+info "3/6 konfigurasi PHP-FPM"
+install -d -m 0755 "/etc/php/$PHP_VERSION/fpm/tenants"
+render_template "$MH_TEMPLATES/php-fpm-tenant.conf" "$pool" "SLUG=$slug" "HOME=$home"
+chmod 0644 "$pool"
+"php-fpm$PHP_VERSION" --test --fpm-config "$pool" >/dev/null 2>&1 || die "konfigurasi PHP-FPM tidak valid"
+
+info "4/6 batas CPU ${cpu}% dan RAM ${mem} MB"
+install -d -m 0755 "$dropin"
+cat > "$dropin/limits.conf" <<CONF
+[Service]
+CPUQuota=${cpu}%
+MemoryMax=${mem}M
+TasksMax=200
+CONF
+chmod 0644 "$dropin/limits.conf"
+
+info "5/6 kuota disk ${disk} MB"
+mnt=$(df --output=target "$TENANTS_ROOT" | tail -1)
+if quotaon -pu "$mnt" 2>/dev/null | grep -q 'is on'; then
+  setquota -u "$slug" $(( disk * 1024 )) $(( disk * 1024 )) 0 0 "$mnt"
+else
+  warn "kuota disk belum aktif di $mnt (lihat docs/setup-mini-pc.md), dilewati"
+fi
+
+info "6/6 menyalakan php-fpm-tenant@$slug"
+systemctl daemon-reload
+systemctl enable --now "php-fpm-tenant@$slug.service"
+
+cat > "$MH_TENANTS_DIR/$slug" <<CONF
+SLUG=$slug
+HOME_DIR=$home
+CPU_PERCENT=$cpu
+MEM_MB=$mem
+DISK_MB=$disk
+CONF
+info "tenant $slug selesai dibuat"

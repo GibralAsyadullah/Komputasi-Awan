@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Kelola akun FTP virtual (Pure-FTPd). Password dibaca dari stdin.
+# Pemakaian:
+#   echo 'password' | minihost-ftp add <ftpuser> <slug> [folder_di_public_html]
+#   echo 'password' | minihost-ftp passwd <ftpuser> <slug>
+#                     minihost-ftp del <ftpuser> <slug>
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+action=${1:-}; ftpuser=${2:-}; slug=${3:-}; rel=${4:-}
+validate_ftp_user "$ftpuser"
+validate_slug "$slug"
+require_tenant "$slug"
+home=$(tenant_home "$slug")
+
+# Pastikan akun yang diubah/dihapus memang milik tenant ini.
+owned_by_tenant() {
+  local dir
+  dir=$(pure-pw show "$ftpuser" 2>/dev/null | awk -F' : ' '/^Directory/ {print $2}')
+  dir=${dir%/./}; dir=${dir%/}
+  [[ $dir == "$home"/* || $dir == "$home" ]]
+}
+
+case $action in
+  add)
+    validate_relpath "$rel"
+    pure-pw show "$ftpuser" &>/dev/null && die "akun FTP $ftpuser sudah ada"
+    dir="$home/public_html${rel:+/$rel}"
+    [[ -d $dir ]] || die "folder $dir tidak ada"
+    pw=$(read_password)
+    printf '%s\n%s\n' "$pw" "$pw" | pure-pw useradd "$ftpuser" -u "$slug" -g "$slug" -d "$dir" -m >/dev/null
+    info "akun FTP $ftpuser → $dir dibuat"
+    ;;
+  passwd)
+    owned_by_tenant || die "akun FTP $ftpuser bukan milik $slug"
+    pw=$(read_password)
+    printf '%s\n%s\n' "$pw" "$pw" | pure-pw passwd "$ftpuser" -m >/dev/null
+    info "password FTP $ftpuser diganti"
+    ;;
+  del)
+    owned_by_tenant || die "akun FTP $ftpuser bukan milik $slug"
+    pure-pw userdel "$ftpuser" -m
+    info "akun FTP $ftpuser dihapus"
+    ;;
+  *) die "aksi harus add|passwd|del" ;;
+esac

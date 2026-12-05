@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Controllers\AuthController;
+use App\Controllers\DatabaseController;
+use App\Controllers\DnsController;
+use App\Controllers\DomainController;
+use App\Controllers\FileController;
+use App\Controllers\FtpController;
+use App\Controllers\HealthController;
+use App\Controllers\LogController;
+use App\Controllers\ServerController;
+use App\Controllers\ServiceController;
+use App\Controllers\TenantController;
+use App\Router;
+
+/*
+ * Daftar endpoint API v1. Tambahkan endpoint fitur baru di sini.
+ * Opsi: 'auth' => false (publik), 'role' => 'admin', 'tenant' => 'id' (cek hak akses tenant).
+ * Lihat CLAUDE.md bagian 5.
+ */
+$r = new Router();
+$v1 = '/api/v1';
+$t = "$v1/tenants/{id}";
+$own = ['tenant' => 'id'];   // admin, atau customer pemilik tenant
+
+$r->add('GET', "$v1/health", [HealthController::class, 'show'], ['auth' => false]);
+$r->add('GET', "$v1/server", [ServerController::class, 'show'], ['role' => 'admin']);
+
+// Auth
+$r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
+$r->add('POST', "$v1/auth/logout", [AuthController::class, 'logout']);
+$r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
+
+// Tenant
+$r->add('GET', "$v1/tenants", [TenantController::class, 'index']);
+$r->add('POST', "$v1/tenants", [TenantController::class, 'store'], ['role' => 'admin']);
+$r->add('GET', $t, [TenantController::class, 'show'], $own);
+$r->add('DELETE', $t, [TenantController::class, 'destroy'], ['role' => 'admin']);
+
+// Files
+$r->add('GET', "$t/files", [FileController::class, 'index'], $own);
+$r->add('GET', "$t/files/download", [FileController::class, 'download'], $own);
+$r->add('POST', "$t/files/upload", [FileController::class, 'upload'], $own);
+$r->add('POST', "$t/files/mkdir", [FileController::class, 'mkdir'], $own);
+$r->add('POST', "$t/files/rename", [FileController::class, 'rename'], $own);
+$r->add('DELETE', "$t/files", [FileController::class, 'destroy'], $own);
+
+// Domain
+$r->add('GET', "$t/domains", [DomainController::class, 'index'], $own);
+$r->add('POST', "$t/domains", [DomainController::class, 'store'], $own);
+$r->add('DELETE', "$t/domains/{item}", [DomainController::class, 'destroy'], $own);
+
+// Database
+$r->add('GET', "$t/databases", [DatabaseController::class, 'index'], $own);
+$r->add('POST', "$t/databases", [DatabaseController::class, 'store'], $own);
+$r->add('POST', "$t/databases/{item}/reset-password", [DatabaseController::class, 'resetPassword'], $own);
+$r->add('DELETE', "$t/databases/{item}", [DatabaseController::class, 'destroy'], $own);
+
+// Service Stack
+$r->add('GET', "$t/services", [ServiceController::class, 'status'], $own);
+$r->add('POST', "$t/services/{action}", [ServiceController::class, 'control'], $own);
+
+// FTP
+$r->add('GET', "$t/ftp-accounts", [FtpController::class, 'index'], $own);
+$r->add('POST', "$t/ftp-accounts", [FtpController::class, 'store'], $own);
+$r->add('POST', "$t/ftp-accounts/{item}/reset-password", [FtpController::class, 'resetPassword'], $own);
+$r->add('DELETE', "$t/ftp-accounts/{item}", [FtpController::class, 'destroy'], $own);
+
+// DNS
+$r->add('GET', "$t/dns-records", [DnsController::class, 'index'], $own);
+$r->add('POST', "$t/dns-records", [DnsController::class, 'store'], $own);
+$r->add('DELETE', "$t/dns-records/{item}", [DnsController::class, 'destroy'], $own);
+
+// Provisioning Logs
+$r->add('GET', "$v1/logs", [LogController::class, 'index']);
+
+return $r;

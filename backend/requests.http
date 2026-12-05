@@ -1,0 +1,95 @@
+### Contoh request untuk VS Code extension "REST Client" (klik "Send Request").
+### Jalankan dulu: php -S localhost:8000 -t public public/index.php
+
+@base = http://localhost:8000/api/v1
+
+### 1. Cek API hidup
+GET {{base}}/health
+
+### 2. Login (ganti password sesuai yang dibuat dengan create-user.php)
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "username": "admin", "password": "admin12345" }
+
+### Token otomatis diambil dari respons login di atas
+@token = {{login.response.body.token}}
+
+### 3. Siapa saya
+GET {{base}}/auth/me
+Authorization: Bearer {{token}}
+
+### 4. Buat tenant (admin)
+POST {{base}}/tenants
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Toko Kopi Senja", "slug": "tenant1", "cpu_percent": 150, "mem_mb": 2048, "disk_mb": 10240 }
+
+### 5. Daftar tenant
+GET {{base}}/tenants
+Authorization: Bearer {{token}}
+
+### 6. Status service tenant 1
+GET {{base}}/tenants/1/services
+Authorization: Bearer {{token}}
+
+### 7. Stop service tenant 1 (ganti stop → start / restart)
+POST {{base}}/tenants/1/services/stop
+Authorization: Bearer {{token}}
+
+### 8. Provisioning logs
+GET {{base}}/logs?page=1&per_page=20
+Authorization: Bearer {{token}}
+
+### 9. Info server (admin, untuk dashboard)
+GET {{base}}/server
+Authorization: Bearer {{token}}
+
+### 10. Files: isi public_html tenant 1
+GET {{base}}/tenants/1/files?path=
+Authorization: Bearer {{token}}
+
+### 11. Files: buat folder
+POST {{base}}/tenants/1/files/mkdir
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "path": "", "name": "blog" }
+
+### 12. Domain: tambah (DNS otomatis ikut dibuat jika Cloudflare dikonfigurasi)
+POST {{base}}/tenants/1/domains
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "domain": "tokokopi.minihost.test", "document_root": "" }
+
+### 13. Domain: daftar
+GET {{base}}/tenants/1/domains
+Authorization: Bearer {{token}}
+
+### 14. DNS: tambah record manual (nama harus domain milik tenant)
+POST {{base}}/tenants/1/dns-records
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "type": "TXT", "name": "tokokopi.minihost.test", "content": "v=spf1 -all" }
+
+### 15. Database: buat (password acak muncul sekali di respons)
+POST {{base}}/tenants/1/databases
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "toko" }
+
+### 16. FTP: buat akun (password kosong = dibuat acak)
+POST {{base}}/tenants/1/ftp-accounts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "username": "upload", "folder": "" }
+
+### 17. Logout
+POST {{base}}/auth/logout
+Authorization: Bearer {{token}}

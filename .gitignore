@@ -1,0 +1,19 @@
+# PHP / Composer
+/backend/vendor/
+.phpunit.cache/
+.phpunit.result.cache
+
+# Rahasia & lingkungan
+.env
+*.pem
+*.key
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Data lokal
+/data/
+*.log

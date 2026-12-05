@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Service Control: kontrol PHP-FPM milik tenant.
+# Pemakaian: minihost-service <slug> <start|stop|restart|status>
+. "${MH_LIB:-/usr/local/lib/minihost/common.sh}"
+require_root
+
+slug=${1:-}; action=${2:-}
+validate_slug "$slug"
+require_tenant "$slug"
+unit="php-fpm-tenant@$slug.service"
+
+case $action in
+  start|stop|restart)
+    systemctl "$action" "$unit"
+    info "$unit: $action berhasil"
+    ;;
+  status)
+    # Keluaran key=value supaya mudah dibaca backend PHP.
+    echo "unit=$unit"
+    echo "active=$(systemctl is-active "$unit" || true)"
+    systemctl show "$unit" -p MemoryCurrent -p CPUUsageNSec -p ActiveEnterTimestamp -p CPUQuotaPerSecUSec -p MemoryMax
+    ;;
+  *) die "aksi harus start|stop|restart|status" ;;
+esac
