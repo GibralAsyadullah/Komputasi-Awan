@@ -94,7 +94,7 @@ bersama dan tidak dibatasi per tenant.
 |--------|---------|
 | OS server | Ubuntu Server 24.04 LTS (langsung di mini PC, tanpa Docker) |
 | Website pelanggan | **PHP 8.3 native** (PHP-FPM per tenant) + Nginx |
-| Backend panel | **PHP 8.3 native**, tanpa framework (tidak pakai Laravel/CodeIgniter/Slim) |
+| Backend panel | **PHP 8.3 native** (minimal 8.2 di laptop), tanpa framework (tidak pakai Laravel/CodeIgniter/Slim) |
 | Akses database | PDO (`pdo_mysql`) dengan prepared statement |
 | Migrasi | File `.sql` berurutan + skrip `backend/scripts/migrate.php` |
 | Database | MariaDB 10.11 dari repo Ubuntu (database `panel` + database tenant berawalan `<slug>_`) |
@@ -104,7 +104,7 @@ bersama dan tidak dibatasi per tenant.
 | FTP | Pure-FTPd (akun virtual PureDB, FTPS wajib) |
 | DNS & akses publik | Cloudflare (DNS + Cloudflare Tunnel), lewat Cloudflare API (curl) |
 | Auth | Token acak (`random_bytes`) yang disimpan dalam bentuk hash + `password_hash()` untuk password |
-| Composer | Hanya untuk autoload PSR-4 dan PHPUnit (dev). Tidak ada library framework |
+| Autoload | Autoloader sendiri di `backend/src/bootstrap.php` (`App\` → `src/`). Composer hanya untuk PHPUnit (dev) |
 | Testing | PHPUnit (backend), uji manual skrip di VM Ubuntu |
 | Gaya kode | PHP: PSR-12 + `declare(strict_types=1);`. Bash: `set -euo pipefail` |
 
@@ -118,7 +118,8 @@ Komputasi-Awan/
 ├── README.md
 ├── .env.example                 # contoh konfigurasi backend (JANGAN commit .env)
 ├── docs/
-│   └── setup-mini-pc.md         # ✅ panduan instal Ubuntu + setup server
+│   ├── setup-mini-pc.md         # ✅ panduan instal Ubuntu + setup server
+│   └── menjalankan-backend-lokal.md  # ✅ panduan jalan backend di laptop (dryrun)
 ├── server/                      # ✅ sudah ada & teruji di Ubuntu 24.04
 │   ├── setup-server.sh          # setup awal mini PC (sekali, idempotent)
 │   ├── lib/common.sh            # validasi input & fungsi bersama skrip
@@ -131,30 +132,32 @@ Komputasi-Awan/
 │   │   └── minihost-ftp             add|passwd|del <ftpuser> <slug> [folder]  (password via stdin)
 │   ├── templates/               # php-fpm-tenant.conf, nginx-vhost.conf, index.php
 │   └── systemd/php-fpm-tenant@.service
-└── backend/                     # ⏳ belum dibuat (panel, PHP native)
+└── backend/                     # ✅ kerangka + Auth, Tenant, Service, Logs (⏳ fitur lain)
     ├── public/index.php         # front controller: semua request /api/v1/* masuk sini
     ├── src/
-    │   ├── bootstrap.php        # autoload, baca .env, error handler → JSON
-    │   ├── Config.php
+    │   ├── bootstrap.php        # autoload, baca .env, warning → exception
+    │   ├── routes.php           # DAFTAR ENDPOINT — tambah route fitur baru di sini
+    │   ├── Config.php           # baca .env
     │   ├── Database.php         # koneksi PDO
-    │   ├── Router.php           # router sederhana (method + pola path)
-    │   ├── Http/                # Request.php, Response.php (json)
-    │   ├── Middleware/          # Auth.php (cek token), TenantAccess.php (cek hak tenant)
-    │   ├── Controllers/         # AuthController, TenantController, FileController,
-    │   │                        #   DomainController, DatabaseController, ServiceController,
-    │   │                        #   FtpController, DnsController, LogController
-    │   ├── Services/            # logika bisnis per fitur
+    │   ├── Router.php           # method + pola path, opsi auth/role/tenant
+    │   ├── Http/                # Request, Response (json), HttpException
+    │   ├── Middleware/          # Auth (cek token), TenantAccess (cek hak tenant)
+    │   ├── Controllers/         # ✅ Health, Auth, Tenant, Service, Log
+    │   │                        # ⏳ File, Domain, Database, Ftp, Dns
+    │   ├── Services/            # logika bisnis per fitur (TenantService, ServiceControlService)
     │   ├── Provisioners/        # SATU-SATUNYA tempat yang menyentuh sistem
-    │   │   ├── Contracts/       # interface: Tenant, Domain, Service, Ftp, MariaDb, Files, Cloudflare
+    │   │   ├── Contracts/       # interface per fitur (TenantProvisioner, ServiceProvisioner, ...)
     │   │   ├── Live/            # implementasi asli (sudo minihost-*, PDO admin, curl)
-    │   │   ├── DryRun/          # versi palsu untuk laptop (hanya mencatat)
+    │   │   ├── DryRun/          # versi palsu untuk laptop (status disimpan di storage/)
     │   │   ├── CommandRunner.php        # proc_open([...]) + stdin, satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php   # pilih Live / DryRun dari PROVISIONER_MODE
-    │   └── Support/             # Validator.php, ProvisioningLogger.php
-    ├── migrations/              # 001_create_users.sql, 002_create_tenants.sql, ...
-    ├── scripts/migrate.php
+    │   └── Support/             # Validator, ProvisioningLogger
+    ├── migrations/              # 001_create_tenants.sql ... 004_create_provisioning_logs.sql
+    ├── scripts/                 # migrate.php, create-user.php
+    ├── storage/                 # file sementara (tidak di-commit)
     ├── tests/                   # PHPUnit
-    └── composer.json
+    ├── requests.http            # contoh request (VS Code REST Client)
+    └── composer.json            # hanya PHPUnit
 ```
 
 Di server, kode backend dipasang di `/opt/minihost/backend` (milik user `panel`).
@@ -282,14 +285,14 @@ sudo minihost-service tenant1 status
 echo 'PasswordKuat123' | sudo minihost-ftp add tenant1_upload tenant1
 bash -n server/sbin/* server/lib/common.sh server/setup-server.sh   # cek sintaks skrip
 
-# Backend panel (setelah folder backend/ dibuat)
-cp .env.example .env               # isi password DB
+# Backend panel di laptop (lengkap: docs/menjalankan-backend-lokal.md)
+cp .env.example .env               # di root repo, isi DB_* dan PROVISIONER_MODE=dryrun
 cd backend
-composer install
 php scripts/migrate.php
-php -S localhost:8000 -t public    # API di http://localhost:8000/api/v1
-vendor/bin/phpunit
-find src public -name '*.php' -exec php -l {} \;
+php scripts/create-user.php admin admin
+php -S localhost:8000 -t public public/index.php   # http://localhost:8000/api/v1/health
+composer install && vendor/bin/phpunit             # test (opsional)
+find src public scripts -name '*.php' -exec php -l {} \;
 ```
 
 ---
@@ -328,8 +331,9 @@ find src public -name '*.php' -exec php -l {} \;
 1. **Minggu 1 — Fondasi**
    - ✅ Skrip server (`server/`) + panduan `docs/setup-mini-pc.md`.
    - Semua anggota mencoba skrip di VM Ubuntu: buat 2 tenant, domain, FTP, start/stop.
-   - Kerangka backend: front controller, router, PDO, migrasi, login token,
-     tabel `users`, `api_tokens`, `tenants`, `provisioning_logs`, provisioner `DryRun`.
+   - ✅ Kerangka backend: front controller, router, PDO, migrasi, login token,
+     tabel `users`, `api_tokens`, `tenants`, `provisioning_logs`, provisioner `DryRun`/`Live`,
+     endpoint Tenant + Service Control + Logs.
 2. **Minggu 2 — Fitur inti**: Files, Domain, Database (dryrun + test).
 3. **Minggu 3 — Fitur lanjutan**: Service Control, FTP, DNS (dryrun), filter & paginasi Logs.
 4. **Minggu 4 — Server asli**: instal Ubuntu di mini PC, `setup-server.sh`, aktifkan
@@ -344,7 +348,10 @@ find src public -name '*.php' -exec php -l {} \;
 - Jawab & tulis komentar/dokumentasi dalam **Bahasa Indonesia**; nama variabel,
   fungsi, class, dan endpoint dalam **bahasa Inggris**.
 - **Tanpa Docker** dan **PHP native**: jangan menambahkan Docker, framework, atau
-  library pihak ketiga selain PHPUnit. Composer hanya untuk autoload PSR-4.
+  library pihak ketiga selain PHPUnit. Backend harus tetap jalan tanpa `composer install`.
+- Pola menambah fitur: route di `src/routes.php` → Controller (validasi input) →
+  Service (logika + `ProvisioningLogger`) → interface di `Provisioners/Contracts/` →
+  implementasi `Live/` + `DryRun/` → migrasi SQL baru (jika perlu tabel) → test.
 - Setiap file PHP diawali `declare(strict_types=1);`, ikuti PSR-12.
 - Patuhi struktur folder di bagian 4 dan aturan keamanan di bagian 7 tanpa pengecualian.
 - Logika yang menyentuh sistem hanya di `backend/src/Provisioners/Live/` (lewat

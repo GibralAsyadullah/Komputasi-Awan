@@ -5,6 +5,7 @@ untuk 2 pelanggan di 1 mini PC (i5 gen 4, 4 thread).
 
 - Panduan tim & aturan kode: [CLAUDE.md](CLAUDE.md)
 - Setup mini PC / VM Ubuntu: [docs/setup-mini-pc.md](docs/setup-mini-pc.md)
+- Jalankan backend di laptop: [docs/menjalankan-backend-lokal.md](docs/menjalankan-backend-lokal.md)
 
 ## Mulai cepat (Ubuntu Server 24.04)
 
