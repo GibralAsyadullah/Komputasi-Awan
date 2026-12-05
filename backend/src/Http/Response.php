@@ -8,10 +8,22 @@ use App\Config;
 
 final class Response
 {
+    private ?string $downloadPath = null;
+    private string $downloadName = '';
+
     public function __construct(
         private readonly mixed $data,
         private readonly int $status = 200,
     ) {
+    }
+
+    /** Kirim file sebagai unduhan (dipakai fitur Files). */
+    public static function download(string $absolutePath, string $name): self
+    {
+        $response = new self(null, 200);
+        $response->downloadPath = $absolutePath;
+        $response->downloadName = $name;
+        return $response;
     }
 
     public static function json(mixed $data, int $status = 200): self
@@ -47,17 +59,29 @@ final class Response
     public function send(): void
     {
         http_response_code($this->status);
-        header('Content-Type: application/json; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
 
-        $origin = Config::get('CORS_ORIGIN');
-        if ($origin !== null && $origin !== '') {
+        // CORS_ORIGIN boleh berisi beberapa origin dipisah koma; hanya origin yang cocok yang dibalas.
+        $allowed = array_filter(array_map('trim', explode(',', (string) Config::get('CORS_ORIGIN', ''))));
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($origin !== '' && in_array($origin, $allowed, true)) {
             header('Access-Control-Allow-Origin: ' . $origin);
             header('Vary: Origin');
             header('Access-Control-Allow-Headers: Authorization, Content-Type');
             header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
         }
 
+        if ($this->downloadPath !== null) {
+            $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', $this->downloadName) ?: 'download';
+            header('Content-Type: application/octet-stream');
+            header('Content-Length: ' . (string) filesize($this->downloadPath));
+            header("Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($this->downloadName));
+            header('Access-Control-Expose-Headers: Content-Disposition');
+            readfile($this->downloadPath);
+            return;
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
         if ($this->status !== 204) {
             echo json_encode($this->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }

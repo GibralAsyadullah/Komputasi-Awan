@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Http\HttpException;
+use App\Provisioners\Contracts\DatabaseProvisioner;
+use App\Provisioners\Contracts\DnsProvisioner;
 use App\Provisioners\Contracts\TenantProvisioner;
 use App\Provisioners\ProvisionException;
 use App\Support\ProvisioningLogger;
@@ -16,7 +18,21 @@ final class TenantService
         private readonly PDO $pdo,
         private readonly TenantProvisioner $provisioner,
         private readonly ProvisioningLogger $logger,
+        private readonly ?DatabaseProvisioner $databases = null,
+        private readonly ?DnsProvisioner $dns = null,
     ) {
+    }
+
+    /** Dipakai semua controller fitur untuk mengambil tenant dari {id}. */
+    public static function findById(PDO $pdo, int $id): array
+    {
+        $stmt = $pdo->prepare('SELECT * FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        $tenant = $stmt->fetch();
+        if ($tenant === false) {
+            throw new HttpException(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan');
+        }
+        return $tenant;
     }
 
     /** @return list<array<string, mixed>> */
@@ -33,13 +49,7 @@ final class TenantService
     /** @return array<string, mixed> */
     public function find(int $id): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM tenants WHERE id = ?');
-        $stmt->execute([$id]);
-        $tenant = $stmt->fetch();
-        if ($tenant === false) {
-            throw new HttpException(404, 'TENANT_NOT_FOUND', 'Tenant tidak ditemukan');
-        }
-        return $tenant;
+        return self::findById($this->pdo, $id);
     }
 
     /**
@@ -82,21 +92,41 @@ final class TenantService
         return $this->find($tenantId);
     }
 
+    /**
+     * Hapus tenant: database MariaDB dan record DNS dihapus di sini,
+     * domain + akun FTP + folder dihapus oleh skrip minihost-tenant-delete.
+     */
     public function delete(int $userId, int $tenantId): void
     {
         $tenant = $this->find($tenantId);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.delete', $tenant['slug']);
         try {
-            $output = $this->provisioner->deleteTenant($tenant['slug']);
+            $notes = [];
+            if ($this->databases !== null) {
+                $stmt = $this->pdo->prepare('SELECT db_name, db_user FROM tenant_databases WHERE tenant_id = ?');
+                $stmt->execute([$tenantId]);
+                foreach ($stmt->fetchAll() as $db) {
+                    $notes[] = $this->databases->dropDatabase($db['db_name'], $db['db_user']);
+                }
+            }
+            if ($this->dns !== null) {
+                $stmt = $this->pdo->prepare('SELECT cf_record_id FROM dns_records WHERE tenant_id = ?');
+                $stmt->execute([$tenantId]);
+                foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $recordId) {
+                    $this->dns->deleteRecord((string) $recordId);
+                }
+            }
+            $notes[] = $this->provisioner->deleteTenant($tenant['slug']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
             throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus tenant di server: ' . $e->getMessage(), [
                 'log_id' => $logId,
             ]);
         }
-        // Baris log tetap ada (tenant_id menjadi NULL lewat foreign key), target tetap berisi slug.
+        // Domain, database, FTP, DNS di database panel ikut terhapus (ON DELETE CASCADE).
+        // Baris log tetap ada (tenant_id menjadi NULL), target tetap berisi slug.
         $this->pdo->prepare('DELETE FROM tenants WHERE id = ?')->execute([$tenantId]);
-        $this->logger->success($logId, $output);
+        $this->logger->success($logId, implode("\n", $notes));
     }
 
     private function setStatus(int $tenantId, string $status): void

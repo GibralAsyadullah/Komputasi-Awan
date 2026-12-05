@@ -21,7 +21,7 @@ say() { echo -e "\n==> $*"; }
 say "1. Instal paket"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q nginx mariadb-server pure-ftpd acl quota ufw openssl curl unzip composer \
+apt-get install -y -q nginx mariadb-server pure-ftpd acl quota ufw openssl curl unzip rsync composer \
   php$PHP-fpm php$PHP-cli php$PHP-mysql php$PHP-curl php$PHP-mbstring php$PHP-xml \
   php$PHP-zip php$PHP-gd php$PHP-intl
 
@@ -34,6 +34,7 @@ INI
 
 say "3. User panel dan folder sistem minihost"
 id panel &>/dev/null || useradd --system --create-home --home-dir "$PANEL_HOME" --shell /usr/sbin/nologin panel
+chmod 0711 "$PANEL_HOME"   # nginx perlu masuk ke $PANEL_HOME/frontend, tapi tidak bisa melihat isi folder
 install -d -m 0755 /etc/minihost /usr/local/lib/minihost /usr/local/share/minihost/templates /var/log/minihost
 install -d -m 0750 /etc/minihost/tenants
 install -d -m 0755 /etc/php/$PHP/fpm/tenants
@@ -84,10 +85,10 @@ php_admin_value[upload_max_filesize] = 64M
 php_admin_value[post_max_size] = 64M
 POOL
 touch /var/log/minihost/panel-php.log && chown panel:panel /var/log/minihost/panel-php.log
-install -d -o panel -g panel -m 0755 "$PANEL_HOME/backend/public"
-[[ -f $PANEL_HOME/backend/public/index.php ]] || {
-  echo '<?php echo json_encode(["status" => "panel belum dipasang"]);' > "$PANEL_HOME/backend/public/index.php"
-  chown panel:panel "$PANEL_HOME/backend/public/index.php"
+install -d -o panel -g panel -m 0755 "$PANEL_HOME/frontend" "$PANEL_HOME/backend/public"
+[[ -f $PANEL_HOME/frontend/index.html ]] || {
+  echo '<!doctype html><title>MiniHost</title><p>Panel belum dipasang. Jalankan: sudo bash server/deploy-panel.sh</p>' > "$PANEL_HOME/frontend/index.html"
+  chown panel:panel "$PANEL_HOME/frontend/index.html"
 }
 
 say "7. Nginx: vhost panel ($PANEL_DOMAIN)"
@@ -97,17 +98,18 @@ server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name $PANEL_DOMAIN;
-    root $PANEL_HOME/backend/public;
-    index index.php;
+    # Frontend (HTML/CSS/JS) dan API berada di satu domain: tidak perlu CORS.
+    root $PANEL_HOME/frontend;
+    index index.html;
     client_max_body_size 64m;
 
-    location / {
-        try_files \$uri /index.php\$is_args\$args;
-    }
-    location ~ \.php\$ {
+    location /api/ {
         include fastcgi_params;
-        fastcgi_param SCRIPT_FILENAME \$document_root/index.php;
+        fastcgi_param SCRIPT_FILENAME $PANEL_HOME/backend/public/index.php;
         fastcgi_pass unix:/run/php/panel.sock;
+    }
+    location / {
+        try_files \$uri \$uri/ /index.html;
     }
     location ~ /\. { deny all; }
 }
@@ -129,10 +131,11 @@ mariadb <<SQL
 CREATE DATABASE IF NOT EXISTS panel CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'panel'@'localhost' IDENTIFIED BY '$DB_PASS';
 GRANT ALL PRIVILEGES ON panel.* TO 'panel'@'localhost';
--- panel_admin: membuat database + user milik tenant (nama berawalan tenant).
+-- panel_admin: membuat database tenant (nama selalu berawalan db_) + user-nya.
+-- Catatan: pola harus db% (tanpa escape); MariaDB menolak GRANT lanjutan untuk pola db\\_%.
 CREATE USER IF NOT EXISTS 'panel_admin'@'localhost' IDENTIFIED BY '$DB_ADMIN_PASS';
 GRANT CREATE USER ON *.* TO 'panel_admin'@'localhost';
-GRANT ALL PRIVILEGES ON \`tenant%\`.* TO 'panel_admin'@'localhost' WITH GRANT OPTION;
+GRANT ALL PRIVILEGES ON \`db%\`.* TO 'panel_admin'@'localhost' WITH GRANT OPTION;
 FLUSH PRIVILEGES;
 SQL
 
@@ -175,7 +178,7 @@ systemctl reload nginx
 cat <<DONE
 
 Setup selesai.
-- Panel      : http://$PANEL_DOMAIN  (kode panel dipasang di $PANEL_HOME/backend)
+- Panel      : http://$PANEL_DOMAIN  (pasang kodenya: sudo bash server/deploy-panel.sh)
 - Rahasia DB : $SECRETS (jangan dibagikan)
 - Buat tenant: sudo minihost-tenant-create tenant1
                sudo minihost-domain-add tenant1 tokokopi.test

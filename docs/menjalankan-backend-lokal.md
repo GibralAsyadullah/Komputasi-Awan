@@ -1,4 +1,4 @@
-# Menjalankan Backend di Komputer Lokal
+# Menjalankan Backend + Panel di Komputer Lokal
 
 Backend panel bisa dijalankan di laptop (Windows, Mac, atau Linux) dalam mode
 **`dryrun`**: semua aksi ke server (membuat tenant, start/stop service, dll.) hanya
@@ -148,28 +148,42 @@ Di PowerShell pakai `curl.exe` (bukan `curl`), atau lebih mudah pakai REST Clien
 
 ---
 
-## 7. Endpoint yang sudah tersedia
+## 7. Membuka panel (frontend) di browser
 
-| Method | Path | Akses | Keterangan |
-|--------|------|-------|------------|
-| GET | `/api/v1/health` | publik | cek API + database |
-| POST | `/api/v1/auth/login` | publik | dapat token |
-| POST | `/api/v1/auth/logout` | login | hapus token |
-| GET | `/api/v1/auth/me` | login | data user login |
-| GET | `/api/v1/tenants` | login | admin: semua, customer: miliknya |
-| POST | `/api/v1/tenants` | admin | `{name, slug, cpu_percent?, mem_mb?, disk_mb?}` |
-| GET | `/api/v1/tenants/{id}` | pemilik/admin | detail tenant |
-| DELETE | `/api/v1/tenants/{id}` | admin | hapus tenant |
-| GET | `/api/v1/tenants/{id}/services` | pemilik/admin | status PHP-FPM tenant |
-| POST | `/api/v1/tenants/{id}/services/{start\|stop\|restart}` | pemilik/admin | service control |
-| GET | `/api/v1/logs?tenant_id=&action=&status=&page=&per_page=` | login | provisioning logs |
+Buka **terminal kedua** (terminal pertama tetap menjalankan API), dari folder root repo:
 
-Fitur lain (Files, Domain, Database, FTP, DNS) mengikuti pola yang sama dan akan ditambahkan.
+```bash
+php -S localhost:5500 -t frontend
+```
 
-Untuk mencoba sebagai **customer**: buat tenant `tenant1` lewat API dulu, lalu
-`php scripts/create-user.php budi customer tenant1`.
+Lalu buka **http://localhost:5500** → login dengan akun admin. Semua menu (Tenant, Files,
+Domain, DNS, Database, Service Stack, Manage FTP, Provisioning Logs) bisa diklik.
 
----
+Pastikan `.env` berisi:
+
+```
+CORS_ORIGIN=http://localhost:5500,http://127.0.0.1:5500
+```
+
+Jika muncul "Tidak bisa menghubungi API", cek terminal API masih jalan dan isi `CORS_ORIGIN`.
+
+Di mode dryrun, file website tenant disimpan di `backend/storage/dryrun-tenants/<slug>/public_html`,
+jadi menu **Files** bisa dicoba sungguhan. Aksi lain (domain, database, FTP, DNS, service)
+hanya dicatat di Provisioning Logs.
+
+Untuk mencoba sebagai **customer**: buat tenant `tenant1` di panel, lalu
+`php scripts/create-user.php budi customer tenant1` dan login sebagai `budi`.
+
+## Setelah `git pull`
+
+Selalu jalankan migrasi lagi (tabel baru tidak dibuat otomatis):
+
+```bash
+cd backend
+php scripts/migrate.php
+```
+
+Lalu bandingkan `.env` dengan `.env.example`; tambahkan variabel baru jika ada.
 
 ## 8. Menjalankan test (opsional)
 

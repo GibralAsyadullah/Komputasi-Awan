@@ -34,6 +34,20 @@ Skrip ini (aman dijalankan ulang) akan:
 - mengatur Pure-FTPd: akun virtual, chroot, **wajib TLS**, port pasif 30000–30049;
 - menyalakan firewall (SSH, 80, 443, 21, 30000–30049).
 
+## 2b. Pasang panel (backend + frontend)
+
+```bash
+sudo bash server/deploy-panel.sh
+```
+
+```bash
+sudo -u panel php /opt/minihost/backend/scripts/create-user.php admin admin
+```
+
+Buka `http://<ip-mini-pc>/` dari laptop di jaringan yang sama, lalu login.
+Konfigurasi panel ada di `/opt/minihost/.env` (mode `live`, password DB sudah terisi).
+Setiap ada kode baru: `git pull` lalu jalankan `deploy-panel.sh` lagi (migrasi ikut jalan).
+
 ## 3. Aktifkan kuota disk (sekali saja)
 
 Tanpa langkah ini tenant tetap jalan, hanya batas disk yang belum berlaku.
@@ -92,6 +106,52 @@ jadi terima peringatan sertifikat saat pertama kali terhubung.
 > FTP **tidak bisa** lewat Cloudflare Tunnel (Tunnel hanya untuk HTTP/HTTPS).
 > FTP dipakai lewat jaringan lokal (LAN), port forward di router, atau VPN (Tailscale).
 
+## 5b. Domain publik dengan Cloudflare Tunnel + DNS otomatis
+
+Tanpa IP publik, website tenant tetap bisa diakses dari internet lewat Cloudflare Tunnel.
+
+1. Daftarkan domain (mis. `minihost.my.id`) di Cloudflare (paket gratis) dan arahkan
+   nameserver domain ke Cloudflare.
+2. Di mini PC, pasang `cloudflared` (lihat dokumentasi Cloudflare), lalu:
+
+```bash
+cloudflared tunnel login
+```
+
+```bash
+cloudflared tunnel create minihost
+```
+
+3. Buat `/etc/cloudflared/config.yml`. Satu aturan "tangkap semua" cukup, karena Nginx
+   yang memilih website berdasarkan nama domain:
+
+```yaml
+tunnel: <ID-TUNNEL>
+credentials-file: /root/.cloudflared/<ID-TUNNEL>.json
+ingress:
+  - service: http://localhost:80
+```
+
+```bash
+sudo cloudflared service install
+```
+
+4. Buat **API Token** di Cloudflare (My Profile → API Tokens) dengan izin
+   `Zone → DNS → Edit` untuk zona Anda saja.
+5. Isi di `/opt/minihost/.env`:
+
+```
+CF_API_TOKEN=<token>
+CF_ZONE_ID=<zone id, terlihat di halaman Overview domain>
+CF_ZONE_NAME=minihost.my.id
+CF_TUNNEL_ID=<ID-TUNNEL>
+```
+
+Sekarang setiap domain yang ditambahkan di panel (mis. `tokokopi.minihost.my.id`)
+otomatis mendapat record CNAME ke tunnel dan langsung bisa diakses dari internet.
+Panel sendiri bisa dibuat publik dengan menambahkan domain panel di DNS Cloudflare
+(CNAME ke `<ID-TUNNEL>.cfargotunnel.com`). Untuk keamanan, sebaiknya panel cukup diakses dari LAN.
+
 ## 6. Pembagian resource (i5 gen 4, 4 thread)
 
 | Komponen | CPU | Keterangan |
@@ -129,5 +189,6 @@ Di dalam VM, jalankan langkah 2 dan 4. VirtualBox + ISO Ubuntu Server juga bisa.
 | Vhost domain | `/etc/nginx/sites-available/minihost-<domain>.conf` |
 | Daftar tenant | `/etc/minihost/tenants/` |
 | Password DB panel | `/etc/minihost/secrets.env` |
-| Kode backend panel | `/opt/minihost/backend` |
+| Kode panel | `/opt/minihost/backend`, `/opt/minihost/frontend` |
+| Konfigurasi panel | `/opt/minihost/.env` |
 | Skrip provisioning | `/usr/local/sbin/minihost-*` |

@@ -43,6 +43,53 @@ Authorization: Bearer {{token}}
 GET {{base}}/logs?page=1&per_page=20
 Authorization: Bearer {{token}}
 
-### 9. Logout
+### 9. Info server (admin, untuk dashboard)
+GET {{base}}/server
+Authorization: Bearer {{token}}
+
+### 10. Files: isi public_html tenant 1
+GET {{base}}/tenants/1/files?path=
+Authorization: Bearer {{token}}
+
+### 11. Files: buat folder
+POST {{base}}/tenants/1/files/mkdir
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "path": "", "name": "blog" }
+
+### 12. Domain: tambah (DNS otomatis ikut dibuat jika Cloudflare dikonfigurasi)
+POST {{base}}/tenants/1/domains
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "domain": "tokokopi.minihost.test", "document_root": "" }
+
+### 13. Domain: daftar
+GET {{base}}/tenants/1/domains
+Authorization: Bearer {{token}}
+
+### 14. DNS: tambah record manual (nama harus domain milik tenant)
+POST {{base}}/tenants/1/dns-records
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "type": "TXT", "name": "tokokopi.minihost.test", "content": "v=spf1 -all" }
+
+### 15. Database: buat (password acak muncul sekali di respons)
+POST {{base}}/tenants/1/databases
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "toko" }
+
+### 16. FTP: buat akun (password kosong = dibuat acak)
+POST {{base}}/tenants/1/ftp-accounts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "username": "upload", "folder": "" }
+
+### 17. Logout
 POST {{base}}/auth/logout
 Authorization: Bearer {{token}}

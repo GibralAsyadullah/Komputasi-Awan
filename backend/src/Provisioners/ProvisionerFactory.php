@@ -5,10 +5,22 @@ declare(strict_types=1);
 namespace App\Provisioners;
 
 use App\Config;
+use App\Provisioners\Contracts\DatabaseProvisioner;
+use App\Provisioners\Contracts\DnsProvisioner;
+use App\Provisioners\Contracts\DomainProvisioner;
+use App\Provisioners\Contracts\FtpProvisioner;
 use App\Provisioners\Contracts\ServiceProvisioner;
 use App\Provisioners\Contracts\TenantProvisioner;
+use App\Provisioners\DryRun\DryRunDatabaseProvisioner;
+use App\Provisioners\DryRun\DryRunDnsProvisioner;
+use App\Provisioners\DryRun\DryRunDomainProvisioner;
+use App\Provisioners\DryRun\DryRunFtpProvisioner;
 use App\Provisioners\DryRun\DryRunServiceProvisioner;
 use App\Provisioners\DryRun\DryRunTenantProvisioner;
+use App\Provisioners\Live\CloudflareDnsProvisioner;
+use App\Provisioners\Live\LiveDatabaseProvisioner;
+use App\Provisioners\Live\LiveDomainProvisioner;
+use App\Provisioners\Live\LiveFtpProvisioner;
 use App\Provisioners\Live\LiveServiceProvisioner;
 use App\Provisioners\Live\LiveTenantProvisioner;
 use RuntimeException;
@@ -25,13 +37,51 @@ final class ProvisionerFactory
         return $mode;
     }
 
+    public static function isLive(): bool
+    {
+        return self::mode() === 'live';
+    }
+
     public static function tenants(): TenantProvisioner
     {
-        return self::mode() === 'live' ? new LiveTenantProvisioner() : new DryRunTenantProvisioner();
+        return self::isLive() ? new LiveTenantProvisioner() : new DryRunTenantProvisioner();
     }
 
     public static function services(): ServiceProvisioner
     {
-        return self::mode() === 'live' ? new LiveServiceProvisioner() : new DryRunServiceProvisioner();
+        return self::isLive() ? new LiveServiceProvisioner() : new DryRunServiceProvisioner();
+    }
+
+    public static function domains(): DomainProvisioner
+    {
+        return self::isLive() ? new LiveDomainProvisioner() : new DryRunDomainProvisioner();
+    }
+
+    public static function databases(): DatabaseProvisioner
+    {
+        return self::isLive() ? new LiveDatabaseProvisioner() : new DryRunDatabaseProvisioner();
+    }
+
+    public static function ftp(): FtpProvisioner
+    {
+        return self::isLive() ? new LiveFtpProvisioner() : new DryRunFtpProvisioner();
+    }
+
+    public static function dns(): DnsProvisioner
+    {
+        return self::isLive() ? new CloudflareDnsProvisioner() : new DryRunDnsProvisioner();
+    }
+
+    /** File manager untuk public_html milik tenant. */
+    public static function files(string $slug): TenantFilesystem
+    {
+        if (self::isLive()) {
+            return new TenantFilesystem(rtrim((string) Config::get('TENANTS_ROOT', '/home'), '/') . "/$slug/public_html");
+        }
+        $root = DryRunTenantProvisioner::root($slug);
+        if (!is_dir($root)) {
+            mkdir($root, 0775, true); // tenant lama yang dibuat sebelum fitur Files ada
+        }
+        return new TenantFilesystem($root);
     }
 }

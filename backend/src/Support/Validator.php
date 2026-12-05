@@ -15,6 +15,8 @@ final class Validator
     public const SLUG = '/^[a-z][a-z0-9_]{2,31}$/';
     public const DOMAIN = '/^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/';
     public const RELPATH = '/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/';
+    /** Nama file/folder: huruf, angka, spasi, . _ - ( ), bukan "." atau "..". */
+    public const FILENAME = '/^(?!\.{1,2}$)[A-Za-z0-9._ ()-]{1,255}$/';
 
     public static function slug(mixed $value, string $field = 'slug'): string
     {
@@ -42,6 +44,41 @@ final class Validator
             self::fail($field, "$field hanya boleh huruf, angka, -, _ dan / (tanpa ..)");
         }
         return $value;
+    }
+
+    public static function fileName(mixed $value, string $field = 'name'): string
+    {
+        if (!is_string($value) || trim($value) !== $value || preg_match(self::FILENAME, $value) !== 1) {
+            self::fail($field, "$field hanya boleh huruf, angka, spasi, titik, -, _, ( ) dan bukan . atau ..");
+        }
+        return $value;
+    }
+
+    /** Path relatif di dalam public_html untuk file manager, mis. "blog/index.php". */
+    public static function filePath(mixed $value, string $field = 'path'): string
+    {
+        if ($value === null || $value === '' || $value === '/') {
+            return '';
+        }
+        if (!is_string($value)) {
+            self::fail($field, "$field tidak valid");
+        }
+        $segments = explode('/', trim($value, '/'));
+        foreach ($segments as $segment) {
+            self::fileName($segment, $field);
+        }
+        return implode('/', $segments);
+    }
+
+    public static function bool(mixed $value, bool $default = false): bool
+    {
+        if ($value === null) {
+            return $default;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        return in_array($value, [1, '1', 'true', 'on', 'yes'], true);
     }
 
     public static function string(mixed $value, string $field, int $min, int $max): string

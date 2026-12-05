@@ -19,7 +19,13 @@ final class TenantController
     public function __construct()
     {
         $pdo = Database::connection();
-        $this->tenants = new TenantService($pdo, ProvisionerFactory::tenants(), new ProvisioningLogger($pdo));
+        $this->tenants = new TenantService(
+            $pdo,
+            ProvisionerFactory::tenants(),
+            new ProvisioningLogger($pdo),
+            ProvisionerFactory::databases(),
+            ProvisionerFactory::dns(),
+        );
     }
 
     /** GET /tenants — admin: semua, customer: miliknya saja. */

@@ -18,6 +18,8 @@ final class Request
     /**
      * @param array<string, mixed>  $query
      * @param array<string, string> $headers kunci huruf kecil
+     * @param array<string, mixed>  $form    isian form multipart ($_POST)
+     * @param array<string, mixed>  $files   file upload ($_FILES)
      */
     public function __construct(
         public readonly string $method,
@@ -25,6 +27,8 @@ final class Request
         public readonly array $query = [],
         private readonly array $headers = [],
         private readonly string $rawBody = '',
+        public readonly array $form = [],
+        public readonly array $files = [],
     ) {
     }
 
@@ -51,6 +55,8 @@ final class Request
             $_GET,
             $headers,
             (string) file_get_contents('php://input'),
+            $_POST,
+            $_FILES,
         );
     }
 
@@ -82,8 +88,17 @@ final class Request
         return $this->jsonCache;
     }
 
+    public function isMultipart(): bool
+    {
+        return str_starts_with(strtolower($this->header('content-type') ?? ''), 'multipart/form-data');
+    }
+
+    /** Ambil isian dari body JSON, atau dari form jika request multipart. */
     public function input(string $key, mixed $default = null): mixed
     {
+        if ($this->isMultipart()) {
+            return $this->form[$key] ?? $default;
+        }
         return $this->json()[$key] ?? $default;
     }
 
