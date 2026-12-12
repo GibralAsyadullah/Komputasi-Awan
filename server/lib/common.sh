@@ -1,68 +1,76 @@
 #!/usr/bin/env bash
-# Fungsi bersama untuk semua skrip minihost-*.
-# Dipasang ke /usr/local/lib/minihost/common.sh oleh setup-server.sh.
+# Fungsi bersama skrip sanpanel-* (dijalankan DI DALAM container hosting-server).
+# Dipasang ke /usr/local/lib/sanpanel/common.sh oleh install-panel.sh.
 set -euo pipefail
 umask 027
 
-MH_ETC=/etc/minihost
-MH_TEMPLATES=/usr/local/share/minihost/templates
-MH_TENANTS_DIR="$MH_ETC/tenants"
-PHP_VERSION=8.3
-TENANTS_ROOT=/home
-DEFAULT_CPU_PERCENT=150     # 150% = 1.5 core
-DEFAULT_MEM_MB=2048
-DEFAULT_DISK_MB=10240
-
-# Nilai di atas bisa ditimpa oleh /etc/minihost/minihost.conf
+LSWS=/usr/local/lsws
+HTTPD_CONF=$LSWS/conf/httpd_config.conf
+VHOSTS_DIR=$LSWS/conf/vhosts
+SP_ETC=/etc/sanpanel
+SP_ACCOUNTS=$SP_ETC/accounts          # daftar akun hosting yang dikelola panel
+SP_VHOSTS=$SP_ETC/vhosts              # daftar vhost yang dibuat panel
+SP_TEMPLATES=/usr/local/share/sanpanel/templates
+PANEL_USER=sanpanel
+HOSTING_GROUP=hostingusers
+HOME_ROOT=/home
+FTP_BANDWIDTH_KB=5120                 # -t / -T Pure-FTPd (5 MB/s), sesuai Tahap 1.1
 # shellcheck source=/dev/null
-[[ -r "$MH_ETC/minihost.conf" ]] && . "$MH_ETC/minihost.conf"
+[[ -r $SP_ETC/sanpanel.conf ]] && . "$SP_ETC/sanpanel.conf"
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "INFO: $*"; }
-warn() { echo "WARN: $*" >&2; }
-
 require_root() { [[ $EUID -eq 0 ]] || die "harus dijalankan sebagai root (lewat sudo)"; }
 
-# ---- Validasi (whitelist) ----
-validate_slug() {
-  [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "slug tidak valid: '${1:-}' (pola ^[a-z][a-z0-9_]{2,31}$)"
+# ---- Validasi (whitelist, sama dengan backend/src/Support/Validator.php) ----
+validate_user() {   # username Linux akun hosting, aturan Tahap 2.0: ^[a-z][a-z0-9_]{2,20}$
+  [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,20}$ ]] || die "username tidak valid: '${1:-}'"
+  case $1 in root|admin|sanpanel|nobody|lsadm|mysql|www_data|ubuntu|daemon|ftp) die "username '$1' dicadangkan sistem";; esac
 }
 validate_domain() {
   [[ ${#1} -le 253 && $1 =~ ^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$ ]] || die "domain tidak valid: '$1'"
 }
-validate_ftp_user() {
-  [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "username FTP tidak valid: '${1:-}'"
-}
-validate_int() { # nama nilai min max
-  [[ $2 =~ ^[0-9]+$ ]] && (( $2 >= $3 && $2 <= $4 )) || die "$1 harus angka $3..$4, didapat '$2'"
-}
-# Path relatif di dalam public_html, contoh "" atau "blog" atau "blog/v2"
 validate_relpath() {
-  local p=${1:-}
-  [[ -z $p ]] && return 0
-  [[ $p =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]] || die "path tidak valid: '$p'"
+  [[ -z ${1:-} || $1 =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]] || die "folder tidak valid: '$1'"
+}
+validate_ftp_user() { [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "username FTP tidak valid: '${1:-}'"; }
+validate_int() { [[ $2 =~ ^[0-9]+$ ]] && (( $2 >= $3 && $2 <= $4 )) || die "$1 harus angka $3..$4"; }
+
+account_exists()  { [[ -f $SP_ACCOUNTS/$1 ]]; }
+require_account() {
+  account_exists "$1" || die "akun '$1' tidak dikelola panel"
+  id -nG "$1" 2>/dev/null | grep -qw "$HOSTING_GROUP" || die "akun '$1' bukan anggota $HOSTING_GROUP"
 }
 
-tenant_exists() { [[ -f "$MH_TENANTS_DIR/$1" ]]; }
-require_tenant() { tenant_exists "$1" || die "tenant '$1' tidak terdaftar"; }
-tenant_home() { echo "$TENANTS_ROOT/$1"; }
+# Nama vhost OpenLiteSpeed dari domain: budi.domainanda.my.id -> sp_budi_domainanda_my_id
+vhost_name() { local d=${1//./_}; echo "sp_${d//-/_}"; }
 
-# render_template <file template> <file tujuan> KEY=VALUE...
-# Nilai sudah tervalidasi (tanpa karakter khusus), jadi aman untuk sed.
-render_template() {
-  local src=$1 dst=$2; shift 2
-  local args=() kv
-  for kv in "$@"; do
-    args+=(-e "s|{{${kv%%=*}}}|${kv#*=}|g")
-  done
+render_template() { # src dst KEY=VALUE... (nilai sudah tervalidasi, aman untuk sed)
+  local src=$1 dst=$2; shift 2; local args=() kv
+  for kv in "$@"; do args+=(-e "s|{{${kv%%=*}}}|${kv#*=}|g"); done
   sed "${args[@]}" "$src" > "$dst"
 }
 
-# Password dibaca dari stdin (bukan argumen, supaya tidak terlihat di `ps`).
-read_password() {
-  local pw
-  IFS= read -r pw || true
-  [[ ${#pw} -ge 8 ]] || die "password minimal 8 karakter (dibaca dari stdin)"
-  [[ $pw != *$'\n'* ]] || die "password tidak boleh berisi baris baru"
+read_password() { # dari stdin, bukan argumen (tidak terlihat di `ps`)
+  local pw; IFS= read -r pw || true
+  [[ ${#pw} -ge 8 && ${#pw} -le 128 ]] || die "password 8-128 karakter (dibaca dari stdin)"
+  [[ $pw != *:* ]] || die "password tidak boleh mengandung ':'"
   printf '%s' "$pw"
+}
+
+# Satu proses saja yang boleh mengubah httpd_config.conf pada satu waktu.
+lock_ols() { exec 9>/run/sanpanel-ols.lock; flock -w 30 9 || die "konfigurasi OpenLiteSpeed sedang dipakai proses lain"; }
+
+# Terapkan perubahan httpd_config.conf: cek -> restart -> pastikan jalan, jika gagal kembalikan backup.
+ols_apply() {
+  local backup=$1
+  if timeout 15 "$LSWS/bin/openlitespeed" -t 2>&1 | grep -q '\[ERROR\]'; then
+    cp "$backup" "$HTTPD_CONF"; die "konfigurasi OpenLiteSpeed tidak valid, perubahan dibatalkan"
+  fi
+  "$LSWS/bin/lswsctrl" restart >/dev/null 2>&1 || true
+  sleep 2
+  if ! "$LSWS/bin/lswsctrl" status 2>/dev/null | grep -q 'is running'; then
+    cp "$backup" "$HTTPD_CONF"; "$LSWS/bin/lswsctrl" start >/dev/null 2>&1 || true
+    die "OpenLiteSpeed gagal jalan dengan konfigurasi baru, perubahan dibatalkan"
+  fi
 }

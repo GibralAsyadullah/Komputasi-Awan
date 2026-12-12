@@ -9,42 +9,41 @@ use App\Provisioners\Contracts\ServiceProvisioner;
 use App\Provisioners\ProvisionException;
 use App\Support\ProvisioningLogger;
 
+/** Service Stack: status & restart service di hosting-server (Tahap 1.1 Bagian 3-6). */
 final class ServiceControlService
 {
-    public const ACTIONS = ['start', 'stop', 'restart'];
-
     public function __construct(
         private readonly ServiceProvisioner $provisioner,
         private readonly ProvisioningLogger $logger,
     ) {
     }
 
-    /**
-     * @param array<string, mixed> $tenant
-     * @return list<array<string, mixed>>
-     */
-    public function status(array $tenant): array
+    /** @return list<array{name: string, label: string, state: string}> */
+    public function status(): array
     {
         try {
-            $status = $this->provisioner->status($tenant['slug']);
+            $states = $this->provisioner->status();
         } catch (ProvisionException $e) {
             throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membaca status service: ' . $e->getMessage());
         }
-        return [['name' => 'php-fpm'] + $status];
+        $list = [];
+        foreach (ServiceProvisioner::SERVICES as $name => $label) {
+            $list[] = ['name' => $name, 'label' => $label, 'state' => $states[$name] ?? 'unknown'];
+        }
+        return $list;
     }
 
-    /** @param array<string, mixed> $tenant */
-    public function control(int $userId, array $tenant, string $action): string
+    public function restart(int $userId, string $service): string
     {
-        $unit = "php-fpm-tenant@{$tenant['slug']}";
-        $logId = $this->logger->start($userId, (int) $tenant['id'], "service.$action", $unit);
+        if (!array_key_exists($service, ServiceProvisioner::SERVICES)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Service tidak dikenal', ['field' => 'service']);
+        }
+        $logId = $this->logger->start($userId, null, 'service.restart', $service);
         try {
-            $output = $this->provisioner->control($tenant['slug'], $action);
+            $output = $this->provisioner->restart($service);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', "Gagal $action service: " . $e->getMessage(), [
-                'log_id' => $logId,
-            ]);
+            throw new HttpException(502, 'PROVISION_FAILED', "Gagal restart $service: " . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output);
         return $output;

@@ -156,8 +156,9 @@ Buka **terminal kedua** (terminal pertama tetap menjalankan API), dari folder ro
 php -S localhost:5500 -t frontend
 ```
 
-Lalu buka **http://localhost:5500** → login dengan akun admin. Semua menu (Tenant, Files,
+Lalu buka **http://localhost:5500** → login dengan akun admin. Semua menu (Akun Hosting, Files,
 Domain, DNS, Database, Service Stack, Manage FTP, Provisioning Logs) bisa diklik.
+Di laptop tidak perlu OpenLiteSpeed, LXD, maupun `sanpanel_admin`: mode dryrun hanya mencatat aksi.
 
 Pastikan `.env` berisi:
 
@@ -171,12 +172,15 @@ Di mode dryrun, file website tenant disimpan di `backend/storage/dryrun-tenants/
 jadi menu **Files** bisa dicoba sungguhan. Aksi lain (domain, database, FTP, DNS, service)
 hanya dicatat di Provisioning Logs.
 
-Untuk mencoba sebagai **customer**: buat tenant `tenant1` di panel, lalu
-`php scripts/create-user.php budi customer tenant1` dan login sebagai `budi`.
+Untuk mencoba sebagai **customer**: buat akun hosting `u234421` di menu Akun Hosting, lalu
+`php scripts/create-user.php budi customer u234421` dan login sebagai `budi`.
+
+Coba juga batas paket: akun paket **Starter** hanya boleh 1 domain, 2 database, dan 1 FTP.
+Penambahan berikutnya ditolak dengan pesan "Batas paket tercapai" sampai paketnya dinaikkan.
 
 ## Setelah `git pull`
 
-Selalu jalankan migrasi lagi (tabel baru tidak dibuat otomatis):
+Selalu jalankan migrasi lagi (tabel/kolom baru tidak dibuat otomatis, mis. `009_hosting_plans.sql`):
 
 ```bash
 cd backend

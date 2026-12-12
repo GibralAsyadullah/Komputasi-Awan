@@ -10,6 +10,7 @@ use App\Controllers\FileController;
 use App\Controllers\FtpController;
 use App\Controllers\HealthController;
 use App\Controllers\LogController;
+use App\Controllers\PlanController;
 use App\Controllers\ServerController;
 use App\Controllers\ServiceController;
 use App\Controllers\TenantController;
@@ -27,6 +28,7 @@ $own = ['tenant' => 'id'];   // admin, atau customer pemilik tenant
 
 $r->add('GET', "$v1/health", [HealthController::class, 'show'], ['auth' => false]);
 $r->add('GET', "$v1/server", [ServerController::class, 'show'], ['role' => 'admin']);
+$r->add('GET', "$v1/plans", [PlanController::class, 'index'], ['auth' => false]);
 
 // Auth
 $r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
@@ -37,7 +39,10 @@ $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
 $r->add('GET', "$v1/tenants", [TenantController::class, 'index']);
 $r->add('POST', "$v1/tenants", [TenantController::class, 'store'], ['role' => 'admin']);
 $r->add('GET', $t, [TenantController::class, 'show'], $own);
+$r->add('PATCH', $t, [TenantController::class, 'update'], ['role' => 'admin']);
 $r->add('DELETE', $t, [TenantController::class, 'destroy'], ['role' => 'admin']);
+$r->add('POST', "$t/reset-password", [TenantController::class, 'resetPassword'], $own);
+$r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 
 // Files
 $r->add('GET', "$t/files", [FileController::class, 'index'], $own);
@@ -58,9 +63,9 @@ $r->add('POST', "$t/databases", [DatabaseController::class, 'store'], $own);
 $r->add('POST', "$t/databases/{item}/reset-password", [DatabaseController::class, 'resetPassword'], $own);
 $r->add('DELETE', "$t/databases/{item}", [DatabaseController::class, 'destroy'], $own);
 
-// Service Stack
-$r->add('GET', "$t/services", [ServiceController::class, 'status'], $own);
-$r->add('POST', "$t/services/{action}", [ServiceController::class, 'control'], $own);
+// Service Stack (service di hosting-server; restart khusus admin)
+$r->add('GET', "$v1/services", [ServiceController::class, 'index']);
+$r->add('POST', "$v1/services/{name}/restart", [ServiceController::class, 'restart'], ['role' => 'admin']);
 
 // FTP
 $r->add('GET', "$t/ftp-accounts", [FtpController::class, 'index'], $own);

@@ -4,38 +4,43 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Http\HttpException;
+use App\Provisioners\Contracts\ServiceProvisioner;
 use App\Provisioners\DryRun\DryRunServiceProvisioner;
-use App\Provisioners\DryRun\DryRunState;
 use App\Provisioners\DryRun\DryRunTenantProvisioner;
+use App\Support\Plans;
 use PHPUnit\Framework\TestCase;
 
 final class DryRunProvisionerTest extends TestCase
 {
-    private string $file;
-
-    protected function setUp(): void
+    public function testTenantFolderAndUsage(): void
     {
-        $this->file = sys_get_temp_dir() . '/minihost-test-' . bin2hex(random_bytes(4)) . '.json';
+        $slug = 'uji' . bin2hex(random_bytes(3));
+        $p = new DryRunTenantProvisioner();
+        self::assertStringContainsString("sanpanel-account-create $slug", $p->createTenant($slug, 'rahasia123'));
+        self::assertFileExists(DryRunTenantProvisioner::root($slug) . '/index.php');
+        self::assertGreaterThan(0, $p->usage($slug)['disk_bytes']);
+        $p->deleteTenant($slug);
+        self::assertDirectoryDoesNotExist(dirname(DryRunTenantProvisioner::root($slug)));
     }
 
-    protected function tearDown(): void
+    public function testServiceStatusCoversAllServices(): void
     {
-        @unlink($this->file);
+        $status = (new DryRunServiceProvisioner())->status();
+        self::assertSame(array_keys(ServiceProvisioner::SERVICES), array_keys($status));
     }
 
-    public function testStartStopIsRemembered(): void
+    public function testPlanLimits(): void
     {
-        $state = new DryRunState($this->file);
-        $tenants = new DryRunTenantProvisioner($state);
-        $services = new DryRunServiceProvisioner($state);
+        self::assertSame(1024, Plans::get('starter')['disk_mb']);
+        Plans::assertBelow(0, 1, 'domain');
+        $this->expectException(HttpException::class);
+        Plans::assertBelow(1, 1, 'domain');
+    }
 
-        self::assertStringContainsString('minihost-tenant-create tenant1 150 2048 10240', $tenants->createTenant('tenant1', 150, 2048, 10240));
-        self::assertSame('running', $services->status('tenant1')['state']);
-
-        $services->control('tenant1', 'stop');
-        self::assertSame('stopped', $services->status('tenant1')['state']);
-
-        $services->control('tenant1', 'start');
-        self::assertSame('running', $services->status('tenant1')['state']);
+    public function testUnknownPlanRejected(): void
+    {
+        $this->expectException(HttpException::class);
+        Plans::get('gratis');
     }
 }

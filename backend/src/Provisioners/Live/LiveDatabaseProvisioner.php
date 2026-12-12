@@ -11,13 +11,16 @@ use PDO;
 use PDOException;
 
 /**
- * Mode live: membuat database & user lewat koneksi MariaDB "panel_admin".
+ * Mode live: membuat database & user lewat koneksi MariaDB "sanpanel_admin"@127.0.0.1
+ * (Tahap 1.1 Langkah 4.1), lengkap dengan batas anti-rebutan per user DB.
  * Nama database/user sudah divalidasi regex oleh DatabaseService sebelum sampai sini
  * (identifier SQL tidak bisa di-bind, jadi wajib divalidasi lalu dibungkus backtick).
  */
 final class LiveDatabaseProvisioner implements DatabaseProvisioner
 {
     private const IDENT = '/^[a-z][a-z0-9_]{2,63}$/';
+    /** Host user DB tenant, sama seperti Tahap 1.1 (PHP konek ke 127.0.0.1). */
+    private const HOST = '127.0.0.1';
 
     private ?PDO $pdo = null;
 
@@ -31,11 +34,15 @@ final class LiveDatabaseProvisioner implements DatabaseProvisioner
             throw new ProvisionException('gagal membuat database: ' . $e->getMessage());
         }
         try {
-            $pdo->exec("CREATE USER '$dbUser'@'localhost' IDENTIFIED BY " . $pdo->quote($password));
-            $pdo->exec("GRANT ALL PRIVILEGES ON `$dbName`.* TO '$dbUser'@'localhost'");
+            $h = self::HOST;
+            $pdo->exec("CREATE USER '$dbUser'@'$h' IDENTIFIED BY " . $pdo->quote($password));
+            $pdo->exec("GRANT ALL PRIVILEGES ON `$dbName`.* TO '$dbUser'@'$h'");
+            // Batas anti-rebutan per user DB (Tahap 1.1 Langkah 4.1).
+            $pdo->exec("ALTER USER '$dbUser'@'$h' WITH MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000"
+                . ' MAX_CONNECTIONS_PER_HOUR 500 MAX_USER_CONNECTIONS 15');
         } catch (PDOException $e) {
             $pdo->exec("DROP DATABASE IF EXISTS `$dbName`"); // rollback
-            $pdo->exec("DROP USER IF EXISTS '$dbUser'@'localhost'");
+            $pdo->exec("DROP USER IF EXISTS '$dbUser'@'" . self::HOST . "'");
             throw new ProvisionException('gagal membuat user database: ' . $e->getMessage());
         }
         return "database $dbName dan user $dbUser dibuat";
@@ -46,7 +53,7 @@ final class LiveDatabaseProvisioner implements DatabaseProvisioner
         $this->guard($dbName, $dbUser);
         try {
             $this->admin()->exec("DROP DATABASE IF EXISTS `$dbName`");
-            $this->admin()->exec("DROP USER IF EXISTS '$dbUser'@'localhost'");
+            $this->admin()->exec("DROP USER IF EXISTS '$dbUser'@'" . self::HOST . "'");
         } catch (PDOException $e) {
             throw new ProvisionException('gagal menghapus database: ' . $e->getMessage());
         }
@@ -58,7 +65,7 @@ final class LiveDatabaseProvisioner implements DatabaseProvisioner
         $this->guard(null, $dbUser);
         try {
             $pdo = $this->admin();
-            $pdo->exec("ALTER USER '$dbUser'@'localhost' IDENTIFIED BY " . $pdo->quote($password));
+            $pdo->exec("ALTER USER '$dbUser'@'" . self::HOST . "' IDENTIFIED BY " . $pdo->quote($password));
         } catch (PDOException $e) {
             throw new ProvisionException('gagal mengganti password: ' . $e->getMessage());
         }
@@ -87,7 +94,7 @@ final class LiveDatabaseProvisioner implements DatabaseProvisioner
         if ($this->pdo === null) {
             $dsn = sprintf('mysql:host=%s;port=%d;charset=utf8mb4', Config::get('DB_HOST', '127.0.0.1'), Config::int('DB_PORT', 3306));
             try {
-                $this->pdo = new PDO($dsn, Config::get('DB_ADMIN_USER', 'panel_admin'), Config::get('DB_ADMIN_PASS', ''), [
+                $this->pdo = new PDO($dsn, Config::get('DB_ADMIN_USER', 'sanpanel_admin'), Config::get('DB_ADMIN_PASS', ''), [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_EMULATE_PREPARES => false,
                 ]);

@@ -9,36 +9,27 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Provisioners\ProvisionerFactory;
 use App\Services\ServiceControlService;
-use App\Services\TenantService;
 use App\Support\ProvisioningLogger;
-use App\Support\Validator;
 
+/** Service Stack di hosting-server: lshttpd, mariadb, pure-ftpd, sanpanel-terminal. */
 final class ServiceController
 {
-    private TenantService $tenants;
-    private ServiceControlService $services;
-
-    public function __construct()
+    private function service(): ServiceControlService
     {
-        $pdo = Database::connection();
-        $logger = new ProvisioningLogger($pdo);
-        $this->tenants = new TenantService($pdo, ProvisionerFactory::tenants(), $logger);
-        $this->services = new ServiceControlService(ProvisionerFactory::services(), $logger);
+        return new ServiceControlService(ProvisionerFactory::services(), new ProvisioningLogger(Database::connection()));
     }
 
-    /** GET /tenants/{id}/services */
-    public function status(Request $request): Response
+    /** GET /services */
+    public function index(Request $request): Response
     {
-        $tenant = $this->tenants->find($request->intParam('id'));
-        return Response::json(['data' => $this->services->status($tenant)]);
+        return Response::json(['data' => $this->service()->status()]);
     }
 
-    /** POST /tenants/{id}/services/{start|stop|restart} */
-    public function control(Request $request): Response
+    /** POST /services/{name}/restart (admin) */
+    public function restart(Request $request): Response
     {
-        $action = Validator::oneOf($request->param('action'), 'action', ServiceControlService::ACTIONS);
-        $tenant = $this->tenants->find($request->intParam('id'));
-        $message = $this->services->control((int) $request->user['id'], $tenant, $action);
-        return Response::json(['message' => $message, 'data' => $this->services->status($tenant)]);
+        $service = $this->service();
+        $message = $service->restart((int) $request->user['id'], $request->param('name'));
+        return Response::json(['message' => $message, 'data' => $service->status()]);
     }
 }

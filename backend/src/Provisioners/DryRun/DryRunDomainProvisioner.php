@@ -17,11 +17,11 @@ final class DryRunDomainProvisioner implements DomainProvisioner
                 mkdir($dir, 0775, true);
             }
         }
-        return trim("[dryrun] sudo -n /usr/local/sbin/minihost-domain-add $slug $domain $documentRoot");
+        return trim("[dryrun] sudo -n /usr/local/sbin/sanpanel-vhost-add $slug $domain $documentRoot");
     }
 
     public function removeDomain(string $slug, string $domain): string
     {
-        return "[dryrun] sudo -n /usr/local/sbin/minihost-domain-remove $slug $domain";
+        return "[dryrun] sudo -n /usr/local/sbin/sanpanel-vhost-remove $slug $domain";
     }
 }

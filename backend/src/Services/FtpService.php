@@ -7,12 +7,13 @@ namespace App\Services;
 use App\Http\HttpException;
 use App\Provisioners\Contracts\FtpProvisioner;
 use App\Provisioners\ProvisionException;
+use App\Support\Plans;
 use App\Support\ProvisioningLogger;
 use App\Support\Validator;
 use PDO;
 
 /**
- * Akun FTP virtual. Username selalu berawalan "<slug>_" supaya tidak bentrok antar tenant.
+ * Akun FTP virtual (Tahap 2.0 modul 6). Username selalu berawalan "<akun>_" supaya tidak bentrok antar akun.
  * Password boleh diisi sendiri (min 8) atau dibuat acak (ditampilkan sekali).
  */
 final class FtpService
@@ -54,9 +55,12 @@ final class FtpService
             throw new HttpException(409, 'FTP_EXISTS', 'Akun FTP sudah ada', ['field' => 'username']);
         }
 
+        Plans::assertBelow(TenantService::countOf($this->pdo, 'ftp_accounts', (int) $tenant['id']), (int) $tenant['max_ftp'], 'akun FTP');
+
         $logId = $this->logger->start($userId, (int) $tenant['id'], 'ftp.create', $username);
         try {
-            $output = $this->provisioner->addAccount($username, $tenant['slug'], $folder, $password);
+            // Kuota disk FTP = kuota paket akun (Pure-FTPd -N), bandwidth 5 MB/s (-t/-T).
+            $output = $this->provisioner->addAccount($username, $tenant['slug'], $folder, $password, (int) $tenant['disk_mb']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
             throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat akun FTP: ' . $e->getMessage(), ['log_id' => $logId]);

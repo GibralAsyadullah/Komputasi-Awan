@@ -72,7 +72,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 .btn.sm { font-size: 13px; padding: 5px 11px; min-height: 32px; }
 .btn.link { border: 0; background: none; color: var(--accent); padding: 0; min-height: 0; font-weight: 500; text-align: left; }
 .btn:disabled { opacity: .55; cursor: wait; }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }

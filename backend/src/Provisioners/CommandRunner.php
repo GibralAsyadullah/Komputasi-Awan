@@ -9,18 +9,20 @@ use App\Config;
 /**
  * SATU-SATUNYA tempat backend menjalankan program.
  * - selalu proc_open dengan ARRAY argumen (tanpa shell, kebal command injection)
- * - hanya skrip minihost-* yang terdaftar di sudoers yang boleh dipanggil
+ * - hanya skrip sanpanel-* yang terdaftar di /etc/sudoers.d/sanpanel yang boleh dipanggil
  * - password dikirim lewat stdin, bukan argumen
  */
 final class CommandRunner
 {
     public const ALLOWED_SCRIPTS = [
-        'minihost-tenant-create',
-        'minihost-tenant-delete',
-        'minihost-service',
-        'minihost-domain-add',
-        'minihost-domain-remove',
-        'minihost-ftp',
+        'sanpanel-account-create',
+        'sanpanel-account-delete',
+        'sanpanel-account-passwd',
+        'sanpanel-vhost-add',
+        'sanpanel-vhost-remove',
+        'sanpanel-ftp',
+        'sanpanel-service',
+        'sanpanel-usage',
     ];
 
     /** @param list<string> $args */
@@ -29,7 +31,7 @@ final class CommandRunner
         if (!in_array($script, self::ALLOWED_SCRIPTS, true)) {
             throw new ProvisionException("skrip tidak diizinkan: $script");
         }
-        $sbin = rtrim(Config::get('MINIHOST_SBIN', '/usr/local/sbin') ?? '/usr/local/sbin', '/');
+        $sbin = rtrim(Config::get('SANPANEL_SBIN', '/usr/local/sbin') ?? '/usr/local/sbin', '/');
         return $this->run(['sudo', '-n', "$sbin/$script", ...$args], $stdin);
     }
 
@@ -51,5 +53,21 @@ final class CommandRunner
         fclose($pipes[2]);
 
         return new CommandResult(proc_close($process), $stdout, $stderr);
+    }
+
+    /**
+     * Ubah keluaran "kunci=nilai" per baris menjadi array.
+     * @return array<string, string>
+     */
+    public static function parseKeyValues(string $output): array
+    {
+        $values = [];
+        foreach (explode("\n", $output) as $line) {
+            if (str_contains($line, '=')) {
+                [$key, $value] = explode('=', trim($line), 2);
+                $values[$key] = $value;
+            }
+        }
+        return $values;
     }
 }

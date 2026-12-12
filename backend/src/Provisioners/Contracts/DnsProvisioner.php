@@ -10,7 +10,7 @@ interface DnsProvisioner
     /** Apakah DNS otomatis bisa dipakai (live: token Cloudflare sudah diisi). */
     public function isConfigured(): bool;
 
-    /** Nama zona Cloudflare, mis. "minihost.my.id"; null = tidak dibatasi. */
+    /** Nama zona Cloudflare, mis. "domainanda.my.id"; null = tidak dibatasi. */
     public function zoneName(): ?string;
 
     /** Target CNAME otomatis untuk domain baru (Cloudflare Tunnel). */

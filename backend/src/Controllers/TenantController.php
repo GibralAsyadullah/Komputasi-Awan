@@ -12,6 +12,7 @@ use App\Services\TenantService;
 use App\Support\ProvisioningLogger;
 use App\Support\Validator;
 
+/** Akun hosting (tenant): user Linux di grup hostingusers + paket hosting. */
 final class TenantController
 {
     private TenantService $tenants;
@@ -41,18 +42,34 @@ final class TenantController
         return Response::json(['data' => $this->tenants->find($request->intParam('id'))]);
     }
 
-    /** POST /tenants (admin) */
+    /** POST /tenants (admin)  {name, slug, plan} — password Linux dikembalikan sekali. */
     public function store(Request $request): Response
     {
         $data = [
             'name' => Validator::string($request->input('name'), 'name', 3, 100),
             'slug' => Validator::slug($request->input('slug')),
-            'cpu_percent' => Validator::intRange($request->input('cpu_percent'), 'cpu_percent', 10, 400, 150),
-            'mem_mb' => Validator::intRange($request->input('mem_mb'), 'mem_mb', 128, 16384, 2048),
-            'disk_mb' => Validator::intRange($request->input('disk_mb'), 'disk_mb', 100, 1048576, 10240),
+            'plan' => (string) $request->input('plan', 'starter'),
         ];
-        $tenant = $this->tenants->create((int) $request->user['id'], $data);
-        return Response::json(['data' => $tenant], 201);
+        return Response::json(['data' => $this->tenants->create((int) $request->user['id'], $data)], 201);
+    }
+
+    /** PATCH /tenants/{id} (admin)  {plan} */
+    public function update(Request $request): Response
+    {
+        $tenant = $this->tenants->changePlan((int) $request->user['id'], $request->intParam('id'), (string) $request->input('plan', ''));
+        return Response::json(['data' => $tenant]);
+    }
+
+    /** POST /tenants/{id}/reset-password — password Linux baru untuk Web Terminal. */
+    public function resetPassword(Request $request): Response
+    {
+        return Response::json(['data' => $this->tenants->resetPassword((int) $request->user['id'], $request->intParam('id'))]);
+    }
+
+    /** GET /tenants/{id}/usage — disk, proses, dan pemakaian kuota paket. */
+    public function usage(Request $request): Response
+    {
+        return Response::json(['data' => $this->tenants->usage($request->intParam('id'))]);
     }
 
     /** DELETE /tenants/{id} (admin) */

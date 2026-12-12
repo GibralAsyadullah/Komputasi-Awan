@@ -7,13 +7,14 @@ namespace App\Services;
 use App\Http\HttpException;
 use App\Provisioners\Contracts\DatabaseProvisioner;
 use App\Provisioners\ProvisionException;
+use App\Support\Plans;
 use App\Support\ProvisioningLogger;
 use PDO;
 
 /**
- * Database MariaDB/MySQL milik tenant.
- * Nama database : db_<slug>_<nama>   (pola ini yang boleh dikelola user panel_admin)
- * Nama user     : <slug>_<nama>       (maks 32 karakter)
+ * Database MariaDB milik akun hosting (Tahap 2.0 modul 5).
+ * Nama database & user : <akun>_<nama>, mis. u234421_webapp (maks 32 karakter)
+ * Setiap user DB dibatasi MAX_USER_CONNECTIONS 15 dll. (lihat LiveDatabaseProvisioner).
  * Password dibuat acak dan hanya ditampilkan sekali.
  */
 final class DatabaseService
@@ -50,11 +51,12 @@ final class DatabaseService
         if (preg_match('/^[a-z0-9][a-z0-9_]{0,15}$/', $name) !== 1) {
             throw new HttpException(422, 'VALIDATION_ERROR', 'Nama database: huruf kecil/angka/underscore, maks 16 karakter', ['field' => 'name']);
         }
-        $dbName = "db_{$tenant['slug']}_$name";
-        $dbUser = "{$tenant['slug']}_$name";
+        $dbName = "{$tenant['slug']}_$name";
+        $dbUser = $dbName;
         if (strlen($dbUser) > 32) {
-            throw new HttpException(422, 'VALIDATION_ERROR', "Nama terlalu panjang: user '$dbUser' melebihi 32 karakter", ['field' => 'name']);
+            throw new HttpException(422, 'VALIDATION_ERROR', "Nama terlalu panjang: '$dbUser' melebihi 32 karakter", ['field' => 'name']);
         }
+        Plans::assertBelow(TenantService::countOf($this->pdo, 'tenant_databases', (int) $tenant['id']), (int) $tenant['max_databases'], 'database');
         $exists = $this->pdo->prepare('SELECT 1 FROM tenant_databases WHERE db_name = ? OR db_user = ?');
         $exists->execute([$dbName, $dbUser]);
         if ($exists->fetchColumn() !== false) {
@@ -75,7 +77,7 @@ final class DatabaseService
         $this->logger->success($logId, $output);
 
         $row = $this->find((int) $tenant['id'], $id);
-        return $row + ['password' => $password, 'host' => 'localhost'];
+        return $row + ['password' => $password, 'host' => '127.0.0.1'];
     }
 
     /** @param array<string, mixed> $tenant */

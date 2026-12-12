@@ -20,6 +20,8 @@ const store = {
   section: location.hash.slice(1) || 'dashboard',
   filePath: '',
   logPage: 1,
+  plans: [],
+  links: {},
 };
 
 // ---------------------------------------------------------------- utilitas DOM
@@ -167,8 +169,14 @@ function logout() {
 
 const isAdmin = () => store.user?.role === 'admin';
 const currentTenant = () => store.tenants.find((t) => t.id === store.tenantId) || null;
+const planLabel = (key) => store.plans.find((p) => p.key === key)?.label ?? key;
+const rupiah = (n) => (n ? `Rp${Number(n).toLocaleString('id-ID')}/bln` : 'gratis');
+/** Tombol tautan ke layanan pendukung (Web Terminal / phpMyAdmin) jika URL-nya diatur di .env. */
+const linkButton = (key, text) => (store.links[key]
+  ? h('a', { class: 'btn', href: store.links[key], target: '_blank', rel: 'noopener' }, text) : null);
 
 async function loadTenants() {
+  if (!store.plans.length) store.plans = (await api('GET', '/plans')).data;
   store.tenants = (await api('GET', '/tenants')).data;
   if (!store.tenants.some((t) => t.id === store.tenantId)) store.tenantId = store.tenants[0]?.id ?? null;
   saveSession();
@@ -178,12 +186,12 @@ async function loadTenants() {
 
 const SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', desc: 'Ringkasan server dan tenant.', render: renderDashboard },
-  { id: 'tenants', label: 'Tenant', desc: 'Kelola pelanggan beserta batas CPU, RAM, dan disk.', admin: true, render: renderTenants },
+  { id: 'tenants', label: 'Akun Hosting', desc: 'Akun Linux pelanggan (grup hostingusers) beserta paket hostingnya.', admin: true, render: renderTenants },
   { id: 'files', label: 'Files', desc: 'File manager untuk folder public_html tenant.', tenant: true, render: renderFiles },
-  { id: 'domains', label: 'Domain', desc: 'Domain dan subdomain (virtual host Nginx).', tenant: true, render: renderDomains },
+  { id: 'domains', label: 'Domain', desc: 'Domain dan subdomain (virtual host OpenLiteSpeed).', tenant: true, render: renderDomains },
   { id: 'dns', label: 'DNS', desc: 'Record DNS di Cloudflare, otomatis saat domain ditambahkan.', tenant: true, render: renderDns },
-  { id: 'databases', label: 'Database', desc: 'Database MySQL/MariaDB milik tenant.', tenant: true, render: renderDatabases },
-  { id: 'services', label: 'Service Stack', desc: 'Status dan kontrol PHP-FPM milik tenant.', tenant: true, render: renderServices },
+  { id: 'databases', label: 'Database', desc: 'Database MariaDB milik akun (maks 15 koneksi per user DB).', tenant: true, render: renderDatabases },
+  { id: 'services', label: 'Service Stack', desc: 'Status service di hosting-server dan pemakaian resource akun.', render: renderServices },
   { id: 'ftp', label: 'Manage FTP', desc: 'Akun FTP untuk memindahkan file dari komputer lokal ke server.', tenant: true, render: renderFtp },
   { id: 'logs', label: 'Provisioning Logs', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
 ];
@@ -245,7 +253,7 @@ function renderLayout() {
     h('main', { class: 'main' },
       h('header', { class: 'topbar' },
         h('div', {}, h('h1', {}, section.label), h('p', { class: 'muted' }, section.desc)),
-        h('div', { class: 'topbar-right' }, h('label', { class: 'check' }, 'Tenant', tenantSelect))),
+        h('div', { class: 'topbar-right' }, h('label', { class: 'check' }, 'Akun', tenantSelect))),
       content));
 
   (async () => {
@@ -253,12 +261,15 @@ function renderLayout() {
       await loadTenants();
       tenantSelect.replaceChildren(...store.tenants.map((t) => h('option', { value: t.id, selected: t.id === store.tenantId }, `${t.slug} — ${t.name}`)));
       tenantSelect.disabled = !store.tenants.length;
-      api('GET', '/health').then((r) => { layout.querySelector('#mode-info').textContent = `Mode: ${r.provisioner_mode}`; }).catch(() => {});
+      api('GET', '/health').then((r) => {
+        store.links = r.links || {};
+        layout.querySelector('#mode-info').textContent = `Mode: ${r.provisioner_mode}`;
+      }).catch(() => {});
 
       if (section.tenant && !currentTenant()) {
         content.replaceChildren(h('div', { class: 'card empty' },
-          isAdmin() ? ['Belum ada tenant. ', h('button', { class: 'btn link', onclick: () => { location.hash = 'tenants'; } }, 'Buat tenant dulu')]
-            : 'Akun Anda belum terhubung ke tenant.'));
+          isAdmin() ? ['Belum ada akun hosting. ', h('button', { class: 'btn link', onclick: () => { location.hash = 'tenants'; } }, 'Buat akun dulu')]
+            : 'Akun panel Anda belum terhubung ke akun hosting.'));
         return;
       }
       content.replaceChildren(await section.render());
@@ -289,7 +300,7 @@ async function renderDashboard() {
   if (server) {
     const mem = server.memory; const disk = server.disk;
     const load = server.load_average?.[0];
-    stats.push(stat('Tenant', `${server.counts.tenants} / 2`, (server.counts.tenants / 2) * 100, 'Kapasitas mini PC: 2 pelanggan'));
+    stats.push(stat('Akun hosting', `${server.counts.tenants}`, null, `${server.counts.domains} domain · ${server.counts.tenant_databases} database`));
     stats.push(stat('Beban CPU (1 menit)', load ?? '—', load !== undefined && server.cpu_count ? (load / server.cpu_count) * 100 : null, `${server.cpu_count ?? '?'} thread · ${server.os}`));
     stats.push(stat('RAM terpakai', mem ? `${fmtBytes(mem.total_bytes - mem.available_bytes)} / ${fmtBytes(mem.total_bytes)}` : '—',
       mem ? ((mem.total_bytes - mem.available_bytes) / mem.total_bytes) * 100 : null, mem ? 'dari /proc/meminfo' : 'tidak tersedia di sistem ini'));
@@ -298,20 +309,20 @@ async function renderDashboard() {
   } else {
     const t = currentTenant();
     if (t) {
-      stats.push(stat('Tenant', t.name, null, t.slug));
-      stats.push(stat('Batas CPU', `${t.cpu_percent}%`, null, `${(t.cpu_percent / 100).toFixed(1)} thread`));
-      stats.push(stat('Batas RAM', fmtBytes(t.mem_mb * 1048576), null, 'MemoryMax'));
-      stats.push(stat('Kuota disk', fmtBytes(t.disk_mb * 1048576), null, 'quota Linux'));
+      stats.push(stat('Akun', t.name, null, `${t.slug} · ${planLabel(t.plan)}`));
+      stats.push(stat('Domain', `${t.used_domains} / ${t.max_domains}`, (t.used_domains / t.max_domains) * 100, 'batas paket'));
+      stats.push(stat('Database', `${t.used_databases} / ${t.max_databases}`, (t.used_databases / t.max_databases) * 100, 'batas paket'));
+      stats.push(stat('Kuota disk', fmtBytes(t.disk_mb * 1048576), null, 'kuota FTP (Pure-FTPd -N)'));
     }
   }
 
   return h('div', { class: 'stack' },
     h('div', { class: 'grid' }, stats),
     h('div', { class: 'row' },
-      h('section', { class: 'card flush' }, h('h2', {}, 'Tenant'),
-        table(['Tenant', 'Batas', 'Status', 'Dibuat'], store.tenants.map((t) => [
+      h('section', { class: 'card flush' }, h('h2', {}, 'Akun hosting'),
+        table(['Akun', 'Paket', 'Status', 'Dibuat'], store.tenants.map((t) => [
           h('div', {}, h('div', {}, h('b', {}, t.name)), h('div', { class: 'mono muted' }, t.slug)),
-          `CPU ${t.cpu_percent}% · ${fmtBytes(t.mem_mb * 1048576)}`, badge(t.status), fmtDate(t.created_at)]), 'Belum ada tenant.')),
+          planLabel(t.plan), badge(t.status), fmtDate(t.created_at)]), 'Belum ada akun.')),
       h('section', { class: 'card' }, h('h2', {}, 'Aktivitas terakhir'),
         logs.data.length ? h('div', { class: 'stack' }, logs.data.map((l) => h('div', {},
           badge(l.status), ' ', h('span', { class: 'mono' }, l.action), ' ', l.target,
@@ -323,38 +334,60 @@ async function renderDashboard() {
 // ---------------------------------------------------------------- Tenant (admin)
 
 async function renderTenants() {
+  const planSelect = (name, selected) => h('select', { name }, store.plans.map((p) =>
+    h('option', { value: p.key, selected: p.key === selected }, `${p.label} — ${rupiah(p.price_month)}`)));
   const form = h('form', {
     class: 'inline',
     onsubmit: (e) => {
       e.preventDefault();
       busy(form.querySelector('button'), async () => {
-        const res = await api('POST', '/tenants', formData(form));
-        toast(`Tenant ${res.data.slug} dibuat`);
-        store.tenantId = res.data.id; saveSession(); refresh();
+        const res = (await api('POST', '/tenants', formData(form))).data;
+        showSecret('Akun hosting dibuat', [['Username Linux', res.slug], ['Password', res.password],
+          ['Folder website', `/home/${res.slug}/public_html`], ['Web Terminal', store.links.terminal || '-']],
+        'Berikan ke pelanggan. Password ini untuk login Web Terminal dan tidak bisa dilihat lagi.');
+        store.tenantId = res.id; saveSession(); refresh();
       });
     },
   },
-  h('label', {}, 'Nama pelanggan', h('input', { name: 'name', required: true, minlength: 3, placeholder: 'Toko Kopi Senja' })),
-  h('label', {}, 'Slug', h('input', { name: 'slug', required: true, pattern: '[a-z][a-z0-9_]{2,31}', placeholder: 'tenant1', title: 'huruf kecil/angka/_, 3-32, diawali huruf' })),
-  h('label', {}, 'CPU (%)', h('input', { name: 'cpu_percent', type: 'number', min: 10, max: 400, value: 150 })),
-  h('label', {}, 'RAM (MB)', h('input', { name: 'mem_mb', type: 'number', min: 128, max: 16384, value: 2048 })),
-  h('label', {}, 'Disk (MB)', h('input', { name: 'disk_mb', type: 'number', min: 100, value: 10240 })),
-  h('button', { class: 'btn primary', type: 'submit' }, 'Buat tenant'));
+  h('label', {}, 'Nama pelanggan', h('input', { name: 'name', required: true, minlength: 3, placeholder: 'Budi Santoso' })),
+  h('label', {}, 'Username Linux', h('input', { name: 'slug', required: true, pattern: '[a-z][a-z0-9_]{2,20}', placeholder: 'u234421', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' })),
+  h('label', {}, 'Paket', planSelect('plan', 'starter')),
+  h('button', { class: 'btn primary', type: 'submit' }, 'Buat akun'));
 
   const del = (t) => (e) => {
-    const typed = prompt(`Hapus tenant "${t.name}" beserta SEMUA website, domain, database, dan akun FTP-nya?\nKetik slug "${t.slug}" untuk konfirmasi:`);
+    const typed = prompt(`Hapus akun "${t.name}" beserta SEMUA website, domain, database, dan akun FTP-nya?\nKetik username "${t.slug}" untuk konfirmasi:`);
     if (typed !== t.slug) return;
-    busy(e.target, async () => { await api('DELETE', `/tenants/${t.id}`); toast(`Tenant ${t.slug} dihapus`); refresh(); });
+    busy(e.target, async () => { await api('DELETE', `/tenants/${t.id}`); toast(`Akun ${t.slug} dihapus`); refresh(); });
+  };
+  const changePlan = (t) => (e) => {
+    const keys = store.plans.map((p) => p.key);
+    const key = prompt(`Paket baru untuk ${t.slug} (${keys.join(' / ')}):`, t.plan);
+    if (!key || key === t.plan) return;
+    busy(e.target, async () => { await api('PATCH', `/tenants/${t.id}`, { plan: key }); toast(`Paket ${t.slug} → ${planLabel(key)}`); refresh(); });
+  };
+  const resetPw = (t) => (e) => {
+    if (!confirm(`Buat password Linux baru untuk ${t.slug}? Password lama tidak berlaku lagi.`)) return;
+    busy(e.target, async () => {
+      const r = (await api('POST', `/tenants/${t.id}/reset-password`)).data;
+      showSecret('Password Linux baru', [['Username', r.slug], ['Password', r.password]]);
+    });
   };
 
   return h('div', { class: 'stack' },
-    h('section', { class: 'card' }, h('h2', {}, 'Buat tenant baru'), form,
-      h('p', { class: 'small muted' }, 'Di server: user Linux + folder /home/<slug> + PHP-FPM sendiri dengan CPUQuota & MemoryMax + kuota disk.')),
+    h('section', { class: 'card' }, h('h2', {}, 'Buat akun hosting baru'), form,
+      h('p', { class: 'small muted' }, 'Di server: useradd -G hostingusers, folder /home/<user>/{public_html,logs,tmp}, chown <user>:nogroup + chmod 750 (Tahap 1.1 Langkah 2.3).')),
     h('section', { class: 'card flush' },
-      table(['Tenant', 'CPU', 'RAM', 'Disk', 'Status', 'Aksi'], store.tenants.map((t) => [
+      table(['Akun', 'Paket', 'Kuota', 'Domain', 'DB', 'FTP', 'Status', 'Aksi'], store.tenants.map((t) => [
         h('div', {}, h('b', {}, t.name), h('div', { class: 'mono muted' }, t.slug)),
-        `${t.cpu_percent}%`, fmtBytes(t.mem_mb * 1048576), fmtBytes(t.disk_mb * 1048576), badge(t.status),
-        h('div', { class: 'actions' }, h('button', { class: 'btn sm danger', onclick: del(t) }, 'Hapus'))]))));
+        planLabel(t.plan), fmtBytes(t.disk_mb * 1048576),
+        `${t.used_domains}/${t.max_domains}`, `${t.used_databases}/${t.max_databases}`, `${t.used_ftp}/${t.max_ftp}`, badge(t.status),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn sm', onclick: changePlan(t) }, 'Ganti paket'),
+          h('button', { class: 'btn sm', onclick: resetPw(t) }, 'Reset password'),
+          h('button', { class: 'btn sm danger', onclick: del(t) }, 'Hapus'))]), 'Belum ada akun hosting.')),
+    h('section', { class: 'card' }, h('h2', {}, 'Daftar paket'),
+      table(['Paket', 'Harga', 'Disk', 'Domain', 'Database', 'FTP'], store.plans.map((p) => [
+        h('b', {}, p.label), rupiah(p.price_month), fmtBytes(p.disk_mb * 1048576), p.max_domains, p.max_databases, p.max_ftp]))));
 }
 
 // ---------------------------------------------------------------- Files
@@ -434,7 +467,7 @@ async function renderDomains() {
       });
     },
   },
-  h('label', {}, 'Nama domain', h('input', { name: 'domain', required: true, placeholder: 'tokokopi.minihost.my.id' })),
+  h('label', {}, 'Nama domain', h('input', { name: 'domain', required: true, placeholder: 'budi.domainanda.my.id' })),
   h('label', {}, 'Folder di public_html (opsional)', h('input', { name: 'document_root', placeholder: 'kosong = public_html, atau mis. blog' })),
   h('button', { class: 'btn primary', type: 'submit' }, 'Tambah domain'));
 
@@ -513,13 +546,14 @@ async function renderDatabases() {
       });
     },
   },
-  h('label', {}, 'Nama database', h('div', { class: 'prefix' }, h('span', {}, `db_${t.slug}_`),
+  h('label', {}, 'Nama database', h('div', { class: 'prefix' }, h('span', {}, `${t.slug}_`),
     h('input', { name: 'name', required: true, pattern: '[a-z0-9][a-z0-9_]{0,15}', placeholder: 'toko', title: 'huruf kecil/angka/_, maks 16' }))),
   h('button', { class: 'btn primary', type: 'submit' }, 'Buat database'));
 
   return h('div', { class: 'stack' },
     h('section', { class: 'card' }, form,
-      h('p', { class: 'small muted' }, `User dibuat otomatis (${t.slug}_<nama>) dengan password acak yang ditampilkan sekali.`)),
+      h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1, password acak ditampilkan sekali. Dibatasi 15 koneksi & 5000 query/jam.`),
+      h('div', { class: 'actions' }, linkButton('phpmyadmin', 'Buka phpMyAdmin'))),
     h('section', { class: 'card flush' },
       table(['Database', 'User', 'Ukuran', 'Dibuat', 'Aksi'], list.map((d) => [
         h('span', { class: 'mono' }, d.db_name), h('span', { class: 'mono' }, d.db_user), fmtBytes(d.size_bytes), fmtDate(d.created_at),
@@ -540,22 +574,29 @@ async function renderDatabases() {
 // ---------------------------------------------------------------- Service Stack
 
 async function renderServices() {
-  const tid = store.tenantId;
-  const services = (await api('GET', `/tenants/${tid}/services`)).data;
-  const control = (action) => (e) => busy(e.target, async () => {
-    const res = await api('POST', `/tenants/${tid}/services/${action}`);
-    toast(res.message); refresh();
-  });
+  const services = (await api('GET', '/services')).data;
+  const t = currentTenant();
+  const usage = t ? (await api('GET', `/tenants/${t.id}/usage`)).data : null;
+  const restart = (name) => (e) => {
+    if (!confirm(`Restart ${name}? Layanan berhenti sebentar.`)) return;
+    busy(e.target, async () => { const r = await api('POST', `/services/${name}/restart`); toast(r.message); refresh(); });
+  };
+  const bar = (used, max) => { const s = h('span'); s.style.width = `${max ? Math.min(100, (used / max) * 100) : 0}%`; return h('div', { class: 'bar' }, s); };
+
   return h('div', { class: 'stack' },
-    h('div', { class: 'grid' }, services.map((s) => h('div', { class: 'card' },
-      h('div', { class: 'topbar' }, h('div', {}, h('b', {}, `PHP-FPM — ${currentTenant().slug}`), h('div', { class: 'mono muted' }, s.unit)), badge(s.state)),
-      h('p', { class: 'small muted' },
-        `RAM ${fmtBytes(s.memory_bytes)} · CPU ${s.cpu_usage_ns ? `${(s.cpu_usage_ns / 1e9).toFixed(1)} detik total` : '—'} · aktif sejak ${s.since ? fmtDate(s.since) : '—'}`),
-      h('div', { class: 'actions' },
-        h('button', { class: 'btn sm', onclick: control('start') }, 'Start'),
-        h('button', { class: 'btn sm', onclick: control('stop') }, 'Stop'),
-        h('button', { class: 'btn sm', onclick: control('restart') }, 'Restart'))))),
-    h('p', { class: 'small muted' }, 'Di server: sudo minihost-service <slug> start|stop|restart (systemctl). Saat PHP-FPM berhenti, website tenant menampilkan error 502.'));
+    h('div', { class: 'grid' }, services.map((s) => h('div', { class: 'card stack' },
+      h('div', {}, h('b', { class: 'mono' }, s.name), h('div', { class: 'small muted' }, s.label)),
+      h('div', { class: 'actions' }, badge(s.state === 'active' ? 'running' : s.state),
+        isAdmin() ? h('button', { class: 'btn sm', onclick: restart(s.name) }, 'Restart') : null)))),
+    usage ? h('section', { class: 'card stack' },
+      h('h2', {}, `Pemakaian akun ${t.slug}`),
+      h('div', { class: 'grid' },
+        h('div', {}, h('div', { class: 'stat-label' }, 'Disk /home'), h('div', { class: 'stat-value' }, `${fmtBytes(usage.disk_bytes)} / ${fmtBytes(usage.disk_quota_bytes)}`), bar(usage.disk_bytes, usage.disk_quota_bytes)),
+        h('div', {}, h('div', { class: 'stat-label' }, 'Proses aktif'), h('div', { class: 'stat-value' }, `${usage.processes ?? '—'} / 64`), bar(usage.processes ?? 0, 64)),
+        h('div', {}, h('div', { class: 'stat-label' }, 'Domain · Database · FTP'),
+          h('div', { class: 'stat-value' }, `${usage.domains.used}/${usage.domains.max} · ${usage.databases.used}/${usage.databases.max} · ${usage.ftp.used}/${usage.ftp.max}`))),
+      h('div', { class: 'actions' }, linkButton('terminal', 'Buka Web Terminal'), linkButton('phpmyadmin', 'Buka phpMyAdmin'))) : null,
+    h('p', { class: 'small muted' }, 'Proses akun dibatasi PAM limits (maks 64 proses, nice +10) dan pool PHP per akun (maks 5 worker, 512 MB). cloudflared berjalan di Ubuntu Host, di luar container.'));
 }
 
 // ---------------------------------------------------------------- FTP
@@ -570,7 +611,7 @@ async function renderFtp() {
       e.preventDefault();
       busy(form.querySelector('button'), async () => {
         const res = (await api('POST', `/tenants/${tid}/ftp-accounts`, formData(form))).data;
-        if (res.password) showSecret('Akun FTP dibuat', [['Host', location.hostname], ['Port', '21 (FTPS eksplisit)'], ['Username', res.username], ['Password', res.password]]);
+        if (res.password) showSecret('Akun FTP dibuat', [['Host', 'IP LAN Ubuntu Host'], ['Port', '21'], ['Username', res.username], ['Password', res.password]]);
         else toast(`Akun ${res.username} dibuat`);
         refresh();
       });
@@ -585,9 +626,10 @@ async function renderFtp() {
   return h('div', { class: 'stack' },
     h('div', { class: 'row' },
       h('section', { class: 'card' }, h('h2', {}, 'Info koneksi (FileZilla)'),
-        h('div', {}, 'Host: ', h('span', { class: 'mono' }, location.hostname), ' (LAN / port forward, bukan lewat Tunnel)'),
-        h('div', {}, 'Port: ', h('span', { class: 'mono' }, '21'), ' · Enkripsi: ', h('span', { class: 'mono' }, 'Require explicit FTP over TLS')),
-        h('div', {}, 'Mode pasif: port ', h('span', { class: 'mono' }, '30000–30049'))),
+        h('div', {}, 'Host: ', h('span', { class: 'mono' }, 'IP LAN Ubuntu Host'), ' (proxy LXD port 21, Tahap 1.2 Langkah 7.3 — FTP tidak lewat Cloudflare Tunnel)'),
+        h('div', {}, 'Port: ', h('span', { class: 'mono' }, '21'), ' · Enkripsi: ', h('span', { class: 'mono' }, 'Use explicit FTP over TLS if available')),
+        h('div', {}, 'Mode pasif: port ', h('span', { class: 'mono' }, '30000–30050')),
+        h('div', {}, 'Kuota: ', h('span', { class: 'mono' }, fmtBytes(t.disk_mb * 1048576)), ' · Kecepatan maks ', h('span', { class: 'mono' }, '5 MB/s'))),
       h('section', { class: 'card' }, form)),
     h('section', { class: 'card flush' },
       table(['Username', 'Folder', 'Dibuat', 'Aksi'], list.map((a) => [

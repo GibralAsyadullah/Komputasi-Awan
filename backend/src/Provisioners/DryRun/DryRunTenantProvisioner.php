@@ -12,24 +12,19 @@ use App\Provisioners\Contracts\TenantProvisioner;
  */
 final class DryRunTenantProvisioner implements TenantProvisioner
 {
-    public function __construct(private readonly DryRunState $state = new DryRunState())
-    {
-    }
-
     public static function root(string $slug): string
     {
         return dirname(__DIR__, 3) . "/storage/dryrun-tenants/$slug/public_html";
     }
 
-    public function createTenant(string $slug, int $cpuPercent, int $memMb, int $diskMb): string
+    public function createTenant(string $slug, string $password): string
     {
         $root = self::root($slug);
         if (!is_dir($root)) {
             mkdir($root, 0775, true);
             file_put_contents("$root/index.php", "<?php\necho 'Website $slug sudah aktif';\n");
         }
-        $this->state->set("service.$slug", 'running');
-        return "[dryrun] sudo -n /usr/local/sbin/minihost-tenant-create $slug $cpuPercent $memMb $diskMb";
+        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/sanpanel-account-create $slug";
     }
 
     public function deleteTenant(string $slug): string
@@ -45,7 +40,23 @@ final class DryRunTenantProvisioner implements TenantProvisioner
             }
             rmdir($dir);
         }
-        $this->state->set("service.$slug", null);
-        return "[dryrun] sudo -n /usr/local/sbin/minihost-tenant-delete $slug --yes";
+        return "[dryrun] sudo -n /usr/local/sbin/sanpanel-account-delete $slug --yes";
+    }
+
+    public function changePassword(string $slug, string $password): string
+    {
+        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/sanpanel-account-passwd $slug";
+    }
+
+    public function usage(string $slug): array
+    {
+        $bytes = 0;
+        $root = dirname(self::root($slug));
+        if (is_dir($root)) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
+                $bytes += $file->isFile() ? $file->getSize() : 0;
+            }
+        }
+        return ['disk_bytes' => $bytes, 'processes' => 0];
     }
 }

@@ -12,7 +12,9 @@ use App\Http\HttpException;
  */
 final class Validator
 {
-    public const SLUG = '/^[a-z][a-z0-9_]{2,31}$/';
+    /** Username Linux akun hosting (aturan Tahap 2.0): huruf kecil di depan, maks 21 karakter. */
+    public const SLUG = '/^[a-z][a-z0-9_]{2,20}$/';
+    public const RESERVED = ['root', 'admin', 'sanpanel', 'nobody', 'lsadm', 'mysql', 'www_data', 'ubuntu', 'daemon', 'ftp'];
     public const DOMAIN = '/^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/';
     public const RELPATH = '/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/';
     /** Nama file/folder: huruf, angka, spasi, . _ - ( ), bukan "." atau "..". */
@@ -21,7 +23,10 @@ final class Validator
     public static function slug(mixed $value, string $field = 'slug'): string
     {
         if (!is_string($value) || preg_match(self::SLUG, $value) !== 1) {
-            self::fail($field, "$field harus huruf kecil/angka/underscore, 3-32 karakter, diawali huruf");
+            self::fail($field, "$field harus huruf kecil/angka/underscore, 3-21 karakter, diawali huruf");
+        }
+        if (in_array($value, self::RESERVED, true)) {
+            self::fail($field, "$field '$value' dicadangkan sistem");
         }
         return $value;
     }

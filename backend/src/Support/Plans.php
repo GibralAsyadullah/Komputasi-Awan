@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Http\HttpException;
+
+/**
+ * Paket hosting (sesuai price list di Web Official, slide Pilar 4).
+ * Batas paket disalin ke baris tenant saat dibuat, jadi mengubah daftar ini
+ * tidak mengubah pelanggan lama.
+ */
+final class Plans
+{
+    /** @var array<string, array{label: string, price_month: int, disk_mb: int, max_domains: int, max_databases: int, max_ftp: int}> */
+    public const ALL = [
+        'starter' => ['label' => 'Starter Mahasiswa', 'price_month' => 20000, 'disk_mb' => 1024, 'max_domains' => 1, 'max_databases' => 2, 'max_ftp' => 1],
+        'bisnis' => ['label' => 'Bisnis UMKM', 'price_month' => 45000, 'disk_mb' => 5120, 'max_domains' => 3, 'max_databases' => 5, 'max_ftp' => 3],
+        'utama' => ['label' => 'Akun Utama (base domain)', 'price_month' => 0, 'disk_mb' => 20480, 'max_domains' => 10, 'max_databases' => 10, 'max_ftp' => 10],
+    ];
+
+    /** @return array{label: string, price_month: int, disk_mb: int, max_domains: int, max_databases: int, max_ftp: int} */
+    public static function get(mixed $plan): array
+    {
+        if (!is_string($plan) || !isset(self::ALL[$plan])) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Paket harus salah satu dari: ' . implode(', ', array_keys(self::ALL)), ['field' => 'plan']);
+        }
+        return self::ALL[$plan];
+    }
+
+    /** Lempar 409 jika jumlah yang sudah ada mencapai batas paket. */
+    public static function assertBelow(int $current, int $max, string $what): void
+    {
+        if ($current >= $max) {
+            throw new HttpException(409, 'PLAN_LIMIT', "Batas paket tercapai: maksimal $max $what. Upgrade paket untuk menambah.");
+        }
+    }
+}

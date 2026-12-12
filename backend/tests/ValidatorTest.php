@@ -14,12 +14,14 @@ final class ValidatorTest extends TestCase
     public function testSlugValid(): void
     {
         self::assertSame('tenant1', Validator::slug('tenant1'));
+        self::assertSame('u234421', Validator::slug('u234421'));
     }
 
     /** @return list<array{mixed}> */
     public static function badSlugs(): array
     {
-        return [['../root'], ['Tenant1'], ['ab'], ['1tenant'], ['tenant 1'], ['t;rm -rf /'], [123], [null]];
+        return [['../root'], ['Tenant1'], ['ab'], ['1tenant'], ['tenant 1'], ['t;rm -rf /'], [123], [null],
+            ['root'], ['sanpanel'], ['namayangterlalupanjang22']];
     }
 
     #[DataProvider('badSlugs')]

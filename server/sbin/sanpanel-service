@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Status & restart 4 service stack di hosting-server (Tahap 1.1 Bagian 3-6).
+# Pemakaian: sanpanel-service status              -> baris nama=active|inactive
+#            sanpanel-service restart <service>
+. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+require_root
+SERVICES=(lshttpd mariadb pure-ftpd sanpanel-terminal)
+state() {
+  if [[ $1 == lshttpd ]]; then
+    "$LSWS/bin/lswsctrl" status 2>/dev/null | grep -q 'is running' && echo active || echo inactive
+  else
+    local s; s=$(systemctl is-active "$1" 2>/dev/null || true); echo "${s:-inactive}"
+  fi
+}
+case ${1:-} in
+  status) for s in "${SERVICES[@]}"; do echo "$s=$(state "$s" | head -1)"; done ;;
+  restart)
+    svc=${2:-}
+    [[ " ${SERVICES[*]} " == *" $svc "* ]] || die "service harus salah satu: ${SERVICES[*]}"
+    if [[ $svc == lshttpd ]]; then "$LSWS/bin/lswsctrl" restart >/dev/null; else systemctl restart "$svc"; fi
+    sleep 1; echo "$svc=$(state "$svc" | head -1)" ;;
+  *) die "pemakaian: sanpanel-service status | restart <service>" ;;
+esac

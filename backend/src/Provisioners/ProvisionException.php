@@ -6,7 +6,7 @@ namespace App\Provisioners;
 
 use RuntimeException;
 
-/** Aksi provisioning gagal (pesan biasanya berasal dari stderr skrip minihost-*). */
+/** Aksi provisioning gagal (pesan biasanya berasal dari stderr skrip sanpanel-*). */
 final class ProvisionException extends RuntimeException
 {
 }

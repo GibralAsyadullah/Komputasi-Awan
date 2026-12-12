@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Http\HttpException;
 use App\Provisioners\Contracts\DomainProvisioner;
 use App\Provisioners\ProvisionException;
+use App\Support\Plans;
 use App\Support\ProvisioningLogger;
 use PDO;
 
@@ -51,6 +52,8 @@ final class DomainService
         if ($exists->fetchColumn() !== false) {
             throw new HttpException(409, 'DOMAIN_EXISTS', 'Domain sudah terdaftar', ['field' => 'domain']);
         }
+
+        Plans::assertBelow(TenantService::countOf($this->pdo, 'domains', $tenantId), (int) $tenant['max_domains'], 'domain');
 
         $logId = $this->logger->start($userId, $tenantId, 'domain.create', $domain);
         try {
