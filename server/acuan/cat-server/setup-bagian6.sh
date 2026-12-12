@@ -127,10 +127,17 @@ echo "--- cat-server.my.id"
 curl -s -H "Host: cat-server.my.id" http://127.0.0.1:80/ | grep -oE "SuEXEC\):</strong> <code>[^<]*|TERHUBUNG[^<]*|GAGAL[^<]*" || echo "   (halaman belum terbaca)"
 echo "--- user2.cat-server.my.id"
 curl -s -H "Host: user2.cat-server.my.id" http://127.0.0.1:80/ | grep -oE "SuEXEC\):</strong> <code>[^<]*|TERHUBUNG[^<]*|GAGAL[^<]*|AMAN[^<]*|BAHAYA[^<]*" || echo "   (halaman belum terbaca)"
+# Catatan LXD: jangan uji dengan "su - user2" dari root. Di container unprivileged,
+# root container bukan root asli, jadi saat su memasang batas nproc 48 lalu fork,
+# kernel menghitung proses milik ROOT container (>48) -> "Resource temporarily
+# unavailable". Web Terminal aman karena su dipanggil oleh user nobody (ttyd).
 echo "--- user2 mengintip folder user1 (harus Permission denied)"
-su - user2 -c "ls /home/user1/public_html" 2>&1 | tail -1 || true
-echo "--- batas proses user2 (harus 48)"
-su - user2 -c "ulimit -u"
+setpriv --reuid=user2 --regid=nogroup --init-groups ls /home/user1/public_html 2>&1 | tail -1 || true
+echo "--- batas PAM grup hostingusers (nproc harus 48)"
+grep -h "^@hostingusers" /etc/security/limits.conf /etc/security/limits.d/*.conf 2>/dev/null || echo "   (baris @hostingusers tidak ditemukan)"
+echo "--- jumlah proses root & nobody (nobody harus jauh di bawah 48)"
+echo "   root  : $(ps -L -u root --no-headers | wc -l)"
+echo "   nobody: $(ps -L -u nobody --no-headers | wc -l)"
 echo "--- port 7681 (Web Terminal)"
 ss -tlnp | grep 7681 || echo "   ttyd belum mendengar di 7681"
 
