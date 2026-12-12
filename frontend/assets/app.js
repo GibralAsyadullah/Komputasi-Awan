@@ -216,7 +216,7 @@ function renderLogin() {
       } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; }
     },
   },
-  h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'M'),
+  h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
     h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Final Project Komputasi Awan'))),
   h('h1', {}, 'Masuk'),
   error,
@@ -240,7 +240,7 @@ function renderLayout() {
 
   const layout = h('div', { class: 'layout' },
     h('nav', { class: 'sidebar', 'aria-label': 'Menu utama' },
-      h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'M'),
+      h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Komputasi Awan'))),
       h('div', { class: 'nav' }, visible.map((s) => h('button', {
         'aria-current': s.id === store.section ? 'page' : null,
