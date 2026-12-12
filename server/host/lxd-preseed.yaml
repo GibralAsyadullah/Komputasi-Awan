@@ -1,0 +1,31 @@
+# Tahap 1.1 Langkah 1.2 — preseed LXD (dijalankan di UBUNTU HOST, bukan di container).
+# Sama dengan materi Pak Iman, kecuali ukuran pool ZFS: 70GiB (SSD 128 GB, disk sistem 109 GB).
+# Pemakaian: sudo lxd init --preseed < server/host/lxd-preseed.yaml
+config: {}
+networks:
+- config:
+    ipv4.address: 10.153.204.1/24
+    ipv4.nat: "true"
+    ipv6.address: none
+  description: "Bridge internal SanPanel Cluster"
+  name: lxdbr0
+  type: bridge
+storage_pools:
+- config:
+    size: 70GiB
+  description: "Pool storage ZFS untuk Hosting"
+  name: default
+  driver: zfs
+profiles:
+- config: {}
+  description: "Default LXD profile"
+  devices:
+    eth0:
+      name: eth0
+      network: lxdbr0
+      type: nic
+    root:
+      path: /
+      pool: default
+      type: disk
+  name: default
