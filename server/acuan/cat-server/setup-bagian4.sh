@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tahap 1.1 Bagian 4 (otomatis) — MariaDB + phpMyAdmin untuk kelompok cat-server.my.id.
 # Sama dengan materi Pak Iman (Langkah 4.1 & 4.2), dengan nama kelompok:
-#   catserver@127.0.0.1                  (admin backend panel, GRANT OPTION; acuan: sanpanel_admin)
+#   catpanel_admin@127.0.0.1                  (admin backend panel, GRANT OPTION; acuan: sanpanel_admin)
 #   DB user1_web    + user1_user@127.0.0.1  (akun user1)
 #   DB user2_webapp + user2_admin@127.0.0.1 (akun user2)
 # Password dibuat acak lalu disimpan di /root/kredensial-database.txt (hanya root).
@@ -28,9 +28,9 @@ if [[ -f $CRED ]]; then
   # shellcheck source=/dev/null
   . "$CRED"
   echo "   memakai password yang sudah ada di $CRED"
-  ADMIN_USER=${ADMIN_USER:-catserver}
+  ADMIN_USER=${ADMIN_USER:-catpanel_admin}
 else
-  ADMIN_USER=catserver
+  ADMIN_USER=catpanel_admin
   ADMIN_PASS=$(gen); USER1_PASS=$(gen); USER2_PASS=$(gen)
   install -m 600 /dev/null "$CRED"
   cat > "$CRED" <<EOF
