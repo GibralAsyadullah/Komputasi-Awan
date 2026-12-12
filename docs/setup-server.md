@@ -50,7 +50,8 @@ sudo update-initramfs -u && sudo reboot
 ## 2. Tahap 1.1 Bagian 2–6 (di dalam container)
 
 Ikuti materi apa adanya (`lxc exec hosting-server -- bash`). Catat password yang dipakai,
-terutama **`sanpanel_admin`** (Langkah 4.1) — dibutuhkan saat memasang panel.
+terutama admin MariaDB (Langkah 4.1; acuan `sanpanel_admin`, kelompok kami `catserver`) — dibutuhkan saat memasang panel.
+Skrip `setup-bagian4.sh` menyimpannya di `/root/kredensial-database.txt` (`ADMIN_USER=` / `ADMIN_PASS=`).
 
 Akun contoh `sanutama` dan `u234421` boleh dibuat sesuai materi; `install-panel.sh` akan
 mendaftarkannya ke panel secara otomatis.
@@ -89,7 +90,7 @@ apt install -y git && cd /root && git clone https://github.com/GibralAsyadullah/
 cd /root/Komputasi-Awan && bash server/install-panel.sh panel.domainanda.my.id
 ```
 
-Skrip akan menanyakan password `sanpanel_admin`, lalu:
+Skrip membaca admin MariaDB dari `/root/kredensial-database.txt` (bila tidak ada, menanyakan password `sanpanel_admin`), lalu:
 - membuat user sistem **`sanpanel`** dan menjalankan pool PHP panel (`lsphp_panel`) sebagai user itu;
 - memasang skrip `sanpanel-*` ke `/usr/local/sbin` + izin sudo terbatas (`/etc/sudoers.d/sanpanel`);
 - membuat database `sanpanel_core` + user `sanpanel_app`;

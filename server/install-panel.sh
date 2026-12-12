@@ -20,10 +20,12 @@ WEB=/var/www/SanPanel              # document root vhost sanpanel_ui (port 8080)
 PANEL_VHOST=${PANEL_VHOST:-sanpanel_ui}   # nama vhost panel port 8080 (acuan: sanpanel_ui)
 HTTP_LISTENER=${HTTP_LISTENER:-HTTP}      # nama listener port 80 (acuan: HTTP)
 UI_CONF=$LSWS/conf/vhosts/$PANEL_VHOST/vhconf.conf
+DB_CRED=/root/kredensial-database.txt  # dibuat setup-bagian4.sh (ADMIN_USER / ADMIN_PASS)
 IMPORT_PLAN=${IMPORT_PLAN:-bisnis} # paket untuk akun yang sudah ada (mis. user1, user2) saat didaftarkan
 
 say() { echo -e "\n==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
+sed_esc() { printf '%s' "$1" | sed -e 's/[\\|&]/\\&/g'; }  # aman untuk pengganti sed s|..|..|
 
 [[ $EUID -eq 0 ]] || die "jalankan sebagai root di dalam container hosting-server"
 [[ $PANEL_DOMAIN =~ ^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$ ]] || die "pemakaian: bash server/install-panel.sh panel.domainanda.my.id"
@@ -69,12 +71,20 @@ say "5. Database panel (sanpanel_core) + akun admin MariaDB"
 if [[ -f $APP/.env ]]; then
   echo "   $APP/.env sudah ada, kredensial lama dipakai"
 else
-  ADMIN_PASS=${SANPANEL_ADMIN_PASS:-}
-  if [[ -z $ADMIN_PASS ]]; then
-    read -rsp "   Password MariaDB 'sanpanel_admin' (dari Tahap 1.1 Langkah 4.1): " ADMIN_PASS; echo
+  ADMIN_USER=${SANPANEL_ADMIN_USER:-}; ADMIN_PASS=${SANPANEL_ADMIN_PASS:-}
+  if [[ -f $DB_CRED ]]; then
+    # Hanya ambil baris ADMIN_USER / ADMIN_PASS dari file kredensial Bagian 4.
+    [[ -z $ADMIN_USER ]] && ADMIN_USER=$(sed -n 's/^ADMIN_USER=//p' "$DB_CRED" | head -1)
+    [[ -z $ADMIN_PASS ]] && ADMIN_PASS=$(sed -n 's/^ADMIN_PASS=//p' "$DB_CRED" | head -1)
   fi
-  MYSQL_PWD=$ADMIN_PASS mariadb -h 127.0.0.1 -u sanpanel_admin -e "SELECT 1" >/dev/null 2>&1 \
-    || die "login sanpanel_admin@127.0.0.1 gagal, cek passwordnya"
+  ADMIN_USER=${ADMIN_USER:-sanpanel_admin}
+  [[ $ADMIN_USER =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "nama admin MariaDB '$ADMIN_USER' tidak valid"
+  if [[ -z $ADMIN_PASS ]]; then
+    read -rsp "   Password MariaDB '$ADMIN_USER' (dari Tahap 1.1 Langkah 4.1): " ADMIN_PASS; echo
+  fi
+  MYSQL_PWD=$ADMIN_PASS mariadb -h 127.0.0.1 -u "$ADMIN_USER" -e "SELECT 1" >/dev/null 2>&1 \
+    || die "login $ADMIN_USER@127.0.0.1 gagal, cek password di $DB_CRED"
+  echo "   admin MariaDB: $ADMIN_USER@127.0.0.1"
   APP_PASS=$(openssl rand -base64 24 | tr -d '/+=')
   mariadb <<SQL
 CREATE DATABASE IF NOT EXISTS sanpanel_core CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -123,7 +133,8 @@ if [[ ! -f $APP/.env ]]; then
       -e "s|^DB_NAME=.*|DB_NAME=sanpanel_core|" \
       -e "s|^DB_USER=.*|DB_USER=sanpanel_app|" \
       -e "s|^DB_PASS=.*|DB_PASS=$APP_PASS|" \
-      -e "s|^DB_ADMIN_PASS=.*|DB_ADMIN_PASS=$ADMIN_PASS|" \
+      -e "s|^DB_ADMIN_USER=.*|DB_ADMIN_USER=$(sed_esc "$ADMIN_USER")|" \
+      -e "s|^DB_ADMIN_PASS=.*|DB_ADMIN_PASS=$(sed_esc "$ADMIN_PASS")|" \
       -e "s|^TERMINAL_URL=.*|TERMINAL_URL=https://term.$BASE_DOMAIN|" \
       -e "s|^PHPMYADMIN_URL=.*|PHPMYADMIN_URL=https://$PANEL_DOMAIN/phpmyadmin/|" \
       "$REPO_DIR/.env.example" > "$APP/.env"
