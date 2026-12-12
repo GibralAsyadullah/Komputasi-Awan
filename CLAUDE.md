@@ -19,7 +19,7 @@ Fitur panel (Tahap 2.0):
 | 2 | **Files** | File manager di `/home/<akun>/public_html` (anti path traversal) |
 | 3 | **Domain** | Tambah/hapus domain & subdomain → vhost **OpenLiteSpeed** otomatis |
 | 4 | **Database** | Database MariaDB `<akun>_<nama>` + user DB dengan batas koneksi |
-| 5 | **Service Stack** | Status/restart `lshttpd`, `mariadb`, `pure-ftpd`, `sanpanel-terminal` + pemakaian akun |
+| 5 | **Service Stack** | Status/restart `lshttpd`, `mariadb`, `pure-ftpd`, `catpanel-terminal` + pemakaian akun |
 | 6 | **Manage FTP** | Akun FTP Pure-FTPd: chroot, kuota, batas bandwidth |
 | 7 | **Provisioning Logs** | Riwayat semua aktivitas (siapa, apa, kapan, berhasil/gagal) |
 | 8 | **DNS (opsional)** | Record Cloudflare via API (dengan rute wildcard `*` di tunnel, subdomain sudah otomatis) |
@@ -32,6 +32,11 @@ Keputusan tim:
   → OpenLiteSpeed + MariaDB/phpMyAdmin + Pure-FTPd + ttyd; Cloudflare Named Tunnel di host.
 - **Panel buatan sendiri** (wajib, slide Pilar 2): backend & frontend **PHP native**, tanpa framework.
 - Tidak ada fitur ganti server. VPS (Tahap 3.0) opsional.
+- Nama di acuan hanya contoh. Kelompok kami memakai: panel **CatPanel** (acuan: SanPanel) —
+  user sistem `catpanel`, skrip `catpanel-*`, DB `catpanel_core`, vhost `catpanel_ui`,
+  service `catpanel-terminal`; admin MariaDB `catpanel_admin`; akun `user1`/`user2`;
+  domain `cat-server.my.id`. Server lama bernama sanpanel dipindah dengan
+  `server/migrate-sanpanel-to-catpanel.sh`.
 
 Mockup awal tampilan admin: https://claude.ai/artifact/BVVrBD4L5feRnVv64ygsSz
 
@@ -43,7 +48,7 @@ Mockup awal tampilan admin: https://claude.ai/artifact/BVVrBD4L5feRnVv64ygsSz
 Internet (HP 4G / mana saja)
    │  https://domainanda.my.id, *.domainanda.my.id, panel.…, term.…
    ▼
-Cloudflare (DNS + SSL Flexible + Named Tunnel "sanpanel-host")
+Cloudflare (DNS + SSL Flexible + Named Tunnel "catpanel-host")
    │  terowongan keluar, tanpa IP publik / port forward
    ▼
 PC Server: Ubuntu Server 24.04 (Ubuntu Host)          ← diinstal langsung, menggantikan Windows
@@ -51,11 +56,11 @@ PC Server: Ubuntu Server 24.04 (Ubuntu Host)          ← diinstal langsung, men
  ├── LXD + bridge lxdbr0 (10.153.204.0/24) + pool ZFS
  │    └── container "hosting-server" (Ubuntu 22.04, 2 core, 2–3 GB RAM, 60 GB, IP 10.153.204.10)
  │         ├── OpenLiteSpeed :80   → vhost per domain, PHP lsphp83 per akun (SuEXEC, open_basedir)
- │         │                  :8080 → vhost sanpanel_ui: /var/www/SanPanel (panel) + /phpmyadmin/
- │         ├── MariaDB :3306       → sanpanel_core (DB panel) + DB akun (batas 15 koneksi/user)
+ │         │                  :8080 → vhost catpanel_ui: /var/www/CatPanel (panel) + /phpmyadmin/
+ │         ├── MariaDB :3306       → catpanel_core (DB panel) + DB akun (batas 15 koneksi/user)
  │         ├── Pure-FTPd :21       → akun virtual, chroot, kuota, 5 MB/s
  │         ├── ttyd :7681          → Web Terminal (gerbang login, hanya grup hostingusers)
- │         ├── Panel (PHP sbg user "sanpanel") → sudo -n /usr/local/sbin/sanpanel-*
+ │         ├── Panel (PHP sbg user "catpanel") → sudo -n /usr/local/sbin/catpanel-*
  │         └── /home/<akun>/{public_html,logs,tmp}  (owner <akun>, grup nogroup, 750)
  └── proxy LXD :21, :30000-30050 → container (FTP lewat LAN, Tahap 1.2 Langkah 7.3)
 ```
@@ -69,7 +74,7 @@ PC Server: Ubuntu Server 24.04 (Ubuntu Host)          ← diinstal langsung, men
 | 3. PAM limits | `nproc 64`, `nofile 1024`, `as 768 MB`, `priority 10` (anti fork bomb) |
 | 4. PHP per akun | pool lsphp sendiri (`extUser`), maks 5 worker, `memHardLimit 512M`, `open_basedir` |
 | 5. DB & FTP | user DB per akun (`MAX_USER_CONNECTIONS 15`…), FTP chroot + kuota + bandwidth |
-| + Panel | PHP panel jalan sebagai user `sanpanel` (bukan `nobody`), sudo hanya ke skrip `sanpanel-*`, ACL untuk file manager, `disable_functions` di vhost buatan panel |
+| + Panel | PHP panel jalan sebagai user `catpanel` (bukan `nobody`), sudo hanya ke skrip `catpanel-*`, ACL untuk file manager, `disable_functions` di vhost buatan panel |
 
 ---
 
@@ -82,11 +87,11 @@ PC Server: Ubuntu Server 24.04 (Ubuntu Host)          ← diinstal langsung, men
 | Web server | **OpenLiteSpeed** + **lsphp83** (SuEXEC per akun) |
 | Database | MariaDB + phpMyAdmin manual (tanpa Apache2) |
 | FTP | Pure-FTPd (PureDB virtual user) |
-| Web Terminal | ttyd (service `sanpanel-terminal`, port 7681) |
+| Web Terminal | ttyd (service `catpanel-terminal`, port 7681) |
 | Akses publik | Cloudflare Named Tunnel (`cloudflared` di host) |
 | Backend panel | **PHP 8.3 native** (laptop minimal 8.2), tanpa framework, PDO |
 | Frontend panel | HTML + CSS + JavaScript murni |
-| Provisioning | Skrip bash `server/sbin/sanpanel-*` dipanggil backend lewat `sudo` terbatas |
+| Provisioning | Skrip bash `server/sbin/catpanel-*` dipanggil backend lewat `sudo` terbatas |
 | Testing | PHPUnit (backend), uji manual skrip di container |
 | Gaya kode | PHP: PSR-12 + `declare(strict_types=1);`. Bash: `set -euo pipefail` |
 
@@ -106,21 +111,21 @@ Komputasi-Awan/
 │   ├── install-panel.sh         # Tahap 2.0: pasang/perbarui panel (aman diulang)
 │   ├── lib/common.sh            # validasi input & fungsi bersama (lock + rollback OLS)
 │   ├── sbin/                    # → /usr/local/sbin, dipanggil panel via sudo
-│   │   ├── sanpanel-account-create   <user>              (password via stdin)
-│   │   ├── sanpanel-account-adopt    <user>              (akun manual Tahap 1.1 → panel)
-│   │   ├── sanpanel-account-passwd   <user>              (password via stdin)
-│   │   ├── sanpanel-account-delete   <user> --yes
-│   │   ├── sanpanel-vhost-add        <user> <domain> [folder]
-│   │   ├── sanpanel-vhost-remove     <user> <domain>
-│   │   ├── sanpanel-ftp              add|passwd|del <ftpuser> <user> [kuota_mb] [folder]
-│   │   ├── sanpanel-service          status | restart <service>
-│   │   └── sanpanel-usage            <user>
+│   │   ├── catpanel-account-create   <user>              (password via stdin)
+│   │   ├── catpanel-account-adopt    <user>              (akun manual Tahap 1.1 → panel)
+│   │   ├── catpanel-account-passwd   <user>              (password via stdin)
+│   │   ├── catpanel-account-delete   <user> --yes
+│   │   ├── catpanel-vhost-add        <user> <domain> [folder]
+│   │   ├── catpanel-vhost-remove     <user> <domain>
+│   │   ├── catpanel-ftp              add|passwd|del <ftpuser> <user> [kuota_mb] [folder]
+│   │   ├── catpanel-service          status | restart <service>
+│   │   └── catpanel-usage            <user>
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
-├── frontend/                    # → /var/www/SanPanel (document root port 8080)
+├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
 │   └── assets/                  # app.css, app.js
-└── backend/                     # → /var/www/SanPanel-app/backend (di LUAR document root)
-    ├── public/index.php         # front controller (dipanggil /var/www/SanPanel/api/index.php)
+└── backend/                     # → /var/www/CatPanel-app/backend (di LUAR document root)
+    ├── public/index.php         # front controller (dipanggil /var/www/CatPanel/api/index.php)
     ├── src/
     │   ├── bootstrap.php, routes.php, Config.php, Database.php, Router.php
     │   ├── Http/                # Request, Response, HttpException
@@ -130,7 +135,7 @@ Komputasi-Awan/
     │   ├── Services/            # logika bisnis + ProvisioningLogger + batas paket
     │   ├── Provisioners/
     │   │   ├── Contracts/       # interface per fitur
-    │   │   ├── Live/            # sudo sanpanel-*, PDO sanpanel_admin, Cloudflare API
+    │   │   ├── Live/            # sudo catpanel-*, PDO catpanel_admin, Cloudflare API
     │   │   ├── DryRun/          # versi palsu untuk laptop
     │   │   ├── TenantFilesystem.php  # file manager (realpath, anti symlink keluar)
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
@@ -155,14 +160,14 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Publik | `GET /health` (status + tautan terminal/phpMyAdmin), `GET /plans` | — |
 | Server | `GET /server` (admin) | CPU, RAM, disk, jumlah data |
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | `users`, `api_tokens` |
-| Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `sanpanel-account-*` |
-| | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `sanpanel-usage` |
+| Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
+| | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` | `TenantFilesystem` |
-| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `sanpanel-vhost-*` (+ DNS opsional) |
+| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `catpanel-vhost-*` (+ DNS opsional) |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
-| Database | `GET/POST {t}/databases` `{name}`, `POST {t}/databases/{item}/reset-password`, `DELETE …` | PDO `sanpanel_admin@127.0.0.1` |
-| Service | `GET /services`, `POST /services/{name}/restart` (admin) | `sanpanel-service` |
-| FTP | `GET/POST {t}/ftp-accounts` `{username,folder,password?}`, `POST …/{item}/reset-password`, `DELETE …` | `sanpanel-ftp` |
+| Database | `GET/POST {t}/databases` `{name}`, `POST {t}/databases/{item}/reset-password`, `DELETE …` | PDO `catpanel_admin@127.0.0.1` |
+| Service | `GET /services`, `POST /services/{name}/restart` (admin) | `catpanel-service` |
+| FTP | `GET/POST {t}/ftp-accounts` `{username,folder,password?}`, `POST …/{item}/reset-password`, `DELETE …` | `catpanel-ftp` |
 | Logs | `GET /logs?tenant_id=&action=&status=&page=&per_page=` | `provisioning_logs` |
 
 Password akun/DB/FTP yang dibuat acak hanya muncul **sekali** di respons. Batas paket
@@ -178,7 +183,7 @@ terlampaui → `409 PLAN_LIMIT`. Format error: `{ "error": { "code", "message", 
 
 ---
 
-## 6. Skema Database Panel (`sanpanel_core`)
+## 6. Skema Database Panel (`catpanel_core`)
 
 ```
 users             (id, username, email, password_hash, role [admin|customer], tenant_id NULL, created_at)
@@ -202,25 +207,25 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 
 1. **Dilarang** `exec`, `shell_exec`, `system`, `passthru`, `popen`, backtick, atau menyusun
    perintah dari string. Hanya `CommandRunner` (`proc_open` dengan array) untuk
-   `sudo -n /usr/local/sbin/sanpanel-*`.
+   `sudo -n /usr/local/sbin/catpanel-*`.
 2. **Password tidak pernah jadi argumen** perintah; kirim lewat stdin.
 3. **Validasi berlapis** — backend (`Support/Validator.php`) **dan** skrip (`server/lib/common.sh`):
-   - username akun: `^[a-z][a-z0-9_]{2,20}$` (+ daftar nama dicadangkan: root, sanpanel, …)
+   - username akun: `^[a-z][a-z0-9_]{2,20}$` (+ daftar nama dicadangkan: root, catpanel, …)
    - domain: `^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$` (maks 253)
    - folder: `^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$` (tanpa `..`)
    - DB/FTP: `<akun>_<nama>`, nama `^[a-z0-9][a-z0-9_]{0,15}$`, total ≤ 32 karakter
-4. **sudo dibatasi**: user `sanpanel` hanya boleh skrip di `/etc/sudoers.d/sanpanel`
+4. **sudo dibatasi**: user `catpanel` hanya boleh skrip di `/etc/sudoers.d/catpanel`
    (dibuat `install-panel.sh`). Skrip baru wajib didaftarkan di sana. Jangan beri sudo ke `nobody`.
 5. **Kepemilikan dicek di skrip**: hapus vhost/FTP hanya jika milik akun yang disebut;
-   skrip hanya mengelola akun yang terdaftar di `/etc/sanpanel/accounts`.
+   skrip hanya mengelola akun yang terdaftar di `/etc/catpanel/accounts`.
 6. **Edit `httpd_config.conf` hanya lewat skrip**: dikunci `flock`, di-backup, dicek
    `openlitespeed -t`, di-restart, dan **dikembalikan otomatis** bila OLS gagal jalan.
-   Blok buatan panel ditandai `# sanpanel-vhost-begin/end <vh>`; jangan diedit manual.
+   Blok buatan panel ditandai `# catpanel-vhost-begin/end <vh>`; jangan diedit manual.
 7. **File manager**: `realpath()` harus di dalam `/home/<akun>/public_html`; tolak symlink keluar.
 8. **Otorisasi** customer di middleware `TenantAccess`; restart service hanya admin.
 9. **SQL**: prepared statement, `EMULATE_PREPARES=false`; identifier divalidasi lalu di-backtick.
-10. Rahasia hanya di `.env` (`/var/www/SanPanel-app/.env`, di luar document root), **jangan di-commit**.
-    Ganti password default Tahap 1.1 (mis. `sanpanel_admin`) sebelum presentasi.
+10. Rahasia hanya di `.env` (`/var/www/CatPanel-app/.env`, di luar document root), **jangan di-commit**.
+    Ganti password default Tahap 1.1 (mis. `catpanel_admin`) sebelum presentasi.
 11. Password panel `password_hash()`; token disimpan `sha256`; password akun/DB/FTP acak, tampil sekali.
 12. Frontend hanya memakai `textContent` (fungsi `h()`), tidak pernah `innerHTML`.
 13. Jangan longgarkan `open_basedir`/`disable_functions` di `server/templates/vhconf.conf`.
@@ -243,8 +248,8 @@ Controller & Service tidak boleh tahu mode aktif; hanya memakai `Provisioners/Co
 ```bash
 # Di container hosting-server (lxc exec hosting-server -- bash), dari root repo:
 bash server/install-panel.sh panel.domainanda.my.id        # pasang / perbarui panel
-runuser -u sanpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/SanPanel-app/backend/scripts/create-user.php admin admin
-sanpanel-service status                                      # cek 4 service
+runuser -u catpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/CatPanel-app/backend/scripts/create-user.php admin admin
+catpanel-service status                                      # cek 4 service
 bash -n server/sbin/* server/lib/common.sh server/install-panel.sh
 
 # Di laptop (docs/menjalankan-backend-lokal.md)
@@ -292,7 +297,7 @@ composer install && vendor/bin/phpunit
 - PHP native: jangan tambah framework/library selain PHPUnit; backend jalan tanpa `composer install`.
 - Pola fitur: route → Controller (validasi) → Service (logika + log + batas paket) →
   `Provisioners/Contracts` → `Live/` + `DryRun/` → migrasi → test.
-- Operasi root = skrip `server/sbin/sanpanel-*` baru (validasi di skrip + daftar di sudoers
+- Operasi root = skrip `server/sbin/catpanel-*` baru (validasi di skrip + daftar di sudoers
   pada `install-panel.sh`), bukan memperluas sudo. Di skrip root, `rm` wajib memakai `${VAR:?}`.
 - Jalankan `vendor/bin/phpunit`, `php -l`, `bash -n`, `node --check frontend/assets/app.js` sebelum selesai.
 - Jangan commit `.env`, kunci, atau kredensial.

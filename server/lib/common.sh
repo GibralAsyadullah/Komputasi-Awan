@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Fungsi bersama skrip sanpanel-* (dijalankan DI DALAM container hosting-server).
-# Dipasang ke /usr/local/lib/sanpanel/common.sh oleh install-panel.sh.
+# Fungsi bersama skrip catpanel-* (dijalankan DI DALAM container hosting-server).
+# Dipasang ke /usr/local/lib/catpanel/common.sh oleh install-panel.sh.
 set -euo pipefail
 umask 027
 
 LSWS=/usr/local/lsws
 HTTPD_CONF=$LSWS/conf/httpd_config.conf
 VHOSTS_DIR=$LSWS/conf/vhosts
-SP_ETC=/etc/sanpanel
+SP_ETC=/etc/catpanel
 SP_ACCOUNTS=$SP_ETC/accounts          # daftar akun hosting yang dikelola panel
 SP_VHOSTS=$SP_ETC/vhosts              # daftar vhost yang dibuat panel
-SP_TEMPLATES=/usr/local/share/sanpanel/templates
-PANEL_USER=sanpanel
+SP_TEMPLATES=/usr/local/share/catpanel/templates
+PANEL_USER=catpanel
 HOSTING_GROUP=hostingusers
 HOME_ROOT=/home
 FTP_BANDWIDTH_KB=5120                 # -t / -T Pure-FTPd (5 MB/s), sesuai Tahap 1.1
 HTTP_LISTENER=HTTP                    # nama listener port 80 di httpd_config.conf (acuan: HTTP)
-# Semua nilai di atas boleh diganti di /etc/sanpanel/sanpanel.conf (nama di acuan hanya contoh).
+# Semua nilai di atas boleh diganti di /etc/catpanel/catpanel.conf (nama di acuan hanya contoh).
 # shellcheck source=/dev/null
-[[ -r $SP_ETC/sanpanel.conf ]] && . "$SP_ETC/sanpanel.conf"
+[[ -r $SP_ETC/catpanel.conf ]] && . "$SP_ETC/catpanel.conf"
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "INFO: $*"; }
@@ -27,7 +27,7 @@ require_root() { [[ $EUID -eq 0 ]] || die "harus dijalankan sebagai root (lewat 
 # ---- Validasi (whitelist, sama dengan backend/src/Support/Validator.php) ----
 validate_user() {   # username Linux akun hosting, aturan Tahap 2.0: ^[a-z][a-z0-9_]{2,20}$
   [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,20}$ ]] || die "username tidak valid: '${1:-}'"
-  case $1 in root|admin|sanpanel|nobody|lsadm|mysql|www_data|ubuntu|daemon|ftp) die "username '$1' dicadangkan sistem";; esac
+  case $1 in root|admin|catpanel|nobody|lsadm|mysql|www_data|ubuntu|daemon|ftp) die "username '$1' dicadangkan sistem";; esac
 }
 validate_domain() {
   [[ ${#1} -le 253 && $1 =~ ^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$ ]] || die "domain tidak valid: '$1'"
@@ -61,7 +61,7 @@ read_password() { # dari stdin, bukan argumen (tidak terlihat di `ps`)
 }
 
 # Satu proses saja yang boleh mengubah httpd_config.conf pada satu waktu.
-lock_ols() { exec 9>/run/sanpanel-ols.lock; flock -w 30 9 || die "konfigurasi OpenLiteSpeed sedang dipakai proses lain"; }
+lock_ols() { exec 9>/run/catpanel-ols.lock; flock -w 30 9 || die "konfigurasi OpenLiteSpeed sedang dipakai proses lain"; }
 
 # Terapkan perubahan httpd_config.conf: cek -> restart -> pastikan jalan, jika gagal kembalikan backup.
 ols_apply() {

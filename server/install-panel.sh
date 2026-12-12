@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tahap 2.0 — Memasang SanPanel (panel buatan kelompok) di DALAM container hosting-server.
-# Prasyarat: Tahap 1.1 (OpenLiteSpeed, MariaDB, Pure-FTPd, ttyd, grup hostingusers, vhost sanpanel_ui)
+# Tahap 2.0 — Memasang CatPanel (panel buatan kelompok) di DALAM container hosting-server.
+# Prasyarat: Tahap 1.1 (OpenLiteSpeed, MariaDB, Pure-FTPd, ttyd, grup hostingusers, vhost catpanel_ui)
 #            dan Tahap 1.2 (Cloudflare Tunnel) sudah selesai.
 #
 # Jalankan dari root repo di dalam container (prompt root@hosting-server):
@@ -15,9 +15,9 @@ REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SRC=$REPO_DIR/server
 LSWS=/usr/local/lsws
 PHP_CLI=$LSWS/lsphp83/bin/php
-APP=/var/www/SanPanel-app          # backend + .env (di LUAR document root)
-WEB=/var/www/SanPanel              # document root vhost sanpanel_ui (port 8080)
-PANEL_VHOST=${PANEL_VHOST:-sanpanel_ui}   # nama vhost panel port 8080 (acuan: sanpanel_ui)
+APP=/var/www/CatPanel-app          # backend + .env (di LUAR document root)
+WEB=/var/www/CatPanel              # document root vhost catpanel_ui (port 8080)
+PANEL_VHOST=${PANEL_VHOST:-catpanel_ui}   # nama vhost panel port 8080 (acuan: sanpanel_ui)
 HTTP_LISTENER=${HTTP_LISTENER:-HTTP}      # nama listener port 80 (acuan: HTTP)
 UI_CONF=$LSWS/conf/vhosts/$PANEL_VHOST/vhconf.conf
 DB_CRED=/root/kredensial-database.txt  # dibuat setup-bagian4.sh (ADMIN_USER / ADMIN_PASS)
@@ -39,45 +39,45 @@ mariadb -e "SELECT 1" >/dev/null 2>&1 || die "MariaDB belum jalan (Tahap 1.1 Bag
 say "1. Paket pendukung"
 apt-get install -y -q acl rsync >/dev/null
 
-say "2. User sistem 'sanpanel' (PHP panel berjalan sebagai user ini, bukan nobody)"
-id sanpanel &>/dev/null || useradd --system --no-create-home --home-dir "$APP" --shell /usr/sbin/nologin sanpanel
+say "2. User sistem 'catpanel' (PHP panel berjalan sebagai user ini, bukan nobody)"
+id catpanel &>/dev/null || useradd --system --no-create-home --home-dir "$APP" --shell /usr/sbin/nologin catpanel
 
-say "3. Skrip otomasi sanpanel-* + sudoers"
-install -d -m 755 /usr/local/lib/sanpanel /usr/local/share/sanpanel/templates
-install -d -m 750 /etc/sanpanel /etc/sanpanel/accounts /etc/sanpanel/vhosts
-install -m 644 "$SRC/lib/common.sh" /usr/local/lib/sanpanel/common.sh
-echo "HTTP_LISTENER=$HTTP_LISTENER" > /etc/sanpanel/sanpanel.conf
-install -m 644 "$SRC"/templates/* /usr/local/share/sanpanel/templates/
-for f in "$SRC"/sbin/sanpanel-*; do install -m 755 "$f" /usr/local/sbin/; done
-cat > /etc/sudoers.d/sanpanel <<'SUDO'
-# Backend panel (user "sanpanel") HANYA boleh menjalankan skrip berikut sebagai root.
-Defaults:sanpanel !requiretty
-sanpanel ALL=(root) NOPASSWD: /usr/local/sbin/sanpanel-account-create, \
-  /usr/local/sbin/sanpanel-account-delete, /usr/local/sbin/sanpanel-account-passwd, \
-  /usr/local/sbin/sanpanel-vhost-add, /usr/local/sbin/sanpanel-vhost-remove, \
-  /usr/local/sbin/sanpanel-ftp, /usr/local/sbin/sanpanel-service, /usr/local/sbin/sanpanel-usage
+say "3. Skrip otomasi catpanel-* + sudoers"
+install -d -m 755 /usr/local/lib/catpanel /usr/local/share/catpanel/templates
+install -d -m 750 /etc/catpanel /etc/catpanel/accounts /etc/catpanel/vhosts
+install -m 644 "$SRC/lib/common.sh" /usr/local/lib/catpanel/common.sh
+echo "HTTP_LISTENER=$HTTP_LISTENER" > /etc/catpanel/catpanel.conf
+install -m 644 "$SRC"/templates/* /usr/local/share/catpanel/templates/
+for f in "$SRC"/sbin/catpanel-*; do install -m 755 "$f" /usr/local/sbin/; done
+cat > /etc/sudoers.d/catpanel <<'SUDO'
+# Backend panel (user "catpanel") HANYA boleh menjalankan skrip berikut sebagai root.
+Defaults:catpanel !requiretty
+catpanel ALL=(root) NOPASSWD: /usr/local/sbin/catpanel-account-create, \
+  /usr/local/sbin/catpanel-account-delete, /usr/local/sbin/catpanel-account-passwd, \
+  /usr/local/sbin/catpanel-vhost-add, /usr/local/sbin/catpanel-vhost-remove, \
+  /usr/local/sbin/catpanel-ftp, /usr/local/sbin/catpanel-service, /usr/local/sbin/catpanel-usage
 SUDO
-chmod 440 /etc/sudoers.d/sanpanel
-visudo -cf /etc/sudoers.d/sanpanel >/dev/null
+chmod 440 /etc/sudoers.d/catpanel
+visudo -cf /etc/sudoers.d/catpanel >/dev/null
 
-say "4. Pool PHP panel (lsphp_panel) dijalankan sebagai user sanpanel"
+say "4. Pool PHP panel (lsphp_panel) dijalankan sebagai user catpanel"
 if ! sed -n '/^extprocessor lsphp_panel/,/^}/p' "$UI_CONF" | grep -q 'extUser'; then
-  cp "$UI_CONF" "$UI_CONF.bak-sanpanel"
-  sed -i '/^extprocessor lsphp_panel {/a\  extUser                 sanpanel\n  extGroup                sanpanel' "$UI_CONF"
+  cp "$UI_CONF" "$UI_CONF.bak-catpanel"
+  sed -i '/^extprocessor lsphp_panel {/a\  extUser                 catpanel\n  extGroup                catpanel' "$UI_CONF"
 fi
-[[ -d /var/www/phpmyadmin/tmp ]] && chown -R sanpanel:nogroup /var/www/phpmyadmin/tmp
+[[ -d /var/www/phpmyadmin/tmp ]] && chown -R catpanel:nogroup /var/www/phpmyadmin/tmp
 
-say "5. Database panel (sanpanel_core) + akun admin MariaDB"
+say "5. Database panel (catpanel_core) + akun admin MariaDB"
 if [[ -f $APP/.env ]]; then
   echo "   $APP/.env sudah ada, kredensial lama dipakai"
 else
-  ADMIN_USER=${SANPANEL_ADMIN_USER:-}; ADMIN_PASS=${SANPANEL_ADMIN_PASS:-}
+  ADMIN_USER=${CATPANEL_ADMIN_USER:-}; ADMIN_PASS=${CATPANEL_ADMIN_PASS:-}
   if [[ -f $DB_CRED ]]; then
     # Hanya ambil baris ADMIN_USER / ADMIN_PASS dari file kredensial Bagian 4.
     [[ -z $ADMIN_USER ]] && ADMIN_USER=$(sed -n 's/^ADMIN_USER=//p' "$DB_CRED" | head -1)
     [[ -z $ADMIN_PASS ]] && ADMIN_PASS=$(sed -n 's/^ADMIN_PASS=//p' "$DB_CRED" | head -1)
   fi
-  ADMIN_USER=${ADMIN_USER:-sanpanel_admin}
+  ADMIN_USER=${ADMIN_USER:-catpanel_admin}
   [[ $ADMIN_USER =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "nama admin MariaDB '$ADMIN_USER' tidak valid"
   if [[ -z $ADMIN_PASS ]]; then
     read -rsp "   Password MariaDB '$ADMIN_USER' (dari Tahap 1.1 Langkah 4.1): " ADMIN_PASS; echo
@@ -87,41 +87,41 @@ else
   echo "   admin MariaDB: $ADMIN_USER@127.0.0.1"
   APP_PASS=$(openssl rand -base64 24 | tr -d '/+=')
   mariadb <<SQL
-CREATE DATABASE IF NOT EXISTS sanpanel_core CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'sanpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
-ALTER USER 'sanpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
-GRANT ALL PRIVILEGES ON sanpanel_core.* TO 'sanpanel_app'@'127.0.0.1';
+CREATE DATABASE IF NOT EXISTS catpanel_core CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'catpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
+ALTER USER 'catpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
+GRANT ALL PRIVILEGES ON catpanel_core.* TO 'catpanel_app'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 fi
 
 say "6. Salin kode panel"
-install -d -o root -g sanpanel -m 750 "$APP"
+install -d -o root -g catpanel -m 750 "$APP"
 rsync -a --delete --exclude vendor --exclude tests --exclude 'storage/*' --exclude requests.http \
   "$REPO_DIR/backend/" "$APP/backend/"
-install -d -o sanpanel -g sanpanel -m 770 "$APP/backend/storage"
-chown -R root:sanpanel "$APP/backend"; chown sanpanel:sanpanel "$APP/backend/storage"
+install -d -o catpanel -g catpanel -m 770 "$APP/backend/storage"
+chown -R root:catpanel "$APP/backend"; chown catpanel:catpanel "$APP/backend/storage"
 find "$APP/backend" -type d -exec chmod 750 {} +; find "$APP/backend" -type f -exec chmod 640 {} +
 chmod 770 "$APP/backend/storage"
 
-# UI prototype lama (jika ada) disimpan dulu, lalu diganti frontend SanPanel.
-if [[ -d $WEB && ! -f $WEB/.sanpanel ]] && [[ -n $(ls -A "$WEB" 2>/dev/null) ]]; then
+# UI prototype lama (jika ada) disimpan dulu, lalu diganti frontend CatPanel.
+if [[ -d $WEB && ! -f $WEB/.catpanel ]] && [[ -n $(ls -A "$WEB" 2>/dev/null) ]]; then
   mv "$WEB" "$WEB.bak-$(date +%Y%m%d%H%M%S)"; echo "   isi lama $WEB dipindah ke $WEB.bak-*"
 fi
 install -d "$WEB"
-rsync -a --delete --exclude api --exclude .sanpanel "$REPO_DIR/frontend/" "$WEB/"
+rsync -a --delete --exclude api --exclude .catpanel "$REPO_DIR/frontend/" "$WEB/"
 install -d "$WEB/api"
 cat > "$WEB/api/index.php" <<'PHP'
 <?php
 // Pintu masuk API. Kode backend & .env berada di luar document root.
-require '/var/www/SanPanel-app/backend/public/index.php';
+require '/var/www/CatPanel-app/backend/public/index.php';
 PHP
 cat > "$WEB/api/.htaccess" <<'HT'
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [L]
 HT
-touch "$WEB/.sanpanel"
+touch "$WEB/.catpanel"
 chown -R root:nogroup "$WEB"; find "$WEB" -type d -exec chmod 755 {} +; find "$WEB" -type f -exec chmod 644 {} +
 
 say "7. Konfigurasi $APP/.env"
@@ -130,8 +130,8 @@ if [[ ! -f $APP/.env ]]; then
       -e "s|^APP_URL=.*|APP_URL=https://$PANEL_DOMAIN|" \
       -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=|" \
       -e "s|^DB_HOST=.*|DB_HOST=127.0.0.1|" \
-      -e "s|^DB_NAME=.*|DB_NAME=sanpanel_core|" \
-      -e "s|^DB_USER=.*|DB_USER=sanpanel_app|" \
+      -e "s|^DB_NAME=.*|DB_NAME=catpanel_core|" \
+      -e "s|^DB_USER=.*|DB_USER=catpanel_app|" \
       -e "s|^DB_PASS=.*|DB_PASS=$APP_PASS|" \
       -e "s|^DB_ADMIN_USER=.*|DB_ADMIN_USER=$(sed_esc "$ADMIN_USER")|" \
       -e "s|^DB_ADMIN_PASS=.*|DB_ADMIN_PASS=$(sed_esc "$ADMIN_PASS")|" \
@@ -139,15 +139,15 @@ if [[ ! -f $APP/.env ]]; then
       -e "s|^PHPMYADMIN_URL=.*|PHPMYADMIN_URL=https://$PANEL_DOMAIN/phpmyadmin/|" \
       "$REPO_DIR/.env.example" > "$APP/.env"
 fi
-chown root:sanpanel "$APP/.env"; chmod 640 "$APP/.env"
+chown root:catpanel "$APP/.env"; chmod 640 "$APP/.env"
 
 say "8. Migrasi database panel"
-runuser -u sanpanel -- "$PHP_CLI" "$APP/backend/scripts/migrate.php"
+runuser -u catpanel -- "$PHP_CLI" "$APP/backend/scripts/migrate.php"
 
 say "9. Daftarkan akun hosting yang sudah ada (anggota grup hostingusers)"
 for u in $(getent group hostingusers | cut -d: -f4 | tr ',' ' '); do
-  if /usr/local/sbin/sanpanel-account-adopt "$u" >/dev/null 2>&1; then
-    runuser -u sanpanel -- "$PHP_CLI" "$APP/backend/scripts/import-account.php" "$u" "$IMPORT_PLAN" || true
+  if /usr/local/sbin/catpanel-account-adopt "$u" >/dev/null 2>&1; then
+    runuser -u catpanel -- "$PHP_CLI" "$APP/backend/scripts/import-account.php" "$u" "$IMPORT_PLAN" || true
   else
     echo "   $u dilewati (tidak sesuai format akun panel)"
   fi
@@ -159,9 +159,9 @@ sleep 2
 
 cat <<DONE
 
-SanPanel terpasang.
+CatPanel terpasang.
 - Panel   : https://$PANEL_DOMAIN   (lokal: http://10.153.204.10:8080)
 - Backend : $APP/backend   Konfigurasi: $APP/.env
 Buat akun admin panel (sekali saja):
-  runuser -u sanpanel -- $PHP_CLI $APP/backend/scripts/create-user.php admin admin
+  runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/create-user.php admin admin
 DONE

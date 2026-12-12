@@ -31,7 +31,7 @@ Content-Type: application/json
 GET {{base}}/tenants
 Authorization: Bearer {{token}}
 
-### 6. Status service stack (lshttpd, mariadb, pure-ftpd, sanpanel-terminal)
+### 6. Status service stack (lshttpd, mariadb, pure-ftpd, catpanel-terminal)
 GET {{base}}/services
 Authorization: Bearer {{token}}
 

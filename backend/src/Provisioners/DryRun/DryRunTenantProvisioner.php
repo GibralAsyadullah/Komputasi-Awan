@@ -24,7 +24,7 @@ final class DryRunTenantProvisioner implements TenantProvisioner
             mkdir($root, 0775, true);
             file_put_contents("$root/index.php", "<?php\necho 'Website $slug sudah aktif';\n");
         }
-        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/sanpanel-account-create $slug";
+        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/catpanel-account-create $slug";
     }
 
     public function deleteTenant(string $slug): string
@@ -40,12 +40,12 @@ final class DryRunTenantProvisioner implements TenantProvisioner
             }
             rmdir($dir);
         }
-        return "[dryrun] sudo -n /usr/local/sbin/sanpanel-account-delete $slug --yes";
+        return "[dryrun] sudo -n /usr/local/sbin/catpanel-account-delete $slug --yes";
     }
 
     public function changePassword(string $slug, string $password): string
     {
-        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/sanpanel-account-passwd $slug";
+        return "[dryrun] echo '***' | sudo -n /usr/local/sbin/catpanel-account-passwd $slug";
     }
 
     public function usage(string $slug): array

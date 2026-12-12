@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Menghapus domain milik akun: hapus map, virtualhost, dan vhconf, lalu restart OLS.
-# Pemakaian: sanpanel-vhost-remove <user> <domain>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: catpanel-vhost-remove <user> <domain>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; domain=${2:-}
 validate_user "$user"; validate_domain "$domain"
@@ -12,7 +12,7 @@ grep -qx "USER=$user" "$SP_VHOSTS/$vh" || die "domain $domain bukan milik $user"
 lock_ols
 backup=$(mktemp); cp "$HTTPD_CONF" "$backup"
 sed -i -E "/^\s*map\s+$vh\s/d" "$HTTPD_CONF"
-sed -i "/^# sanpanel-vhost-begin $vh\$/,/^# sanpanel-vhost-end $vh\$/d" "$HTTPD_CONF"
+sed -i "/^# catpanel-vhost-begin $vh\$/,/^# catpanel-vhost-end $vh\$/d" "$HTTPD_CONF"
 ols_apply "$backup"; rm -f "${backup:?}"
 rm -rf "${VHOSTS_DIR:?}/${vh:?}"
 rm -f "${SP_VHOSTS:?}/${vh:?}"

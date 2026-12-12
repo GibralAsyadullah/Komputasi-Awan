@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Menambah domain/subdomain untuk akun: vhconf.conf + virtualhost + map di listener HTTP, lalu restart OLS.
-# Pemakaian: sanpanel-vhost-add <user> <domain> [folder_di_public_html]
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: catpanel-vhost-add <user> <domain> [folder_di_public_html]
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; domain=${2:-}; rel=${3:-}
 validate_user "$user"; require_account "$user"; validate_domain "$domain"; validate_relpath "$rel"
@@ -10,7 +10,7 @@ vh=$(vhost_name "$domain")
 re=${domain//./\\.}
 grep -Eqs "^\s*(vhDomain|vhAliases)\s+(.*[ ,])?$re([ ,]|$)" "$VHOSTS_DIR"/*/vhconf.conf && die "domain $domain sudah dipakai vhost lain"
 grep -Eq "^\s*map\s+\S+\s+(.*[ ,])?$re([ ,]|$)" "$HTTPD_CONF" && die "domain $domain sudah dipetakan di listener"
-grep -Eq "^listener $HTTP_LISTENER\s*\{" "$HTTPD_CONF" || die "listener $HTTP_LISTENER (port 80) belum ada; atur HTTP_LISTENER di /etc/sanpanel/sanpanel.conf"
+grep -Eq "^listener $HTTP_LISTENER\s*\{" "$HTTPD_CONF" || die "listener $HTTP_LISTENER (port 80) belum ada; atur HTTP_LISTENER di /etc/catpanel/catpanel.conf"
 
 home=$HOME_ROOT/$user
 docroot="$home/public_html${rel:+/$rel}"
@@ -24,7 +24,7 @@ chown lsadm:nogroup "$VHOSTS_DIR/$vh/vhconf.conf"; chmod 640 "$VHOSTS_DIR/$vh/vh
 
 backup=$(mktemp); cp "$HTTPD_CONF" "$backup"
 cat >> "$HTTPD_CONF" <<CONF
-# sanpanel-vhost-begin $vh
+# catpanel-vhost-begin $vh
 virtualhost $vh {
   vhRoot                  $home/
   configFile              \$SERVER_ROOT/conf/vhosts/$vh/vhconf.conf
@@ -35,7 +35,7 @@ virtualhost $vh {
   user                    $user
   group                   $user
 }
-# sanpanel-vhost-end $vh
+# catpanel-vhost-end $vh
 CONF
 sed -i -E "0,/^listener $HTTP_LISTENER\s*\{/s//&\n  map                     $vh $domain/" "$HTTPD_CONF"
 if ! ( ols_apply "$backup" ); then

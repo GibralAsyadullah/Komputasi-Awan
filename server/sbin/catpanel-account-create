@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Membuat akun hosting baru (otomasi Tahap 1.1 Langkah 2.3). Password Linux dibaca dari stdin.
-# Pemakaian: echo 'Password123' | sanpanel-account-create <user>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: echo 'Password123' | catpanel-account-create <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; validate_user "$user"
 account_exists "$user" && die "akun '$user' sudah ada"

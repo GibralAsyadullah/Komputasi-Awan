@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Monitoring pemakaian akun (Tahap 2.0 modul 7): disk /home/<user> dan jumlah proses.
-# Pemakaian: sanpanel-usage <user>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: catpanel-usage <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; validate_user "$user"; require_account "$user"
 echo "disk_bytes=$(du -sb "$HOME_ROOT/$user" 2>/dev/null | cut -f1)"
