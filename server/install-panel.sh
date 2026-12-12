@@ -17,8 +17,10 @@ LSWS=/usr/local/lsws
 PHP_CLI=$LSWS/lsphp83/bin/php
 APP=/var/www/SanPanel-app          # backend + .env (di LUAR document root)
 WEB=/var/www/SanPanel              # document root vhost sanpanel_ui (port 8080)
-UI_CONF=$LSWS/conf/vhosts/sanpanel_ui/vhconf.conf
-IMPORT_PLAN=${IMPORT_PLAN:-bisnis} # paket untuk akun lama (sanutama, u234421) saat didaftarkan
+PANEL_VHOST=${PANEL_VHOST:-sanpanel_ui}   # nama vhost panel port 8080 (acuan: sanpanel_ui)
+HTTP_LISTENER=${HTTP_LISTENER:-HTTP}      # nama listener port 80 (acuan: HTTP)
+UI_CONF=$LSWS/conf/vhosts/$PANEL_VHOST/vhconf.conf
+IMPORT_PLAN=${IMPORT_PLAN:-bisnis} # paket untuk akun yang sudah ada (mis. user1, user2) saat didaftarkan
 
 say() { echo -e "\n==> $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -28,7 +30,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 BASE_DOMAIN=${PANEL_DOMAIN#panel.}
 [[ -x $LSWS/bin/lswsctrl ]] || die "OpenLiteSpeed belum terpasang (Tahap 1.1 Bagian 3)"
 [[ -x $PHP_CLI ]] || die "lsphp83 belum terpasang (Tahap 1.1 Langkah 3.1)"
-[[ -f $UI_CONF ]] || die "vhost sanpanel_ui belum ada (Tahap 1.1 Langkah 3.2 C)"
+[[ -f $UI_CONF ]] || die "vhost $PANEL_VHOST belum ada (Tahap 1.1 Langkah 3.2 C); nama lain? jalankan dengan PANEL_VHOST=<nama>"
 getent group hostingusers >/dev/null || die "grup hostingusers belum ada (Tahap 1.1 Langkah 2.2)"
 mariadb -e "SELECT 1" >/dev/null 2>&1 || die "MariaDB belum jalan (Tahap 1.1 Bagian 4)"
 
@@ -42,6 +44,7 @@ say "3. Skrip otomasi sanpanel-* + sudoers"
 install -d -m 755 /usr/local/lib/sanpanel /usr/local/share/sanpanel/templates
 install -d -m 750 /etc/sanpanel /etc/sanpanel/accounts /etc/sanpanel/vhosts
 install -m 644 "$SRC/lib/common.sh" /usr/local/lib/sanpanel/common.sh
+echo "HTTP_LISTENER=$HTTP_LISTENER" > /etc/sanpanel/sanpanel.conf
 install -m 644 "$SRC"/templates/* /usr/local/share/sanpanel/templates/
 for f in "$SRC"/sbin/sanpanel-*; do install -m 755 "$f" /usr/local/sbin/; done
 cat > /etc/sudoers.d/sanpanel <<'SUDO'

@@ -15,6 +15,8 @@ PANEL_USER=sanpanel
 HOSTING_GROUP=hostingusers
 HOME_ROOT=/home
 FTP_BANDWIDTH_KB=5120                 # -t / -T Pure-FTPd (5 MB/s), sesuai Tahap 1.1
+HTTP_LISTENER=HTTP                    # nama listener port 80 di httpd_config.conf (acuan: HTTP)
+# Semua nilai di atas boleh diganti di /etc/sanpanel/sanpanel.conf (nama di acuan hanya contoh).
 # shellcheck source=/dev/null
 [[ -r $SP_ETC/sanpanel.conf ]] && . "$SP_ETC/sanpanel.conf"
 
