@@ -20,3 +20,13 @@ cp sanpanel_ui.vhconf.conf /usr/local/lsws/conf/vhosts/sanpanel_ui/vhconf.conf
 cp /usr/local/lsws/conf/httpd_config.conf.bak /usr/local/lsws/conf/httpd_config.conf
 cat httpd_config-tambahan.conf >> /usr/local/lsws/conf/httpd_config.conf
 ```
+
+## Bagian 4 otomatis (MariaDB + phpMyAdmin)
+
+Tanpa mengetik SQL maupun password: skrip membuat password acak dan menyimpannya di
+`/root/kredensial-database.txt` (hanya bisa dibaca root).
+
+```bash
+bash /root/Komputasi-Awan/server/acuan/cat-server/setup-bagian4.sh
+cat /root/kredensial-database.txt
+```
