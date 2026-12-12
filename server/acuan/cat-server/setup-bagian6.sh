@@ -75,12 +75,15 @@ systemctl is-active catpanel-terminal || true
 
 say "4. Halaman uji PHP di public_html (Langkah 6.4)"
 page() { # user domain db dbuser dbpass spy_target
+  # Bila Web Official (index.html) sudah dipasang, halaman uji ditulis ke uji-server.php.
+  local f=index.php
+  [[ -f /home/$1/public_html/index.html ]] && f=uji-server.php
   local spy=""
   if [[ -n $6 ]]; then
     spy="\$spyTest = @file_get_contents('/home/$6/public_html/index.php');
 \$isolationResult = (\$spyTest === false) ? 'AMAN — Akses ke akun lain DITOLAK!' : 'BAHAYA — Bocor!';"
   fi
-  cat > "/home/$1/public_html/index.php" <<PHP
+  cat > "/home/$1/public_html/$f" <<PHP
 <?php
 \$phpUser = function_exists('posix_getpwuid') ? posix_getpwuid(posix_geteuid())['name'] : get_current_user();
 \$dbStatus = 'Belum dites';
@@ -100,7 +103,7 @@ $spy
 </head>
 <body><div class="card">
   <h1>Selamat Datang di <code>$2</code></h1>
-  <p>Halaman ini disajikan dari <code>/home/$1/public_html/index.php</code>.</p>
+  <p>Halaman ini disajikan dari <code>/home/$1/public_html/$f</code>.</p>
   <ul>
     <li><strong>Web Server:</strong> <?= htmlspecialchars(\$_SERVER['SERVER_SOFTWARE'] ?? 'OpenLiteSpeed') ?></li>
     <li><strong>Versi PHP:</strong> <?= PHP_VERSION ?></li>
@@ -114,9 +117,9 @@ $spy
 </div></body>
 </html>
 PHP
-  chown "$1":nogroup "/home/$1/public_html/index.php"
-  chmod 640 "/home/$1/public_html/index.php"
-  echo "   /home/$1/public_html/index.php ($2)"
+  chown "$1":nogroup "/home/$1/public_html/$f"
+  chmod 640 "/home/$1/public_html/$f"
+  echo "   /home/$1/public_html/$f ($2)"
 }
 page user1 cat-server.my.id       "$USER1_DB" "$USER1_USER" "$USER1_PASS" ""
 page user2 user2.cat-server.my.id "$USER2_DB" "$USER2_USER" "$USER2_PASS" user1
@@ -124,7 +127,8 @@ page user2 user2.cat-server.my.id "$USER2_DB" "$USER2_USER" "$USER2_PASS" user1
 say "5. Uji lokal (Langkah 6.5)"
 sleep 1
 echo "--- cat-server.my.id"
-curl -s -H "Host: cat-server.my.id" http://127.0.0.1:80/ | grep -oE "SuEXEC\):</strong> <code>[^<]*|TERHUBUNG[^<]*|GAGAL[^<]*" || echo "   (halaman belum terbaca)"
+U1=""; [[ -f /home/user1/public_html/index.html ]] && U1=uji-server.php
+curl -s -H "Host: cat-server.my.id" "http://127.0.0.1:80/$U1" | grep -oE "SuEXEC\):</strong> <code>[^<]*|TERHUBUNG[^<]*|GAGAL[^<]*" || echo "   (halaman belum terbaca)"
 echo "--- user2.cat-server.my.id"
 curl -s -H "Host: user2.cat-server.my.id" http://127.0.0.1:80/ | grep -oE "SuEXEC\):</strong> <code>[^<]*|TERHUBUNG[^<]*|GAGAL[^<]*|AMAN[^<]*|BAHAYA[^<]*" || echo "   (halaman belum terbaca)"
 # Catatan LXD: jangan uji dengan "su - user2" dari root. Di container unprivileged,
