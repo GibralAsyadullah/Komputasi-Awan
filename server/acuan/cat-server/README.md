@@ -30,3 +30,14 @@ Tanpa mengetik SQL maupun password: skrip membuat password acak dan menyimpannya
 bash /root/Komputasi-Awan/server/acuan/cat-server/setup-bagian4.sh
 cat /root/kredensial-database.txt
 ```
+
+## Bagian 5 & 6 otomatis (Pure-FTPd, Web Terminal, halaman uji)
+
+```bash
+bash /root/Komputasi-Awan/server/acuan/cat-server/setup-bagian5.sh
+cat /root/kredensial-ftp.txt
+bash /root/Komputasi-Awan/server/acuan/cat-server/setup-bagian6.sh
+```
+
+Bagian 6 memakai password database dari `/root/kredensial-database.txt` (hasil Bagian 4) untuk
+halaman uji `index.php` milik user1 dan user2, lalu menjalankan uji isolasi Langkah 6.5.
