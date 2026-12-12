@@ -131,8 +131,10 @@ curl -s -H "Host: user2.cat-server.my.id" http://127.0.0.1:80/ | grep -oE "SuEXE
 # root container bukan root asli, jadi saat su memasang batas nproc 48 lalu fork,
 # kernel menghitung proses milik ROOT container (>48) -> "Resource temporarily
 # unavailable". Web Terminal aman karena su dipanggil oleh user nobody (ttyd).
+echo "--- grup user2 (grup utama TIDAK boleh nogroup)"
+id user2
 echo "--- user2 mengintip folder user1 (harus Permission denied)"
-setpriv --reuid=user2 --regid=nogroup --init-groups ls /home/user1/public_html 2>&1 | tail -1 || true
+setpriv --reuid=user2 --regid="$(id -g user2)" --init-groups ls /home/user1/public_html 2>&1 | tail -1 || true
 echo "--- batas PAM grup hostingusers (nproc harus 48)"
 grep -h "^@hostingusers" /etc/security/limits.conf /etc/security/limits.d/*.conf 2>/dev/null || echo "   (baris @hostingusers tidak ditemukan)"
 echo "--- jumlah proses root & nobody (nobody harus jauh di bawah 48)"
