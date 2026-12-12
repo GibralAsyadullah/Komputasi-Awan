@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Mengganti password Linux akun hosting (dipakai login Web Terminal). Password dari stdin.
-# Pemakaian: echo 'PasswordBaru123' | sanpanel-account-passwd <user>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: echo 'PasswordBaru123' | catpanel-account-passwd <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; validate_user "$user"; require_account "$user"
 pw=$(read_password)

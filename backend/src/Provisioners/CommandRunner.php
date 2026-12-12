@@ -9,20 +9,20 @@ use App\Config;
 /**
  * SATU-SATUNYA tempat backend menjalankan program.
  * - selalu proc_open dengan ARRAY argumen (tanpa shell, kebal command injection)
- * - hanya skrip sanpanel-* yang terdaftar di /etc/sudoers.d/sanpanel yang boleh dipanggil
+ * - hanya skrip catpanel-* yang terdaftar di /etc/sudoers.d/catpanel yang boleh dipanggil
  * - password dikirim lewat stdin, bukan argumen
  */
 final class CommandRunner
 {
     public const ALLOWED_SCRIPTS = [
-        'sanpanel-account-create',
-        'sanpanel-account-delete',
-        'sanpanel-account-passwd',
-        'sanpanel-vhost-add',
-        'sanpanel-vhost-remove',
-        'sanpanel-ftp',
-        'sanpanel-service',
-        'sanpanel-usage',
+        'catpanel-account-create',
+        'catpanel-account-delete',
+        'catpanel-account-passwd',
+        'catpanel-vhost-add',
+        'catpanel-vhost-remove',
+        'catpanel-ftp',
+        'catpanel-service',
+        'catpanel-usage',
     ];
 
     /** @param list<string> $args */
@@ -31,7 +31,7 @@ final class CommandRunner
         if (!in_array($script, self::ALLOWED_SCRIPTS, true)) {
             throw new ProvisionException("skrip tidak diizinkan: $script");
         }
-        $sbin = rtrim(Config::get('SANPANEL_SBIN', '/usr/local/sbin') ?? '/usr/local/sbin', '/');
+        $sbin = rtrim(Config::get('CATPANEL_SBIN', '/usr/local/sbin') ?? '/usr/local/sbin', '/');
         return $this->run(['sudo', '-n', "$sbin/$script", ...$args], $stdin);
     }
 

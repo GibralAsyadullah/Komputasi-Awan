@@ -21,7 +21,7 @@ final class ValidatorTest extends TestCase
     public static function badSlugs(): array
     {
         return [['../root'], ['Tenant1'], ['ab'], ['1tenant'], ['tenant 1'], ['t;rm -rf /'], [123], [null],
-            ['root'], ['sanpanel'], ['namayangterlalupanjang22']];
+            ['root'], ['catpanel'], ['namayangterlalupanjang22']];
     }
 
     #[DataProvider('badSlugs')]

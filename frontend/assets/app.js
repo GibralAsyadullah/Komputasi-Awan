@@ -1,5 +1,5 @@
 /*
- * MiniHost Panel — frontend PHP-native project (HTML + CSS + JavaScript murni, tanpa framework).
+ * CatPanel — frontend PHP-native project (HTML + CSS + JavaScript murni, tanpa framework).
  * Semua data diambil dari backend API (/api/v1).
  *
  * Keamanan: data dari server SELALU dimasukkan lewat textContent (fungsi h()),
@@ -217,7 +217,7 @@ function renderLogin() {
     },
   },
   h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'M'),
-    h('div', {}, h('div', { class: 'brand-name' }, 'MiniHost Panel'), h('div', { class: 'small muted' }, 'Final Project Komputasi Awan'))),
+    h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Final Project Komputasi Awan'))),
   h('h1', {}, 'Masuk'),
   error,
   h('label', {}, 'Username', h('input', { name: 'username', autocomplete: 'username', required: true, autofocus: true })),
@@ -241,7 +241,7 @@ function renderLayout() {
   const layout = h('div', { class: 'layout' },
     h('nav', { class: 'sidebar', 'aria-label': 'Menu utama' },
       h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'M'),
-        h('div', {}, h('div', { class: 'brand-name' }, 'MiniHost Panel'), h('div', { class: 'small' }, 'Komputasi Awan'))),
+        h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Komputasi Awan'))),
       h('div', { class: 'nav' }, visible.map((s) => h('button', {
         'aria-current': s.id === store.section ? 'page' : null,
         onclick: () => { location.hash = s.id; },

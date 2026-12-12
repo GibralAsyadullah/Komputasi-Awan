@@ -11,7 +11,7 @@ di 1 PC server (i5 gen 4, 8 GB RAM, 128 GB SSD).
 Isi repo:
 - `backend/` REST API (PHP native): tenant, files, domain, DNS, database, service stack, FTP, provisioning logs
 - `frontend/` panel web (HTML + CSS + JavaScript murni)
-- `server/` skrip yang dijalankan di container `hosting-server`: `install-panel.sh` + otomasi `sanpanel-*`
+- `server/` skrip yang dijalankan di container `hosting-server`: `install-panel.sh` + otomasi `catpanel-*`
 
 ## Mulai cepat di laptop (mode dryrun)
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Akun FTP virtual Pure-FTPd (Tahap 1.1 Langkah 5.2): chroot, kuota (-N), batas bandwidth (-t/-T).
 # Pemakaian:
-#   echo 'password' | sanpanel-ftp add <ftpuser> <user> <kuota_mb> [folder]
-#   echo 'password' | sanpanel-ftp passwd <ftpuser> <user>
-#                     sanpanel-ftp del <ftpuser> <user>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+#   echo 'password' | catpanel-ftp add <ftpuser> <user> <kuota_mb> [folder]
+#   echo 'password' | catpanel-ftp passwd <ftpuser> <user>
+#                     catpanel-ftp del <ftpuser> <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 action=${1:-}; ftpuser=${2:-}; user=${3:-}
 validate_ftp_user "$ftpuser"; validate_user "$user"; require_account "$user"

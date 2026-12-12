@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Mendaftarkan akun yang dibuat manual sesuai Tahap 1.1 (mis. sanutama, u234421) ke panel,
 # lalu menambahkan ACL agar file manager panel bisa mengelola public_html-nya.
-# Pemakaian: sanpanel-account-adopt <user>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: catpanel-account-adopt <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
 user=${1:-}; validate_user "$user"
 id -nG "$user" 2>/dev/null | grep -qw "$HOSTING_GROUP" || die "'$user' bukan anggota $HOSTING_GROUP"

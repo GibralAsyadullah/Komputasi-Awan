@@ -158,7 +158,7 @@ php -S localhost:5500 -t frontend
 
 Lalu buka **http://localhost:5500** → login dengan akun admin. Semua menu (Akun Hosting, Files,
 Domain, DNS, Database, Service Stack, Manage FTP, Provisioning Logs) bisa diklik.
-Di laptop tidak perlu OpenLiteSpeed, LXD, maupun `sanpanel_admin`: mode dryrun hanya mencatat aksi.
+Di laptop tidak perlu OpenLiteSpeed, LXD, maupun `catpanel_admin`: mode dryrun hanya mencatat aksi.
 
 Pastikan `.env` berisi:
 

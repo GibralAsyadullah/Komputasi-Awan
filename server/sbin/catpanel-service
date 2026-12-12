@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Status & restart 4 service stack di hosting-server (Tahap 1.1 Bagian 3-6).
-# Pemakaian: sanpanel-service status              -> baris nama=active|inactive
-#            sanpanel-service restart <service>
-. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+# Pemakaian: catpanel-service status              -> baris nama=active|inactive
+#            catpanel-service restart <service>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root
-SERVICES=(lshttpd mariadb pure-ftpd sanpanel-terminal)
+SERVICES=(lshttpd mariadb pure-ftpd catpanel-terminal)
 state() {
   if [[ $1 == lshttpd ]]; then
     "$LSWS/bin/lswsctrl" status 2>/dev/null | grep -q 'is running' && echo active || echo inactive
@@ -19,5 +19,5 @@ case ${1:-} in
     [[ " ${SERVICES[*]} " == *" $svc "* ]] || die "service harus salah satu: ${SERVICES[*]}"
     if [[ $svc == lshttpd ]]; then "$LSWS/bin/lswsctrl" restart >/dev/null; else systemctl restart "$svc"; fi
     sleep 1; echo "$svc=$(state "$svc" | head -1)" ;;
-  *) die "pemakaian: sanpanel-service status | restart <service>" ;;
+  *) die "pemakaian: catpanel-service status | restart <service>" ;;
 esac

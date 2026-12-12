@@ -16,6 +16,6 @@ final class DryRunServiceProvisioner implements ServiceProvisioner
 
     public function restart(string $service): string
     {
-        return "[dryrun] sudo -n /usr/local/sbin/sanpanel-service restart $service";
+        return "[dryrun] sudo -n /usr/local/sbin/catpanel-service restart $service";
     }
 }

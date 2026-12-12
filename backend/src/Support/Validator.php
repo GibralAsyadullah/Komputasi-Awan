@@ -14,7 +14,7 @@ final class Validator
 {
     /** Username Linux akun hosting (aturan Tahap 2.0): huruf kecil di depan, maks 21 karakter. */
     public const SLUG = '/^[a-z][a-z0-9_]{2,20}$/';
-    public const RESERVED = ['root', 'admin', 'sanpanel', 'nobody', 'lsadm', 'mysql', 'www_data', 'ubuntu', 'daemon', 'ftp'];
+    public const RESERVED = ['root', 'admin', 'catpanel', 'nobody', 'lsadm', 'mysql', 'www_data', 'ubuntu', 'daemon', 'ftp'];
     public const DOMAIN = '/^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/';
     public const RELPATH = '/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/';
     /** Nama file/folder: huruf, angka, spasi, . _ - ( ), bukan "." atau "..". */

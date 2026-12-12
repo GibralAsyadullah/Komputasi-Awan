@@ -24,7 +24,7 @@ fi
 /usr/local/bin/ttyd --version
 
 say "2. Gerbang login terminal (Langkah 6.2)"
-cat > /usr/local/bin/sanpanel-term-login.sh <<'GATE'
+cat > /usr/local/bin/catpanel-term-login.sh <<'GATE'
 #!/bin/bash
 clear
 echo "=========================================================="
@@ -50,19 +50,19 @@ fi
 echo "Silakan masukkan password untuk akun '$TARGET_USER':"
 exec nice -n 10 su - "$TARGET_USER"
 GATE
-chmod 755 /usr/local/bin/sanpanel-term-login.sh
+chmod 755 /usr/local/bin/catpanel-term-login.sh
 
-say "3. Service systemd sanpanel-terminal (port 7681, Langkah 6.3)"
-cat > /etc/systemd/system/sanpanel-terminal.service <<'UNIT'
+say "3. Service systemd catpanel-terminal (port 7681, Langkah 6.3)"
+cat > /etc/systemd/system/catpanel-terminal.service <<'UNIT'
 [Unit]
-Description=SanPanel Isolated Web Terminal (ttyd)
+Description=CatPanel Isolated Web Terminal (ttyd)
 After=network.target
 
 [Service]
 Type=simple
 User=nobody
 Group=nogroup
-ExecStart=/usr/local/bin/ttyd -W -p 7681 -m 20 -t fontSize=14 /usr/local/bin/sanpanel-term-login.sh
+ExecStart=/usr/local/bin/ttyd -W -p 7681 -m 20 -t fontSize=14 /usr/local/bin/catpanel-term-login.sh
 Restart=always
 RestartSec=3
 
@@ -70,8 +70,8 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now sanpanel-terminal
-systemctl is-active sanpanel-terminal || true
+systemctl enable --now catpanel-terminal
+systemctl is-active catpanel-terminal || true
 
 say "4. Halaman uji PHP di public_html (Langkah 6.4)"
 page() { # user domain db dbuser dbpass spy_target

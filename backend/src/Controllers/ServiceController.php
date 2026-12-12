@@ -11,7 +11,7 @@ use App\Provisioners\ProvisionerFactory;
 use App\Services\ServiceControlService;
 use App\Support\ProvisioningLogger;
 
-/** Service Stack di hosting-server: lshttpd, mariadb, pure-ftpd, sanpanel-terminal. */
+/** Service Stack di hosting-server: lshttpd, mariadb, pure-ftpd, catpanel-terminal. */
 final class ServiceController
 {
     private function service(): ServiceControlService

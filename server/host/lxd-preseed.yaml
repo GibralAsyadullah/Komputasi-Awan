@@ -7,7 +7,7 @@ networks:
     ipv4.address: 10.153.204.1/24
     ipv4.nat: "true"
     ipv6.address: none
-  description: "Bridge internal SanPanel Cluster"
+  description: "Bridge internal CatPanel Cluster"
   name: lxdbr0
   type: bridge
 storage_pools:

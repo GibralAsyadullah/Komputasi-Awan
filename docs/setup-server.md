@@ -59,7 +59,7 @@ mendaftarkannya ke panel secara otomatis.
 ## 3. Tahap 1.2 (Cloudflare Tunnel)
 
 Ikuti materi **Bagian 8 dan 9**. Untuk **Bagian 7** (deploy UI prototype) tidak perlu menyalin
-folder UI manual — langkah 4 di bawah memasang panel kita ke `/var/www/SanPanel`.
+folder UI manual — langkah 4 di bawah memasang panel kita ke `/var/www/CatPanel`.
 
 Proxy FTP LAN (Langkah 7.3) tetap dijalankan bila ingin uji FileZilla:
 
@@ -90,18 +90,18 @@ apt install -y git && cd /root && git clone https://github.com/GibralAsyadullah/
 cd /root/Komputasi-Awan && bash server/install-panel.sh panel.domainanda.my.id
 ```
 
-Skrip membaca admin MariaDB dari `/root/kredensial-database.txt` (bila tidak ada, menanyakan password `sanpanel_admin`), lalu:
-- membuat user sistem **`sanpanel`** dan menjalankan pool PHP panel (`lsphp_panel`) sebagai user itu;
-- memasang skrip `sanpanel-*` ke `/usr/local/sbin` + izin sudo terbatas (`/etc/sudoers.d/sanpanel`);
-- membuat database `sanpanel_core` + user `sanpanel_app`;
-- menyalin frontend ke `/var/www/SanPanel` (UI lama dipindah ke `/var/www/SanPanel.bak-*`)
-  dan backend ke `/var/www/SanPanel-app` (di luar document root, berisi `.env`);
+Skrip membaca admin MariaDB dari `/root/kredensial-database.txt` (bila tidak ada, menanyakan password `catpanel_admin`), lalu:
+- membuat user sistem **`catpanel`** dan menjalankan pool PHP panel (`lsphp_panel`) sebagai user itu;
+- memasang skrip `catpanel-*` ke `/usr/local/sbin` + izin sudo terbatas (`/etc/sudoers.d/catpanel`);
+- membuat database `catpanel_core` + user `catpanel_app`;
+- menyalin frontend ke `/var/www/CatPanel` (UI lama dipindah ke `/var/www/CatPanel.bak-*`)
+  dan backend ke `/var/www/CatPanel-app` (di luar document root, berisi `.env`);
 - menjalankan migrasi dan mendaftarkan akun anggota `hostingusers` yang sudah ada.
 
 Buat akun admin panel (sekali saja):
 
 ```bash
-runuser -u sanpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/SanPanel-app/backend/scripts/create-user.php admin admin
+runuser -u catpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/CatPanel-app/backend/scripts/create-user.php admin admin
 ```
 
 Buka **https://panel.domainanda.my.id** (atau dari LAN `http://10.153.204.10:8080`).
@@ -127,17 +127,17 @@ Dari panel (login admin):
 Cek dari terminal container:
 
 ```bash
-sanpanel-service status
+catpanel-service status
 ```
 
 ## Lokasi penting (di container)
 
 | Apa | Lokasi |
 |-----|--------|
-| Panel (frontend) | `/var/www/SanPanel` |
-| Backend + `.env` | `/var/www/SanPanel-app` |
+| Panel (frontend) | `/var/www/CatPanel` |
+| Backend + `.env` | `/var/www/CatPanel-app` |
 | Website akun | `/home/<akun>/public_html` (log di `/home/<akun>/logs`) |
 | Vhost buatan panel | `/usr/local/lsws/conf/vhosts/sp_<domain>/vhconf.conf` |
-| Konfigurasi utama OLS | `/usr/local/lsws/conf/httpd_config.conf` (blok `# sanpanel-vhost-*`) |
-| Daftar akun & vhost panel | `/etc/sanpanel/accounts`, `/etc/sanpanel/vhosts` |
-| Skrip otomasi | `/usr/local/sbin/sanpanel-*` |
+| Konfigurasi utama OLS | `/usr/local/lsws/conf/httpd_config.conf` (blok `# catpanel-vhost-*`) |
+| Daftar akun & vhost panel | `/etc/catpanel/accounts`, `/etc/catpanel/vhosts` |
+| Skrip otomasi | `/usr/local/sbin/catpanel-*` |

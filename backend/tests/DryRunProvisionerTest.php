@@ -17,7 +17,7 @@ final class DryRunProvisionerTest extends TestCase
     {
         $slug = 'uji' . bin2hex(random_bytes(3));
         $p = new DryRunTenantProvisioner();
-        self::assertStringContainsString("sanpanel-account-create $slug", $p->createTenant($slug, 'rahasia123'));
+        self::assertStringContainsString("catpanel-account-create $slug", $p->createTenant($slug, 'rahasia123'));
         self::assertFileExists(DryRunTenantProvisioner::root($slug) . '/index.php');
         self::assertGreaterThan(0, $p->usage($slug)['disk_bytes']);
         $p->deleteTenant($slug);

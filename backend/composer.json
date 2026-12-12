@@ -1,6 +1,6 @@
 {
     "name": "komputasi-awan/minihost-backend",
-    "description": "Backend panel MiniHost (PHP native). Composer hanya untuk PHPUnit.",
+    "description": "Backend CatPanel (PHP native). Composer hanya untuk PHPUnit.",
     "type": "project",
     "license": "proprietary",
     "require": {

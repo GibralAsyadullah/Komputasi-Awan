@@ -160,7 +160,7 @@ final class TenantService
 
     /**
      * Hapus tenant: database MariaDB dan record DNS dihapus di sini,
-     * domain + akun FTP + user Linux dihapus oleh skrip sanpanel-account-delete.
+     * domain + akun FTP + user Linux dihapus oleh skrip catpanel-account-delete.
      */
     public function delete(int $userId, int $tenantId): void
     {

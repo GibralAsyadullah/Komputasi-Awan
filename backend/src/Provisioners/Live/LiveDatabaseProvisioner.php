@@ -11,7 +11,7 @@ use PDO;
 use PDOException;
 
 /**
- * Mode live: membuat database & user lewat koneksi MariaDB "sanpanel_admin"@127.0.0.1
+ * Mode live: membuat database & user lewat koneksi MariaDB "catpanel_admin"@127.0.0.1
  * (Tahap 1.1 Langkah 4.1), lengkap dengan batas anti-rebutan per user DB.
  * Nama database/user sudah divalidasi regex oleh DatabaseService sebelum sampai sini
  * (identifier SQL tidak bisa di-bind, jadi wajib divalidasi lalu dibungkus backtick).
@@ -94,7 +94,7 @@ final class LiveDatabaseProvisioner implements DatabaseProvisioner
         if ($this->pdo === null) {
             $dsn = sprintf('mysql:host=%s;port=%d;charset=utf8mb4', Config::get('DB_HOST', '127.0.0.1'), Config::int('DB_PORT', 3306));
             try {
-                $this->pdo = new PDO($dsn, Config::get('DB_ADMIN_USER', 'sanpanel_admin'), Config::get('DB_ADMIN_PASS', ''), [
+                $this->pdo = new PDO($dsn, Config::get('DB_ADMIN_USER', 'catpanel_admin'), Config::get('DB_ADMIN_PASS', ''), [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_EMULATE_PREPARES => false,
                 ]);
