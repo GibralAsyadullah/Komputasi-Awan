@@ -68,8 +68,8 @@ function showSecret(title, rows, note) {
 }
 
 function badge(status) {
-  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok',
-    failed: 'fail', pending: 'pend', provisioning: 'pend', skipped: 'pend' };
+  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok', approved: 'ok',
+    failed: 'fail', rejected: 'fail', pending: 'pend', provisioning: 'pend', skipped: 'pend' };
   return h('span', { class: `badge ${map[status] || 'off'}` }, status);
 }
 
@@ -186,6 +186,7 @@ async function loadTenants() {
 
 const SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', desc: 'Ringkasan server dan tenant.', render: renderDashboard },
+  { id: 'orders', label: 'Pesanan', desc: 'Pesanan hosting dari Web Official. Setujui untuk membuat akun + login pelanggan otomatis.', admin: true, render: renderOrders },
   { id: 'tenants', label: 'Akun Hosting', desc: 'Akun Linux pelanggan (grup hostingusers) beserta paket hostingnya.', admin: true, render: renderTenants },
   { id: 'files', label: 'Files', desc: 'File manager untuk folder public_html tenant.', tenant: true, render: renderFiles },
   { id: 'domains', label: 'Domain', desc: 'Domain dan subdomain (virtual host OpenLiteSpeed).', tenant: true, render: renderDomains },
@@ -329,6 +330,58 @@ async function renderDashboard() {
           h('div', { class: 'small muted' }, `${fmtDate(l.created_at)} · ${l.username ?? '—'}`)))) : h('p', { class: 'muted' }, 'Belum ada aktivitas.'),
         h('button', { class: 'btn link', onclick: () => { location.hash = 'logs'; } }, 'Lihat semua log →'))),
     server ? h('p', { class: 'small muted' }, `Mode provisioner: ${server.mode} · PHP ${server.php_version} · host ${server.hostname ?? '?'}`) : null);
+}
+
+// ---------------------------------------------------------------- Pesanan (admin)
+
+/** Nomor WhatsApp → format 62xxx untuk tautan wa.me. */
+const waNumber = (phone) => String(phone).replace(/^\+/, '').replace(/^0/, '62');
+
+async function renderOrders() {
+  const status = sessionStorage.getItem('mh_order_status') ?? 'pending';
+  const res = await api('GET', `/orders${status ? `?status=${status}` : ''}`);
+  const orderUrl = `${location.origin}/pesan.html`;
+
+  const filter = h('select', {
+    'aria-label': 'Filter status pesanan',
+    onchange: (e) => { sessionStorage.setItem('mh_order_status', e.target.value); refresh(); },
+  }, [['pending', 'Menunggu'], ['approved', 'Disetujui'], ['rejected', 'Ditolak'], ['', 'Semua']].map(([v, t]) =>
+    h('option', { value: v, selected: v === status }, t)));
+
+  const approve = (o) => (e) => {
+    if (!confirm(`Setujui pesanan ${o.name}?\nAkun hosting "${o.slug}" (${planLabel(o.plan)}) dan login CatPanel akan dibuat.`)) return;
+    busy(e.target, async () => {
+      const r = (await api('POST', `/orders/${o.id}/approve`)).data;
+      const rows = [['Nama', r.name], ['Login panel', `${location.origin}`], ['Username', r.username], ['Password', r.password]];
+      if (r.website) rows.push(['Website', r.website]);
+      if (store.links.terminal) rows.push(['Web Terminal', store.links.terminal]);
+      showSecret('Pesanan disetujui', rows,
+        `${r.website_note ? `${r.website_note}. ` : ''}Kirim data ini ke pelanggan lewat WhatsApp (${r.phone}). Password sama untuk CatPanel dan Web Terminal, dan tidak bisa dilihat lagi.`);
+      refresh();
+    });
+  };
+  const reject = (o) => (e) => {
+    if (!confirm(`Tolak pesanan ${o.name} (${o.slug})?`)) return;
+    busy(e.target, async () => { await api('POST', `/orders/${o.id}/reject`); toast('Pesanan ditolak'); refresh(); });
+  };
+
+  return h('div', { class: 'stack' },
+    h('section', { class: 'card' },
+      h('div', { class: 'topbar' },
+        h('div', {}, h('b', {}, 'Halaman pemesanan publik: '), h('a', { href: orderUrl, target: '_blank', rel: 'noopener', class: 'mono' }, orderUrl)),
+        h('label', { class: 'check' }, 'Status', filter))),
+    h('section', { class: 'card flush' },
+      table(['Waktu', 'Pemesan', 'Paket', 'Username', 'Catatan', 'Status', 'Aksi'], res.data.map((o) => [
+        fmtDate(o.created_at),
+        h('div', {}, h('b', {}, o.name), h('div', { class: 'small muted' }, o.email),
+          h('a', { class: 'small', href: `https://wa.me/${waNumber(o.phone)}`, target: '_blank', rel: 'noopener' }, `WA ${o.phone}`)),
+        planLabel(o.plan), h('span', { class: 'mono' }, o.slug), h('td', { class: 'wrap small muted' }, o.note ?? '—'),
+        h('div', {}, badge(o.status), o.handled_by_name ? h('div', { class: 'small muted' }, `oleh ${o.handled_by_name}`) : null),
+        o.status === 'pending'
+          ? h('div', { class: 'actions' },
+            h('button', { class: 'btn sm primary', onclick: approve(o) }, 'Setujui'),
+            h('button', { class: 'btn sm danger', onclick: reject(o) }, 'Tolak'))
+          : '—']), status === 'pending' ? 'Tidak ada pesanan yang menunggu.' : 'Tidak ada pesanan.')));
 }
 
 // ---------------------------------------------------------------- Tenant (admin)

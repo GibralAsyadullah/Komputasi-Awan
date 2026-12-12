@@ -22,6 +22,7 @@ HTTP_LISTENER=HTTP                    # nama listener port 80 di httpd_config.co
 
 die()  { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "INFO: $*"; }
+warn() { echo "PERINGATAN: $*" >&2; }
 require_root() { [[ $EUID -eq 0 ]] || die "harus dijalankan sebagai root (lewat sudo)"; }
 
 # ---- Validasi (whitelist, sama dengan backend/src/Support/Validator.php) ----

@@ -21,6 +21,9 @@ final class Plans
     ];
 
     /** @return array{label: string, price_month: int, disk_mb: int, max_domains: int, max_databases: int, max_ftp: int} */
+    /** Paket yang boleh dipesan pelanggan lewat Web Official (paket "utama" hanya untuk base domain). */
+    public const ORDERABLE = ['starter', 'bisnis'];
+
     public static function get(mixed $plan): array
     {
         if (!is_string($plan) || !isset(self::ALL[$plan])) {

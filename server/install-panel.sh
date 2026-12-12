@@ -139,6 +139,9 @@ if [[ ! -f $APP/.env ]]; then
       -e "s|^PHPMYADMIN_URL=.*|PHPMYADMIN_URL=https://$PANEL_DOMAIN/phpmyadmin/|" \
       "$REPO_DIR/.env.example" > "$APP/.env"
 fi
+# Kunci baru di versi panel yang lebih baru ditambahkan ke .env lama tanpa menimpa isinya.
+grep -q '^ORDER_BASE_DOMAIN=' "$APP/.env" || echo "ORDER_BASE_DOMAIN=$BASE_DOMAIN" >> "$APP/.env"
+sed -i "s|^ORDER_BASE_DOMAIN=$|ORDER_BASE_DOMAIN=$BASE_DOMAIN|" "$APP/.env"
 chown root:catpanel "$APP/.env"; chmod 640 "$APP/.env"
 
 say "8. Migrasi database panel"

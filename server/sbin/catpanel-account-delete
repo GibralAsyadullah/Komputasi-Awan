@@ -18,8 +18,13 @@ done
 while read -r ftpuser ftpdir _; do
   [[ $ftpdir == "$home"/* ]] && pure-pw userdel "$ftpuser" -m && info "FTP $ftpuser dihapus"
 done < <(pure-pw list 2>/dev/null || true)
+# Hentikan proses milik akun (mis. lsphp). userdel gagal bila masih ada proses yang berjalan.
 pkill -u "$user" 2>/dev/null || true
-userdel --remove "$user" 2>/dev/null || true
+for _ in 1 2 3 4 5; do pgrep -u "$user" >/dev/null || break; sleep 1; done
+pkill -KILL -u "$user" 2>/dev/null || true
+sleep 1
+userdel --remove "$user" 2>/dev/null || userdel "$user" 2>/dev/null || true
+id "$user" &>/dev/null && warn "user Linux $user belum terhapus, jalankan: userdel $user"
 rm -rf "${HOME_ROOT:?}/${user:?}"
 rm -f "${SP_ACCOUNTS:?}/${user:?}"
 info "akun $user dihapus"
