@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Hanya boleh memuat script/style dari panel sendiri, dan memanggil API panel. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000; base-uri 'none'; form-action 'none'">
+  <title>MiniHost Panel</title>
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <div id="app"><p class="boot">Memuat panel…</p></div>
+  <div id="toasts" aria-live="polite"></div>
+</body>
+</html>

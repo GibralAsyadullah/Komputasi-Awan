@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Provisioners\Contracts;
+
+/**
+ * Akun hosting = user Linux di grup hostingusers dengan /home/<user>/{public_html,logs,tmp}
+ * (Tahap 1.1 Langkah 2.3). Melempar ProvisionException jika gagal.
+ */
+interface TenantProvisioner
+{
+    /** @param string $password password Linux (login Web Terminal) */
+    public function createTenant(string $slug, string $password): string;
+
+    public function deleteTenant(string $slug): string;
+
+    public function changePassword(string $slug, string $password): string;
+
+    /** @return array{disk_bytes: int|null, processes: int|null} */
+    public function usage(string $slug): array;
+}

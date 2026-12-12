@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Menambah domain/subdomain untuk akun: vhconf.conf + virtualhost + map di listener HTTP, lalu restart OLS.
+# Pemakaian: sanpanel-vhost-add <user> <domain> [folder_di_public_html]
+. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+require_root
+user=${1:-}; domain=${2:-}; rel=${3:-}
+validate_user "$user"; require_account "$user"; validate_domain "$domain"; validate_relpath "$rel"
+vh=$(vhost_name "$domain")
+[[ -e $SP_VHOSTS/$vh ]] && die "domain $domain sudah terdaftar"
+re=${domain//./\\.}
+grep -Eqs "^\s*(vhDomain|vhAliases)\s+(.*[ ,])?$re([ ,]|$)" "$VHOSTS_DIR"/*/vhconf.conf && die "domain $domain sudah dipakai vhost lain"
+grep -Eq "^\s*map\s+\S+\s+(.*[ ,])?$re([ ,]|$)" "$HTTPD_CONF" && die "domain $domain sudah dipetakan di listener"
+grep -Eq '^listener HTTP\s*\{' "$HTTPD_CONF" || die "listener HTTP (port 80) belum ada, ikuti Tahap 1.1 Langkah 3.3"
+
+home=$HOME_ROOT/$user
+docroot="$home/public_html${rel:+/$rel}"
+[[ -d $docroot ]] || runuser -u "$user" -- mkdir -p "$docroot"
+
+lock_ols
+install -d -o lsadm -g nogroup -m 750 "$VHOSTS_DIR/$vh"
+render_template "$SP_TEMPLATES/vhconf.conf" "$VHOSTS_DIR/$vh/vhconf.conf" \
+  "USER=$user" "DOMAIN=$domain" "DOCROOT=$docroot" "VH=$vh"
+chown lsadm:nogroup "$VHOSTS_DIR/$vh/vhconf.conf"; chmod 640 "$VHOSTS_DIR/$vh/vhconf.conf"
+
+backup=$(mktemp); cp "$HTTPD_CONF" "$backup"
+cat >> "$HTTPD_CONF" <<CONF
+# sanpanel-vhost-begin $vh
+virtualhost $vh {
+  vhRoot                  $home/
+  configFile              \$SERVER_ROOT/conf/vhosts/$vh/vhconf.conf
+  allowSymbolLink         1
+  enableScript            1
+  restrained              1
+  setUIDMode              0
+  user                    $user
+  group                   $user
+}
+# sanpanel-vhost-end $vh
+CONF
+sed -i -E "0,/^listener HTTP\s*\{/s//&\n  map                     $vh $domain/" "$HTTPD_CONF"
+if ! ( ols_apply "$backup" ); then
+  rm -rf "${VHOSTS_DIR:?}/${vh:?}"; rm -f "${backup:?}"; exit 1
+fi
+rm -f "${backup:?}"
+
+install -d -m 750 "$SP_VHOSTS"
+printf 'USER=%s\nDOMAIN=%s\nDOCROOT=%s\n' "$user" "$domain" "$docroot" > "$SP_VHOSTS/$vh"
+info "domain $domain -> $docroot aktif (vhost $vh)"

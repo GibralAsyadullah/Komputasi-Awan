@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Menghapus akun hosting beserta SEMUA datanya: domain (vhost), akun FTP, user Linux, folder.
+# Database MariaDB akun dihapus oleh backend panel.
+# Pemakaian: sanpanel-account-delete <user> --yes
+. "${SP_LIB:-/usr/local/lib/sanpanel/common.sh}"
+require_root
+user=${1:-}; validate_user "$user"; require_account "$user"
+[[ ${2:-} == --yes ]] || die "tambahkan --yes untuk konfirmasi"
+home=$HOME_ROOT/$user
+
+shopt -s nullglob
+for f in "$SP_VHOSTS"/*; do
+  if grep -qx "USER=$user" "$f"; then
+    domain=$(sed -n 's/^DOMAIN=//p' "$f")
+    "$(dirname "$0")/sanpanel-vhost-remove" "$user" "$domain"
+  fi
+done
+while read -r ftpuser ftpdir _; do
+  [[ $ftpdir == "$home"/* ]] && pure-pw userdel "$ftpuser" -m && info "FTP $ftpuser dihapus"
+done < <(pure-pw list 2>/dev/null || true)
+pkill -u "$user" 2>/dev/null || true
+userdel --remove "$user" 2>/dev/null || true
+rm -rf "${HOME_ROOT:?}/${user:?}"
+rm -f "${SP_ACCOUNTS:?}/${user:?}"
+info "akun $user dihapus"

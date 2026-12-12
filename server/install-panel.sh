@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Tahap 2.0 — Memasang SanPanel (panel buatan kelompok) di DALAM container hosting-server.
+# Prasyarat: Tahap 1.1 (OpenLiteSpeed, MariaDB, Pure-FTPd, ttyd, grup hostingusers, vhost sanpanel_ui)
+#            dan Tahap 1.2 (Cloudflare Tunnel) sudah selesai.
+#
+# Jalankan dari root repo di dalam container (prompt root@hosting-server):
+#   bash server/install-panel.sh panel.domainanda.my.id
+#
+# Aman dijalankan ulang setiap ada kode baru (git pull lalu jalankan lagi).
+set -euo pipefail
+umask 022
+
+PANEL_DOMAIN=${1:-}
+REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+SRC=$REPO_DIR/server
+LSWS=/usr/local/lsws
+PHP_CLI=$LSWS/lsphp83/bin/php
+APP=/var/www/SanPanel-app          # backend + .env (di LUAR document root)
+WEB=/var/www/SanPanel              # document root vhost sanpanel_ui (port 8080)
+UI_CONF=$LSWS/conf/vhosts/sanpanel_ui/vhconf.conf
+IMPORT_PLAN=${IMPORT_PLAN:-bisnis} # paket untuk akun lama (sanutama, u234421) saat didaftarkan
+
+say() { echo -e "\n==> $*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+[[ $EUID -eq 0 ]] || die "jalankan sebagai root di dalam container hosting-server"
+[[ $PANEL_DOMAIN =~ ^([a-z0-9-]{1,63}\.)+[a-z]{2,63}$ ]] || die "pemakaian: bash server/install-panel.sh panel.domainanda.my.id"
+BASE_DOMAIN=${PANEL_DOMAIN#panel.}
+[[ -x $LSWS/bin/lswsctrl ]] || die "OpenLiteSpeed belum terpasang (Tahap 1.1 Bagian 3)"
+[[ -x $PHP_CLI ]] || die "lsphp83 belum terpasang (Tahap 1.1 Langkah 3.1)"
+[[ -f $UI_CONF ]] || die "vhost sanpanel_ui belum ada (Tahap 1.1 Langkah 3.2 C)"
+getent group hostingusers >/dev/null || die "grup hostingusers belum ada (Tahap 1.1 Langkah 2.2)"
+mariadb -e "SELECT 1" >/dev/null 2>&1 || die "MariaDB belum jalan (Tahap 1.1 Bagian 4)"
+
+say "1. Paket pendukung"
+apt-get install -y -q acl rsync >/dev/null
+
+say "2. User sistem 'sanpanel' (PHP panel berjalan sebagai user ini, bukan nobody)"
+id sanpanel &>/dev/null || useradd --system --no-create-home --home-dir "$APP" --shell /usr/sbin/nologin sanpanel
+
+say "3. Skrip otomasi sanpanel-* + sudoers"
+install -d -m 755 /usr/local/lib/sanpanel /usr/local/share/sanpanel/templates
+install -d -m 750 /etc/sanpanel /etc/sanpanel/accounts /etc/sanpanel/vhosts
+install -m 644 "$SRC/lib/common.sh" /usr/local/lib/sanpanel/common.sh
+install -m 644 "$SRC"/templates/* /usr/local/share/sanpanel/templates/
+for f in "$SRC"/sbin/sanpanel-*; do install -m 755 "$f" /usr/local/sbin/; done
+cat > /etc/sudoers.d/sanpanel <<'SUDO'
+# Backend panel (user "sanpanel") HANYA boleh menjalankan skrip berikut sebagai root.
+Defaults:sanpanel !requiretty
+sanpanel ALL=(root) NOPASSWD: /usr/local/sbin/sanpanel-account-create, \
+  /usr/local/sbin/sanpanel-account-delete, /usr/local/sbin/sanpanel-account-passwd, \
+  /usr/local/sbin/sanpanel-vhost-add, /usr/local/sbin/sanpanel-vhost-remove, \
+  /usr/local/sbin/sanpanel-ftp, /usr/local/sbin/sanpanel-service, /usr/local/sbin/sanpanel-usage
+SUDO
+chmod 440 /etc/sudoers.d/sanpanel
+visudo -cf /etc/sudoers.d/sanpanel >/dev/null
+
+say "4. Pool PHP panel (lsphp_panel) dijalankan sebagai user sanpanel"
+if ! sed -n '/^extprocessor lsphp_panel/,/^}/p' "$UI_CONF" | grep -q 'extUser'; then
+  cp "$UI_CONF" "$UI_CONF.bak-sanpanel"
+  sed -i '/^extprocessor lsphp_panel {/a\  extUser                 sanpanel\n  extGroup                sanpanel' "$UI_CONF"
+fi
+[[ -d /var/www/phpmyadmin/tmp ]] && chown -R sanpanel:nogroup /var/www/phpmyadmin/tmp
+
+say "5. Database panel (sanpanel_core) + akun admin MariaDB"
+if [[ -f $APP/.env ]]; then
+  echo "   $APP/.env sudah ada, kredensial lama dipakai"
+else
+  ADMIN_PASS=${SANPANEL_ADMIN_PASS:-}
+  if [[ -z $ADMIN_PASS ]]; then
+    read -rsp "   Password MariaDB 'sanpanel_admin' (dari Tahap 1.1 Langkah 4.1): " ADMIN_PASS; echo
+  fi
+  MYSQL_PWD=$ADMIN_PASS mariadb -h 127.0.0.1 -u sanpanel_admin -e "SELECT 1" >/dev/null 2>&1 \
+    || die "login sanpanel_admin@127.0.0.1 gagal, cek passwordnya"
+  APP_PASS=$(openssl rand -base64 24 | tr -d '/+=')
+  mariadb <<SQL
+CREATE DATABASE IF NOT EXISTS sanpanel_core CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'sanpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
+ALTER USER 'sanpanel_app'@'127.0.0.1' IDENTIFIED BY '$APP_PASS';
+GRANT ALL PRIVILEGES ON sanpanel_core.* TO 'sanpanel_app'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+fi
+
+say "6. Salin kode panel"
+install -d -o root -g sanpanel -m 750 "$APP"
+rsync -a --delete --exclude vendor --exclude tests --exclude 'storage/*' --exclude requests.http \
+  "$REPO_DIR/backend/" "$APP/backend/"
+install -d -o sanpanel -g sanpanel -m 770 "$APP/backend/storage"
+chown -R root:sanpanel "$APP/backend"; chown sanpanel:sanpanel "$APP/backend/storage"
+find "$APP/backend" -type d -exec chmod 750 {} +; find "$APP/backend" -type f -exec chmod 640 {} +
+chmod 770 "$APP/backend/storage"
+
+# UI prototype lama (jika ada) disimpan dulu, lalu diganti frontend SanPanel.
+if [[ -d $WEB && ! -f $WEB/.sanpanel ]] && [[ -n $(ls -A "$WEB" 2>/dev/null) ]]; then
+  mv "$WEB" "$WEB.bak-$(date +%Y%m%d%H%M%S)"; echo "   isi lama $WEB dipindah ke $WEB.bak-*"
+fi
+install -d "$WEB"
+rsync -a --delete --exclude api --exclude .sanpanel "$REPO_DIR/frontend/" "$WEB/"
+install -d "$WEB/api"
+cat > "$WEB/api/index.php" <<'PHP'
+<?php
+// Pintu masuk API. Kode backend & .env berada di luar document root.
+require '/var/www/SanPanel-app/backend/public/index.php';
+PHP
+cat > "$WEB/api/.htaccess" <<'HT'
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^ index.php [L]
+HT
+touch "$WEB/.sanpanel"
+chown -R root:nogroup "$WEB"; find "$WEB" -type d -exec chmod 755 {} +; find "$WEB" -type f -exec chmod 644 {} +
+
+say "7. Konfigurasi $APP/.env"
+if [[ ! -f $APP/.env ]]; then
+  sed -e "s|^PROVISIONER_MODE=.*|PROVISIONER_MODE=live|" \
+      -e "s|^APP_URL=.*|APP_URL=https://$PANEL_DOMAIN|" \
+      -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=|" \
+      -e "s|^DB_HOST=.*|DB_HOST=127.0.0.1|" \
+      -e "s|^DB_NAME=.*|DB_NAME=sanpanel_core|" \
+      -e "s|^DB_USER=.*|DB_USER=sanpanel_app|" \
+      -e "s|^DB_PASS=.*|DB_PASS=$APP_PASS|" \
+      -e "s|^DB_ADMIN_PASS=.*|DB_ADMIN_PASS=$ADMIN_PASS|" \
+      -e "s|^TERMINAL_URL=.*|TERMINAL_URL=https://term.$BASE_DOMAIN|" \
+      -e "s|^PHPMYADMIN_URL=.*|PHPMYADMIN_URL=https://$PANEL_DOMAIN/phpmyadmin/|" \
+      "$REPO_DIR/.env.example" > "$APP/.env"
+fi
+chown root:sanpanel "$APP/.env"; chmod 640 "$APP/.env"
+
+say "8. Migrasi database panel"
+runuser -u sanpanel -- "$PHP_CLI" "$APP/backend/scripts/migrate.php"
+
+say "9. Daftarkan akun hosting yang sudah ada (anggota grup hostingusers)"
+for u in $(getent group hostingusers | cut -d: -f4 | tr ',' ' '); do
+  if /usr/local/sbin/sanpanel-account-adopt "$u" >/dev/null 2>&1; then
+    runuser -u sanpanel -- "$PHP_CLI" "$APP/backend/scripts/import-account.php" "$u" "$IMPORT_PLAN" || true
+  else
+    echo "   $u dilewati (tidak sesuai format akun panel)"
+  fi
+done
+
+say "10. Restart OpenLiteSpeed"
+"$LSWS/bin/lswsctrl" restart >/dev/null
+sleep 2
+
+cat <<DONE
+
+SanPanel terpasang.
+- Panel   : https://$PANEL_DOMAIN   (lokal: http://10.153.204.10:8080)
+- Backend : $APP/backend   Konfigurasi: $APP/.env
+Buat akun admin panel (sekali saja):
+  runuser -u sanpanel -- $PHP_CLI $APP/backend/scripts/create-user.php admin admin
+DONE

@@ -1,0 +1,8 @@
+CREATE TABLE ftp_accounts (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    tenant_id  INT UNSIGNED NOT NULL,
+    username   VARCHAR(32) NOT NULL UNIQUE,
+    home_dir   VARCHAR(255) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_ftp_accounts_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
