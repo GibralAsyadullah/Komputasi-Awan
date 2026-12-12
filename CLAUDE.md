@@ -281,9 +281,11 @@ composer install && vendor/bin/phpunit
 
 ## 11. Roadmap & Checklist Sidang
 
-1. ⏳ **Tahap 1.1** — Ubuntu di PC, LXD `hosting-server`, 5 lapis isolasi, 4 service stack (ikuti materi).
-2. ⏳ **Tahap 1.2** — Domain → Cloudflare, Named Tunnel, verifikasi live.
-3. ✅ **Tahap 2.0 (kode)** — panel buatan sendiri; ⏳ dipasang di server dengan `install-panel.sh`.
+1. ✅ **Tahap 1.1** — Ubuntu di PC (`cat-server`), LXD `hosting-server`, 5 lapis isolasi, 4 service stack
+   (skrip `server/acuan/cat-server/setup-bagian4-6.sh`; snapshot `tahap-1-1-selesai`).
+2. ✅ **Tahap 1.2** — `cat-server.my.id` (IDCloudHost) → Cloudflare, tunnel `catpanel-host`,
+   rute apex/www/`*` → :80, `panel` → :8080, `term` → :7681; diuji dari HP data seluler.
+3. ✅ **Tahap 2.0** — CatPanel terpasang (`install-panel.sh`), live di `https://panel.cat-server.my.id`.
 4. ⏳ **Pilar 1** klien nyata · **Pilar 3** HAKI · **Pilar 4** Web Official + price list.
 5. ⏳ **Always-on** (BIOS restore on power loss, backup rutin) · **Call Center** + SOP.
 6. Opsional: Tahap 3.0 VPS, suspend akun, backup otomatis, impersonate user.
