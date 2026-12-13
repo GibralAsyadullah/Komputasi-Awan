@@ -10,6 +10,7 @@ use App\Controllers\FileController;
 use App\Controllers\FtpController;
 use App\Controllers\HealthController;
 use App\Controllers\LogController;
+use App\Controllers\OrderController;
 use App\Controllers\PlanController;
 use App\Controllers\ServerController;
 use App\Controllers\ServiceController;
@@ -77,6 +78,12 @@ $r->add('DELETE', "$t/ftp-accounts/{item}", [FtpController::class, 'destroy'], $
 $r->add('GET', "$t/dns-records", [DnsController::class, 'index'], $own);
 $r->add('POST', "$t/dns-records", [DnsController::class, 'store'], $own);
 $r->add('DELETE', "$t/dns-records/{item}", [DnsController::class, 'destroy'], $own);
+
+// Pemesanan hosting (form publik di Web Official, persetujuan admin)
+$r->add('POST', "$v1/orders", [OrderController::class, 'store'], ['auth' => false]);
+$r->add('GET', "$v1/orders", [OrderController::class, 'index'], ['role' => 'admin']);
+$r->add('POST', "$v1/orders/{id}/approve", [OrderController::class, 'approve'], ['role' => 'admin']);
+$r->add('POST', "$v1/orders/{id}/reject", [OrderController::class, 'reject'], ['role' => 'admin']);
 
 // Provisioning Logs
 $r->add('GET', "$v1/logs", [LogController::class, 'index']);

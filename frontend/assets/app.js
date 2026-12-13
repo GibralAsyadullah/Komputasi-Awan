@@ -67,10 +67,83 @@ function showSecret(title, rows, note) {
   bg.querySelector('.btn.primary').focus();
 }
 
+/**
+ * Dialog standar (pengganti confirm/prompt bawaan browser).
+ * opts: title, message, confirmText, danger, typeToConfirm, input {label,type,value,placeholder,minlength,optional}, select {label,options,value}
+ * Hasil: false/null bila dibatalkan; true (konfirmasi) atau nilai input/select.
+ */
+function dialog(opts) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement;
+    let field = null;
+    if (opts.select) {
+      field = h('select', { name: 'v', required: true }, opts.select.options.map((o) => h('option', { value: o.value, selected: o.value === opts.select.value }, o.label)));
+    } else if (opts.input) {
+      field = h('input', { name: 'v', type: opts.input.type || 'text', value: opts.input.value ?? '', placeholder: opts.input.placeholder || '',
+        minlength: opts.input.minlength || null, required: !opts.input.optional, autocomplete: 'off' });
+    } else if (opts.typeToConfirm) {
+      field = h('input', { name: 'v', autocomplete: 'off', spellcheck: 'false', placeholder: opts.typeToConfirm });
+    }
+    const ok = h('button', { class: `btn ${opts.danger ? 'danger-solid' : 'primary'}`, type: 'submit' }, opts.confirmText || 'Lanjutkan');
+    const done = (value) => { bg.remove(); document.removeEventListener('keydown', onKey); prev?.focus?.(); resolve(value); };
+    const onKey = (e) => { if (e.key === 'Escape') done(opts.input || opts.select ? null : false); };
+    if (opts.typeToConfirm) {
+      ok.disabled = true;
+      field.addEventListener('input', () => { ok.disabled = field.value.trim() !== opts.typeToConfirm; });
+    }
+    const form = h('form', {
+      class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': opts.title,
+      onsubmit: (e) => { e.preventDefault(); done(opts.input || opts.select ? field.value.trim() : true); },
+    },
+    h('h2', {}, opts.title),
+    opts.message ? h('p', { class: 'dialog-msg' }, opts.message) : null,
+    opts.warning ? h('div', { class: 'alert' }, opts.warning) : null,
+    field ? h('label', {}, h('span', {}, opts.select?.label || opts.input?.label || ['Ketik ', h('b', { class: 'mono' }, opts.typeToConfirm), ' untuk konfirmasi']), field) : null,
+    h('div', { class: 'actions end' },
+      h('button', { class: 'btn', type: 'button', onclick: () => done(opts.input || opts.select ? null : false) }, 'Batal'), ok));
+    const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) done(opts.input || opts.select ? null : false); } }, form);
+    document.body.append(bg);
+    document.addEventListener('keydown', onKey);
+    (field || ok).focus();
+  });
+}
+const confirmDialog = (opts) => dialog(opts);
+const promptDialog = (opts) => dialog(opts);
+
+/** Ikon garis sederhana (SVG dibuat lewat DOM, bukan innerHTML). */
+const ICONS = {
+  dashboard: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
+  orders: 'M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 6h16M9 10a3 3 0 0 0 6 0',
+  tenants: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  files: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  domains: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
+  dns: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
+  databases: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  services: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  ftp: 'M12 3v12M7 10l5 5 5-5M5 21h14',
+  logs: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+};
+function icon(name, cls = 'ico') {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', cls); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.file);
+  svg.append(path);
+  return svg;
+}
+
+const STATUS_LABEL = { success: 'Berhasil', active: 'Aktif', running: 'Berjalan', created: 'Dibuat', auto: 'Otomatis', approved: 'Disetujui',
+  failed: 'Gagal', rejected: 'Ditolak', pending: 'Menunggu', provisioning: 'Diproses', skipped: 'Dilewati', inactive: 'Mati', manual: 'Manual' };
+
 function badge(status) {
-  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok',
-    failed: 'fail', pending: 'pend', provisioning: 'pend', skipped: 'pend' };
-  return h('span', { class: `badge ${map[status] || 'off'}` }, status);
+  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok', approved: 'ok',
+    failed: 'fail', rejected: 'fail', pending: 'pend', provisioning: 'pend', skipped: 'pend' };
+  return h('span', { class: `badge ${map[status] || 'off'}`, title: status }, STATUS_LABEL[status] || status);
 }
 
 function fmtBytes(bytes) {
@@ -97,8 +170,8 @@ function table(headers, rows, emptyText = 'Belum ada data.') {
 
 /** Jalankan aksi dengan tombol dinonaktifkan sementara; error tampil sebagai toast. */
 async function busy(button, fn) {
-  if (button) button.disabled = true;
-  try { return await fn(); } catch (e) { toast(e.message, 'fail'); return undefined; } finally { if (button) button.disabled = false; }
+  if (button) { button.disabled = true; button.classList.add('loading'); }
+  try { return await fn(); } catch (e) { toast(e.message, 'fail'); return undefined; } finally { if (button) { button.disabled = false; button.classList.remove('loading'); } }
 }
 
 function formData(form) {
@@ -185,16 +258,20 @@ async function loadTenants() {
 // ---------------------------------------------------------------- halaman
 
 const SECTIONS = [
-  { id: 'dashboard', label: 'Dashboard', desc: 'Ringkasan server dan tenant.', render: renderDashboard },
-  { id: 'tenants', label: 'Akun Hosting', desc: 'Akun Linux pelanggan (grup hostingusers) beserta paket hostingnya.', admin: true, render: renderTenants },
-  { id: 'files', label: 'Files', desc: 'File manager untuk folder public_html tenant.', tenant: true, render: renderFiles },
-  { id: 'domains', label: 'Domain', desc: 'Domain dan subdomain (virtual host OpenLiteSpeed).', tenant: true, render: renderDomains },
-  { id: 'dns', label: 'DNS', desc: 'Record DNS di Cloudflare, otomatis saat domain ditambahkan.', tenant: true, render: renderDns },
-  { id: 'databases', label: 'Database', desc: 'Database MariaDB milik akun (maks 15 koneksi per user DB).', tenant: true, render: renderDatabases },
-  { id: 'services', label: 'Service Stack', desc: 'Status service di hosting-server dan pemakaian resource akun.', render: renderServices },
-  { id: 'ftp', label: 'Manage FTP', desc: 'Akun FTP untuk memindahkan file dari komputer lokal ke server.', tenant: true, render: renderFtp },
-  { id: 'logs', label: 'Provisioning Logs', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
+  { id: 'dashboard', group: 'Utama', label: 'Dashboard', desc: 'Ringkasan server dan akun hosting.', render: renderDashboard },
+  { id: 'orders', group: 'Utama', label: 'Pesanan', desc: 'Pesanan dari Web Official. Setujui untuk membuat akun dan login pelanggan otomatis.', admin: true, render: renderOrders },
+  { id: 'tenants', group: 'Utama', label: 'Akun Hosting', desc: 'Akun pelanggan beserta paket hostingnya.', admin: true, render: renderTenants },
+  { id: 'files', group: 'Website', label: 'Files', desc: 'Kelola file website di folder public_html.', tenant: true, render: renderFiles },
+  { id: 'domains', group: 'Website', label: 'Domain', desc: 'Domain dan subdomain yang mengarah ke website ini.', tenant: true, render: renderDomains },
+  { id: 'dns', group: 'Website', label: 'DNS', desc: 'Record DNS di Cloudflare, dibuat otomatis saat domain ditambahkan.', tenant: true, render: renderDns },
+  { id: 'databases', group: 'Website', label: 'Database', desc: 'Database MariaDB untuk website (maks 15 koneksi per user).', tenant: true, render: renderDatabases },
+  { id: 'ftp', group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', tenant: true, render: renderFtp },
+  { id: 'services', group: 'Sistem', label: 'Service Stack', desc: 'Status layanan server dan pemakaian sumber daya akun.', tenant: 'optional', render: renderServices },
+  { id: 'logs', group: 'Sistem', label: 'Provisioning Logs', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
 ];
+
+/** Alamat Web Official, mis. panel.cat-server.my.id → cat-server.my.id. */
+const websiteUrl = () => (location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null);
 
 function render() {
   const app = document.getElementById('app');
@@ -202,28 +279,34 @@ function render() {
 }
 
 function renderLogin() {
-  const error = h('div', { class: 'alert', hidden: true });
+  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const pw = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+  const toggle = h('button', { type: 'button', class: 'pw-toggle', 'aria-label': 'Tampilkan password',
+    onclick: () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; toggle.textContent = show ? 'Sembunyikan' : 'Tampilkan'; toggle.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password'); } }, 'Tampilkan');
+  const site = websiteUrl();
   const form = h('form', {
     class: 'login-card',
     onsubmit: async (e) => {
       e.preventDefault();
-      const btn = form.querySelector('button');
-      error.hidden = true; btn.disabled = true;
+      const btn = form.querySelector('button[type=submit]');
+      error.hidden = true; btn.disabled = true; btn.classList.add('loading');
       try {
         const res = await api('POST', '/auth/login', formData(form));
         store.token = res.token; store.user = res.user; saveSession();
         location.hash = store.section; render();
-      } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; }
+      } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; btn.classList.remove('loading'); }
     },
   },
   h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
-    h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Final Project Komputasi Awan'))),
-  h('h1', {}, 'Masuk'),
+    h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
+  h('div', {}, h('h1', {}, 'Masuk'), h('p', { class: 'muted small' }, 'Kelola website, domain, database, dan FTP Anda.')),
   error,
-  h('label', {}, 'Username', h('input', { name: 'username', autocomplete: 'username', required: true, autofocus: true })),
-  h('label', {}, 'Password', h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true })),
-  h('button', { class: 'btn primary', type: 'submit' }, 'Masuk'),
-  h('p', { class: 'small muted' }, `API: ${API_BASE}`));
+  h('label', {}, 'Username', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: true })),
+  h('label', {}, 'Password', h('div', { class: 'pw-wrap' }, pw, toggle)),
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'),
+  h('p', { class: 'small muted center' }, 'Belum punya akun? ', h('a', { href: 'pesan.html' }, 'Pesan hosting'),
+    site ? [' · ', h('a', { href: site }, 'Kembali ke website')] : null),
+  location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
   return h('main', { class: 'login' }, form);
 }
 
@@ -231,45 +314,70 @@ function renderLayout() {
   const visible = SECTIONS.filter((s) => !s.admin || isAdmin());
   if (!visible.some((s) => s.id === store.section)) store.section = 'dashboard';
   const section = visible.find((s) => s.id === store.section);
+  const needsTenant = section.tenant || (!isAdmin() && section.id === 'dashboard');
 
-  const content = h('div', { class: 'content' }, h('p', { class: 'muted' }, 'Memuat…'));
+  const content = h('div', { class: 'content' }, h('div', { class: 'card skeleton', 'aria-busy': 'true' }, 'Memuat…'));
   const tenantSelect = h('select', {
-    'aria-label': 'Pilih tenant',
+    'aria-label': 'Akun yang dikelola',
     onchange: (e) => { store.tenantId = Number(e.target.value); store.filePath = ''; saveSession(); render(); },
   });
+  const tenantBox = h('div', { class: 'tenant-box', hidden: !needsTenant });
+
+  const closeMenu = () => layout.classList.remove('menu-open');
+  const groups = [...new Set(visible.map((s) => s.group))];
+  const navButtons = {};
+  const nav = h('div', { class: 'nav' }, groups.map((g) => [
+    h('div', { class: 'nav-group' }, g),
+    visible.filter((s) => s.group === g).map((s) => {
+      navButtons[s.id] = h('button', {
+        'aria-current': s.id === store.section ? 'page' : null,
+        onclick: () => { closeMenu(); location.hash = s.id; },
+      }, icon(s.id), h('span', {}, s.label));
+      return navButtons[s.id];
+    }),
+  ]));
 
   const layout = h('div', { class: 'layout' },
-    h('nav', { class: 'sidebar', 'aria-label': 'Menu utama' },
+    h('nav', { class: 'sidebar', id: 'sidebar', 'aria-label': 'Menu utama' },
       h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
-        h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Komputasi Awan'))),
-      h('div', { class: 'nav' }, visible.map((s) => h('button', {
-        'aria-current': s.id === store.section ? 'page' : null,
-        onclick: () => { location.hash = s.id; },
-      }, s.label))),
+        h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Cat-Server Hosting'))),
+      nav,
       h('div', { class: 'side-info' },
-        h('div', {}, h('b', {}, store.user.username), ` · ${store.user.role}`),
-        h('div', { id: 'mode-info' }, 'Mode: …'),
-        h('button', { class: 'btn sm', onclick: logout }, 'Keluar'))),
+        h('div', { class: 'user-chip' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, store.user.username.slice(0, 1).toUpperCase()),
+          h('div', {}, h('b', {}, store.user.username), h('div', { class: 'small' }, store.user.role === 'admin' ? 'Administrator' : 'Pelanggan'))),
+        h('button', { class: 'btn sm ghost-dark', onclick: logout }, icon('logout'), 'Keluar'))),
+    h('div', { class: 'scrim', onclick: closeMenu }),
     h('main', { class: 'main' },
+      h('div', { class: 'mobilebar' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Buka menu', 'aria-controls': 'sidebar', onclick: () => layout.classList.add('menu-open') }, icon('menu')),
+        h('b', {}, 'CatPanel')),
       h('header', { class: 'topbar' },
         h('div', {}, h('h1', {}, section.label), h('p', { class: 'muted' }, section.desc)),
-        h('div', { class: 'topbar-right' }, h('label', { class: 'check' }, 'Akun', tenantSelect))),
+        tenantBox),
       content));
 
   (async () => {
     try {
       await loadTenants();
-      tenantSelect.replaceChildren(...store.tenants.map((t) => h('option', { value: t.id, selected: t.id === store.tenantId }, `${t.slug} — ${t.name}`)));
-      tenantSelect.disabled = !store.tenants.length;
-      api('GET', '/health').then((r) => {
-        store.links = r.links || {};
-        layout.querySelector('#mode-info').textContent = `Mode: ${r.provisioner_mode}`;
-      }).catch(() => {});
+      if (store.tenants.length > 1 || isAdmin()) {
+        tenantSelect.replaceChildren(...store.tenants.map((t) => h('option', { value: t.id, selected: t.id === store.tenantId }, `${t.name} (${t.slug})`)));
+        tenantSelect.disabled = !store.tenants.length;
+        tenantBox.replaceChildren(h('label', { class: 'check' }, h('span', { class: 'muted' }, 'Akun'), tenantSelect));
+      } else if (currentTenant()) {
+        const t = currentTenant();
+        tenantBox.replaceChildren(h('div', { class: 'tenant-chip' }, h('b', {}, t.name), h('span', { class: 'mono muted' }, ` ${t.slug}`)));
+      }
+      api('GET', '/health').then((r) => { store.links = r.links || {}; }).catch(() => {});
+      if (isAdmin()) {
+        api('GET', '/orders?status=pending').then((r) => {
+          if (r.data.length && navButtons.orders) navButtons.orders.append(h('span', { class: 'count', 'aria-label': `${r.data.length} pesanan menunggu` }, r.data.length));
+        }).catch(() => {});
+      }
 
-      if (section.tenant && !currentTenant()) {
+      if (section.tenant === true && !currentTenant()) {
         content.replaceChildren(h('div', { class: 'card empty' },
           isAdmin() ? ['Belum ada akun hosting. ', h('button', { class: 'btn link', onclick: () => { location.hash = 'tenants'; } }, 'Buat akun dulu')]
-            : 'Akun panel Anda belum terhubung ke akun hosting.'));
+            : 'Akun panel Anda belum terhubung ke akun hosting. Hubungi call center.'));
         return;
       }
       content.replaceChildren(await section.render());
@@ -331,6 +439,61 @@ async function renderDashboard() {
     server ? h('p', { class: 'small muted' }, `Mode provisioner: ${server.mode} · PHP ${server.php_version} · host ${server.hostname ?? '?'}`) : null);
 }
 
+// ---------------------------------------------------------------- Pesanan (admin)
+
+/** Nomor WhatsApp → format 62xxx untuk tautan wa.me. */
+const waNumber = (phone) => String(phone).replace(/^\+/, '').replace(/^0/, '62');
+
+async function renderOrders() {
+  const status = sessionStorage.getItem('mh_order_status') ?? 'pending';
+  const res = await api('GET', `/orders${status ? `?status=${status}` : ''}`);
+  const orderUrl = `${location.origin}/pesan.html`;
+
+  const filter = h('select', {
+    'aria-label': 'Filter status pesanan',
+    onchange: (e) => { sessionStorage.setItem('mh_order_status', e.target.value); refresh(); },
+  }, [['pending', 'Menunggu'], ['approved', 'Disetujui'], ['rejected', 'Ditolak'], ['', 'Semua']].map(([v, t]) =>
+    h('option', { value: v, selected: v === status }, t)));
+
+  const approve = (o) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: 'Setujui pesanan?', confirmText: 'Setujui & buat akun',
+      message: `Akun hosting "${o.slug}" (${planLabel(o.plan)}) untuk ${o.name} akan dibuat, beserta login CatPanel dan subdomainnya.` })) return;
+    busy(btn, async () => {
+      const r = (await api('POST', `/orders/${o.id}/approve`)).data;
+      const rows = [['Nama', r.name], ['Login panel', `${location.origin}`], ['Username', r.username], ['Password', r.password]];
+      if (r.website) rows.push(['Website', r.website]);
+      if (store.links.terminal) rows.push(['Web Terminal', store.links.terminal]);
+      showSecret('Pesanan disetujui', rows,
+        `${r.website_note ? `${r.website_note}. ` : ''}Kirim data ini ke pelanggan lewat WhatsApp (${r.phone}). Password sama untuk CatPanel dan Web Terminal, dan tidak bisa dilihat lagi.`);
+      refresh();
+    });
+  };
+  const reject = (o) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: 'Tolak pesanan?', message: `Pesanan ${o.name} (${o.slug}) akan ditandai ditolak.`, confirmText: 'Tolak pesanan', danger: true })) return;
+    busy(btn, async () => { await api('POST', `/orders/${o.id}/reject`); toast('Pesanan ditolak'); refresh(); });
+  };
+
+  return h('div', { class: 'stack' },
+    h('section', { class: 'card' },
+      h('div', { class: 'topbar' },
+        h('div', {}, h('b', {}, 'Halaman pemesanan publik: '), h('a', { href: orderUrl, target: '_blank', rel: 'noopener', class: 'mono' }, orderUrl)),
+        h('label', { class: 'check' }, 'Status', filter))),
+    h('section', { class: 'card flush' },
+      table(['Waktu', 'Pemesan', 'Paket', 'Username', 'Catatan', 'Status', 'Aksi'], res.data.map((o) => [
+        fmtDate(o.created_at),
+        h('div', {}, h('b', {}, o.name), h('div', { class: 'small muted' }, o.email),
+          h('a', { class: 'small', href: `https://wa.me/${waNumber(o.phone)}`, target: '_blank', rel: 'noopener' }, `WA ${o.phone}`)),
+        planLabel(o.plan), h('span', { class: 'mono' }, o.slug), h('td', { class: 'wrap small muted' }, o.note ?? '—'),
+        h('div', {}, badge(o.status), o.handled_by_name ? h('div', { class: 'small muted' }, `oleh ${o.handled_by_name}`) : null),
+        o.status === 'pending'
+          ? h('div', { class: 'actions' },
+            h('button', { class: 'btn sm primary', onclick: approve(o) }, 'Setujui'),
+            h('button', { class: 'btn sm danger', onclick: reject(o) }, 'Tolak'))
+          : '—']), status === 'pending' ? 'Tidak ada pesanan yang menunggu.' : 'Tidak ada pesanan.')));
+}
+
 // ---------------------------------------------------------------- Tenant (admin)
 
 async function renderTenants() {
@@ -354,20 +517,26 @@ async function renderTenants() {
   h('label', {}, 'Paket', planSelect('plan', 'starter')),
   h('button', { class: 'btn primary', type: 'submit' }, 'Buat akun'));
 
-  const del = (t) => (e) => {
-    const typed = prompt(`Hapus akun "${t.name}" beserta SEMUA website, domain, database, dan akun FTP-nya?\nKetik username "${t.slug}" untuk konfirmasi:`);
-    if (typed !== t.slug) return;
-    busy(e.target, async () => { await api('DELETE', `/tenants/${t.id}`); toast(`Akun ${t.slug} dihapus`); refresh(); });
+  const del = (t) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Hapus akun ${t.slug}?`, danger: true, confirmText: 'Hapus permanen', typeToConfirm: t.slug,
+      message: `Semua website, domain, database, akun FTP, dan login milik "${t.name}" akan dihapus permanen dan tidak bisa dikembalikan.`,
+      warning: t.plan === 'utama' ? 'Ini akun UTAMA (domain utama / company profile). Menghapusnya membuat website utama tidak bisa diakses.' : null })) return;
+    busy(btn, async () => { await api('DELETE', `/tenants/${t.id}`); toast(`Akun ${t.slug} dihapus`); refresh(); });
   };
-  const changePlan = (t) => (e) => {
-    const keys = store.plans.map((p) => p.key);
-    const key = prompt(`Paket baru untuk ${t.slug} (${keys.join(' / ')}):`, t.plan);
+  const changePlan = (t) => async (e) => {
+    const btn = e.currentTarget;
+    const key = await promptDialog({ title: `Ganti paket ${t.slug}`, confirmText: 'Simpan paket',
+      message: 'Batas domain, database, FTP, dan kuota disk langsung mengikuti paket baru.',
+      select: { label: 'Paket', value: t.plan, options: store.plans.map((p) => ({ value: p.key, label: `${p.label} — ${rupiah(p.price_month)}` })) } });
     if (!key || key === t.plan) return;
-    busy(e.target, async () => { await api('PATCH', `/tenants/${t.id}`, { plan: key }); toast(`Paket ${t.slug} → ${planLabel(key)}`); refresh(); });
+    busy(btn, async () => { await api('PATCH', `/tenants/${t.id}`, { plan: key }); toast(`Paket ${t.slug} → ${planLabel(key)}`); refresh(); });
   };
-  const resetPw = (t) => (e) => {
-    if (!confirm(`Buat password Linux baru untuk ${t.slug}? Password lama tidak berlaku lagi.`)) return;
-    busy(e.target, async () => {
+  const resetPw = (t) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: 'Buat password baru?', confirmText: 'Buat password baru',
+      message: `Password Linux (login Web Terminal) milik ${t.slug} diganti. Password lama tidak berlaku lagi. Login CatPanel tidak berubah.` })) return;
+    busy(btn, async () => {
       const r = (await api('POST', `/tenants/${t.id}/reset-password`)).data;
       showSecret('Password Linux baru', [['Username', r.slug], ['Password', r.password]]);
     });
@@ -375,7 +544,7 @@ async function renderTenants() {
 
   return h('div', { class: 'stack' },
     h('section', { class: 'card' }, h('h2', {}, 'Buat akun hosting baru'), form,
-      h('p', { class: 'small muted' }, 'Di server: useradd -G hostingusers, folder /home/<user>/{public_html,logs,tmp}, chown <user>:nogroup + chmod 750 (Tahap 1.1 Langkah 2.3).')),
+      h('p', { class: 'small muted' }, 'Akun baru otomatis mendapat folder website, login Web Terminal, dan batas sesuai paket. Password tampil sekali setelah akun dibuat.')),
     h('section', { class: 'card flush' },
       table(['Akun', 'Paket', 'Kuota', 'Domain', 'DB', 'FTP', 'Status', 'Aksi'], store.tenants.map((t) => [
         h('div', {}, h('b', {}, t.name), h('div', { class: 'mono muted' }, t.slug)),
@@ -422,18 +591,22 @@ async function renderFiles() {
 
   const rows = listing.entries.map((f) => [
     f.type === 'dir'
-      ? h('button', { class: 'btn link mono', onclick: go(f.path) }, `${f.name}/`)
-      : h('span', { class: 'mono' }, f.name),
+      ? h('button', { class: 'btn link file-name', onclick: go(f.path) }, icon('folder', 'ico folder'), `${f.name}/`)
+      : h('span', { class: 'file-name' }, icon('file', 'ico'), f.name),
     f.type === 'dir' ? 'folder' : fmtBytes(f.size), fmtDate(f.modified), h('span', { class: 'mono' }, f.permissions),
     h('div', { class: 'actions' },
       f.type === 'file' ? h('button', { class: 'btn sm', onclick: (e) => busy(e.target, () => downloadFile(f.path)) }, 'Unduh') : null,
-      h('button', { class: 'btn sm', onclick: (e) => {
-        const name = prompt('Nama baru:', f.name); if (!name || name === f.name) return;
-        busy(e.target, async () => { await api('POST', `/tenants/${tid}/files/rename`, { path: f.path, new_name: name }); toast('Nama diganti'); refresh(); });
+      h('button', { class: 'btn sm', onclick: async (e) => {
+        const btn = e.currentTarget;
+        const name = await promptDialog({ title: 'Ganti nama', confirmText: 'Simpan', input: { label: 'Nama baru', value: f.name } });
+        if (!name || name === f.name) return;
+        busy(btn, async () => { await api('POST', `/tenants/${tid}/files/rename`, { path: f.path, new_name: name }); toast('Nama diganti'); refresh(); });
       } }, 'Ganti nama'),
-      h('button', { class: 'btn sm danger', onclick: (e) => {
-        if (!confirm(`Hapus ${f.type === 'dir' ? 'folder (beserta isinya)' : 'file'} "${f.name}"?`)) return;
-        busy(e.target, async () => { await api('DELETE', `/tenants/${tid}/files?path=${encodeURIComponent(f.path)}`); toast(`${f.name} dihapus`); refresh(); });
+      h('button', { class: 'btn sm danger', onclick: async (e) => {
+        const btn = e.currentTarget;
+        if (!await confirmDialog({ title: `Hapus ${f.type === 'dir' ? 'folder' : 'file'}?`, danger: true, confirmText: 'Hapus',
+          message: `"${f.name}"${f.type === 'dir' ? ' beserta seluruh isinya' : ''} akan dihapus permanen.` })) return;
+        busy(btn, async () => { await api('DELETE', `/tenants/${tid}/files?path=${encodeURIComponent(f.path)}`); toast(`${f.name} dihapus`); refresh(); });
       } }, 'Hapus')),
   ]);
   if (path) rows.unshift([h('button', { class: 'btn link mono', onclick: go(parts.slice(0, -1).join('/')) }, '../'), '', '', '', '']);
@@ -442,13 +615,15 @@ async function renderFiles() {
     h('div', { class: 'toolbar' },
       h('div', { class: 'topbar' }, crumbs,
         h('div', { class: 'actions' },
-          h('button', { class: 'btn', onclick: (e) => {
-            const name = prompt('Nama folder baru:'); if (!name) return;
-            busy(e.target, async () => { await api('POST', `/tenants/${tid}/files/mkdir`, { path, name }); toast('Folder dibuat'); refresh(); });
+          h('button', { class: 'btn', onclick: async (e) => {
+            const btn = e.currentTarget;
+            const name = await promptDialog({ title: 'Folder baru', confirmText: 'Buat folder', input: { label: 'Nama folder', placeholder: 'mis. gambar' } });
+            if (!name) return;
+            busy(btn, async () => { await api('POST', `/tenants/${tid}/files/mkdir`, { path, name }); toast('Folder dibuat'); refresh(); });
           } }, 'Folder baru'),
           h('button', { class: 'btn primary', onclick: () => upload.click() }, 'Upload file'), upload))),
     table(['Nama', 'Ukuran', 'Diubah', 'Izin', 'Aksi'], rows, 'Folder kosong. Upload file website Anda di sini atau lewat FTP.'),
-    h('p', { class: 'note' }, 'Semua path dicek di backend agar tidak bisa keluar dari folder public_html tenant.'));
+    h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini.'));
 }
 
 // ---------------------------------------------------------------- Domain
@@ -478,11 +653,13 @@ async function renderDomains() {
         h('a', { href: `http://${d.name}`, target: '_blank', rel: 'noopener', class: 'mono' }, d.name),
         h('span', { class: 'mono' }, `public_html${d.document_root ? `/${d.document_root}` : ''}`),
         d.dns_auto ? badge('auto') : h('span', { class: 'badge off' }, 'manual'), fmtDate(d.created_at),
-        h('button', { class: 'btn sm danger', onclick: (e) => {
-          if (!confirm(`Hapus domain ${d.name}? Record DNS otomatisnya ikut dihapus.`)) return;
-          busy(e.target, async () => { await api('DELETE', `/tenants/${tid}/domains/${d.id}`); toast('Domain dihapus'); refresh(); });
+        h('button', { class: 'btn sm danger', onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (!await confirmDialog({ title: `Hapus domain ${d.name}?`, danger: true, confirmText: 'Hapus domain',
+            message: 'Website di alamat ini berhenti bisa diakses. File di folder website tidak ikut terhapus.' })) return;
+          busy(btn, async () => { await api('DELETE', `/tenants/${tid}/domains/${d.id}`); toast('Domain dihapus'); refresh(); });
         } }, 'Hapus')]), 'Belum ada domain.'),
-      h('p', { class: 'note' }, 'Alur: validasi → vhost Nginx → nginx -t → reload → CNAME ke Cloudflare Tunnel. Jika gagal, perubahan dibatalkan.')));
+      h('p', { class: 'note' }, 'Domain baru langsung aktif lewat HTTPS. Bila ada yang gagal, perubahan dibatalkan otomatis.')));
 }
 
 // ---------------------------------------------------------------- DNS
@@ -522,9 +699,10 @@ async function renderDns() {
         h('span', { class: 'badge off' }, r.type), h('span', { class: 'mono' }, r.name),
         h('td', { class: 'wrap mono' }, r.priority !== null ? `${r.priority} ${r.content}` : r.content),
         r.proxied ? 'Ya' : 'Tidak', r.ttl === 1 ? 'Auto' : r.ttl, badge(r.source),
-        h('button', { class: 'btn sm danger', onclick: (e) => {
-          if (!confirm(`Hapus record ${r.type} ${r.name}?`)) return;
-          busy(e.target, async () => { await api('DELETE', `/tenants/${tid}/dns-records/${r.id}`); toast('Record dihapus'); refresh(); });
+        h('button', { class: 'btn sm danger', onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (!await confirmDialog({ title: 'Hapus record DNS?', danger: true, confirmText: 'Hapus record', message: `${r.type} ${r.name} akan dihapus dari Cloudflare.` })) return;
+          busy(btn, async () => { await api('DELETE', `/tenants/${tid}/dns-records/${r.id}`); toast('Record dihapus'); refresh(); });
         } }, 'Hapus')]), 'Belum ada record DNS.'),
       h('p', { class: 'note' }, 'Record "auto" dibuat saat domain ditambahkan (CNAME ke Cloudflare Tunnel). FTP tidak bisa lewat Tunnel: pakai record A ke IP publik/LAN.')));
 }
@@ -558,16 +736,20 @@ async function renderDatabases() {
       table(['Database', 'User', 'Ukuran', 'Dibuat', 'Aksi'], list.map((d) => [
         h('span', { class: 'mono' }, d.db_name), h('span', { class: 'mono' }, d.db_user), fmtBytes(d.size_bytes), fmtDate(d.created_at),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn sm', onclick: (e) => {
-            if (!confirm(`Buat password baru untuk ${d.db_user}? Website yang memakai password lama harus diperbarui.`)) return;
-            busy(e.target, async () => {
+          h('button', { class: 'btn sm', onclick: async (e) => {
+            const btn = e.currentTarget;
+            if (!await confirmDialog({ title: 'Buat password database baru?', confirmText: 'Buat password baru',
+              message: `Website yang memakai user ${d.db_user} harus diperbarui dengan password baru.` })) return;
+            busy(btn, async () => {
               const r = (await api('POST', `/tenants/${tid}/databases/${d.id}/reset-password`)).data;
               showSecret('Password database baru', [['User', r.db_user], ['Password', r.password]]);
             });
           } }, 'Reset password'),
-          h('button', { class: 'btn sm danger', onclick: (e) => {
-            if (!confirm(`Hapus database ${d.db_name} beserta SEMUA isinya?`)) return;
-            busy(e.target, async () => { await api('DELETE', `/tenants/${tid}/databases/${d.id}`); toast('Database dihapus'); refresh(); });
+          h('button', { class: 'btn sm danger', onclick: async (e) => {
+            const btn = e.currentTarget;
+            if (!await confirmDialog({ title: `Hapus database ${d.db_name}?`, danger: true, confirmText: 'Hapus database', typeToConfirm: d.db_name,
+              message: 'Seluruh tabel dan data di database ini akan dihapus permanen.' })) return;
+            busy(btn, async () => { await api('DELETE', `/tenants/${tid}/databases/${d.id}`); toast('Database dihapus'); refresh(); });
           } }, 'Hapus'))]), 'Belum ada database.')));
 }
 
@@ -577,9 +759,10 @@ async function renderServices() {
   const services = (await api('GET', '/services')).data;
   const t = currentTenant();
   const usage = t ? (await api('GET', `/tenants/${t.id}/usage`)).data : null;
-  const restart = (name) => (e) => {
-    if (!confirm(`Restart ${name}? Layanan berhenti sebentar.`)) return;
-    busy(e.target, async () => { const r = await api('POST', `/services/${name}/restart`); toast(r.message); refresh(); });
+  const restart = (name) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Restart ${name}?`, confirmText: 'Restart', message: 'Layanan berhenti beberapa detik untuk semua pelanggan.' })) return;
+    busy(btn, async () => { const r = await api('POST', `/services/${name}/restart`); toast(r.message); refresh(); });
   };
   const bar = (used, max) => { const s = h('span'); s.style.width = `${max ? Math.min(100, (used / max) * 100) : 0}%`; return h('div', { class: 'bar' }, s); };
 
@@ -635,17 +818,21 @@ async function renderFtp() {
       table(['Username', 'Folder', 'Dibuat', 'Aksi'], list.map((a) => [
         h('span', { class: 'mono' }, a.username), h('span', { class: 'mono' }, `public_html${a.home_dir ? `/${a.home_dir}` : ''}`), fmtDate(a.created_at),
         h('div', { class: 'actions' },
-          h('button', { class: 'btn sm', onclick: (e) => {
-            const pw = prompt(`Password baru untuk ${a.username} (min 8 karakter).\nKosongkan untuk dibuat acak:`);
+          h('button', { class: 'btn sm', onclick: async (e) => {
+            const btn = e.currentTarget;
+            const pw = await promptDialog({ title: `Ganti password ${a.username}`, confirmText: 'Simpan',
+              message: 'Kosongkan untuk dibuat acak (ditampilkan sekali).',
+              input: { label: 'Password baru (min 8 karakter)', type: 'password', minlength: 8, optional: true } });
             if (pw === null) return;
-            busy(e.target, async () => {
+            busy(btn, async () => {
               const r = (await api('POST', `/tenants/${tid}/ftp-accounts/${a.id}/reset-password`, { password: pw })).data;
               if (r.password) showSecret('Password FTP baru', [['Username', r.username], ['Password', r.password]]); else toast('Password diganti');
             });
           } }, 'Ganti password'),
-          h('button', { class: 'btn sm danger', onclick: (e) => {
-            if (!confirm(`Hapus akun FTP ${a.username}? File di server tidak ikut terhapus.`)) return;
-            busy(e.target, async () => { await api('DELETE', `/tenants/${tid}/ftp-accounts/${a.id}`); toast('Akun FTP dihapus'); refresh(); });
+          h('button', { class: 'btn sm danger', onclick: async (e) => {
+            const btn = e.currentTarget;
+            if (!await confirmDialog({ title: `Hapus akun FTP ${a.username}?`, danger: true, confirmText: 'Hapus akun FTP', message: 'File website tidak ikut terhapus.' })) return;
+            busy(btn, async () => { await api('DELETE', `/tenants/${tid}/ftp-accounts/${a.id}`); toast('Akun FTP dihapus'); refresh(); });
           } }, 'Hapus'))]), 'Belum ada akun FTP.')));
 }
 
