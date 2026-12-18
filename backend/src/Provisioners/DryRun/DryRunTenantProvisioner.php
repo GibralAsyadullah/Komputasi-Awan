@@ -48,6 +48,16 @@ final class DryRunTenantProvisioner implements TenantProvisioner
         return "[dryrun] echo '***' | sudo -n /usr/local/sbin/catpanel-account-passwd $slug";
     }
 
+    public function suspendTenant(string $slug): string
+    {
+        return "[dryrun] sudo -n /usr/local/sbin/catpanel-account-suspend $slug";
+    }
+
+    public function unsuspendTenant(string $slug): string
+    {
+        return "[dryrun] sudo -n /usr/local/sbin/catpanel-account-unsuspend $slug";
+    }
+
     public function usage(string $slug): array
     {
         $bytes = 0;

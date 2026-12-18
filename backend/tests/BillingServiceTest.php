@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests;
+
+use App\Http\HttpException;
+use App\Provisioners\DryRun\DryRunDnsProvisioner;
+use App\Provisioners\DryRun\DryRunDomainProvisioner;
+use App\Provisioners\DryRun\DryRunTenantProvisioner;
+use App\Services\BillingService;
+use App\Services\DnsService;
+use App\Services\DomainService;
+use App\Services\TenantService;
+use App\Support\Plans;
+use App\Support\ProvisioningLogger;
+use PDO;
+use PHPUnit\Framework\TestCase;
+
+final class BillingServiceTest extends TestCase
+{
+    private PDO $pdo;
+    private BillingService $billing;
+    private TenantService $tenants;
+    private string $proofDir;
+
+    protected function setUp(): void
+    {
+        $this->pdo = TestDatabase::create();
+        $logger = new ProvisioningLogger($this->pdo);
+        $this->tenants = new TenantService($this->pdo, new DryRunTenantProvisioner(), $logger);
+        $domains = new DomainService($this->pdo, new DryRunDomainProvisioner(), new DnsService($this->pdo, new DryRunDnsProvisioner(), $logger), $logger);
+        $this->proofDir = sys_get_temp_dir() . '/catpanel-proofs-' . bin2hex(random_bytes(4));
+        $this->billing = new BillingService($this->pdo, $this->tenants, $logger, $domains, 'cat-server.my.id', $this->proofDir);
+    }
+
+    protected function tearDown(): void
+    {
+        $provisioner = new DryRunTenantProvisioner();
+        foreach (['tokobudi', 'webbudi', 'tokosari'] as $slug) {
+            $provisioner->deleteTenant($slug);
+        }
+        foreach (glob($this->proofDir . '/*') ?: [] as $file) {
+            unlink($file);
+        }
+        if (is_dir($this->proofDir)) {
+            rmdir($this->proofDir);
+        }
+    }
+
+    private function user(int $id = 2): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM users WHERE id = ?');
+        $stmt->execute([$id]);
+        return $stmt->fetch();
+    }
+
+    private function order(string $slug = 'tokobudi', string $plan = 'starter', int $months = 3): array
+    {
+        return $this->billing->placeOrder($this->user(), ['plan' => $plan, 'slug' => $slug, 'period_months' => $months, 'note' => null]);
+    }
+
+    private function pay(int $invoiceId, bool $withProof = true): array
+    {
+        $file = null;
+        if ($withProof) {
+            $tmp = TestDatabase::pngFile();
+            $file = ['error' => UPLOAD_ERR_OK, 'tmp_name' => $tmp, 'size' => filesize($tmp), 'name' => 'bukti.png'];
+        }
+        return $this->billing->submitPayment(2, $invoiceId, ['payer_name' => 'Budi Santoso', 'payment_method' => 'Transfer BCA', 'payment_note' => null], $file);
+    }
+
+    public function testAmounts(): void
+    {
+        self::assertSame(20000, Plans::amount('starter', 1));
+        self::assertSame(60000, Plans::amount('starter', 3));
+        self::assertSame(450000, Plans::amount('bisnis', 12), '12 bulan bayar 10 bulan');
+    }
+
+    public function testPlaceOrderCreatesInvoice(): void
+    {
+        $invoice = $this->order();
+        self::assertSame(60000, $invoice['amount']);
+        self::assertSame('unpaid', $invoice['status']);
+        self::assertMatchesRegularExpression('/^INV-\d{6}-0001$/', $invoice['number']);
+        self::assertSame('new', $invoice['kind']);
+        self::assertSame('Budi Santoso', $invoice['customer_name']);
+    }
+
+    public function testIncompleteProfileCannotOrder(): void
+    {
+        $this->pdo->exec("UPDATE users SET phone = NULL WHERE id = 2");
+        try {
+            $this->order();
+            self::fail('harus ditolak');
+        } catch (HttpException $e) {
+            self::assertSame('PROFILE_INCOMPLETE', $e->errorCode);
+        }
+    }
+
+    public function testSlugCannotBeReused(): void
+    {
+        $this->order();
+        foreach (['tokobudi', 'sari', 'admin'] as $taken) {   // pesanan menunggu, login lain
+            try {
+                $this->billing->placeOrder($this->user(3), ['plan' => 'starter', 'slug' => $taken, 'period_months' => 1, 'note' => null]);
+                self::fail("slug $taken harus ditolak");
+            } catch (HttpException $e) {
+                self::assertSame('SLUG_TAKEN', $e->errorCode);
+            }
+        }
+    }
+
+    public function testFullPaymentFlowProvisionsService(): void
+    {
+        $invoice = $this->order();
+        $paid = $this->pay($invoice['id']);
+        self::assertSame('verifying', $paid['status']);
+        self::assertTrue($paid['has_proof']);
+
+        $result = $this->billing->confirm(1, $invoice['id'], 'Dana masuk');
+        self::assertSame('paid', $result['status']);
+        self::assertSame('https://tokobudi.cat-server.my.id', $result['website']);
+
+        $tenant = $this->tenants->forUser(2)[0];
+        self::assertSame('tokobudi', $tenant['slug']);
+        self::assertSame('active', $tenant['status']);
+        self::assertSame((new \DateTimeImmutable('today'))->modify('+3 months')->format('Y-m-d'), $tenant['expires_at']);
+        self::assertSame('Budi Santoso', $tenant['owner_name']);
+        self::assertSame([], $this->tenants->forUser(3), 'pelanggan lain tidak melihatnya');
+        self::assertSame('approved', $this->pdo->query('SELECT status FROM orders')->fetchColumn());
+
+        $this->expectException(HttpException::class);   // tidak bisa dikonfirmasi dua kali
+        $this->billing->confirm(1, $invoice['id'], null);
+    }
+
+    public function testRejectedPaymentReturnsToUnpaid(): void
+    {
+        $invoice = $this->order();
+        $this->pay($invoice['id']);
+        $rejected = $this->billing->rejectPayment(1, $invoice['id'], 'Nominal kurang');
+        self::assertSame('unpaid', $rejected['status']);
+        self::assertSame('Nominal kurang', $rejected['admin_note']);
+        self::assertSame('verifying', $this->pay($invoice['id'], false)['status'], 'bisa dikirim ulang');
+    }
+
+    public function testOtherCustomerCannotTouchInvoice(): void
+    {
+        $invoice = $this->order();
+        $this->expectException(HttpException::class);
+        $this->billing->submitPayment(3, $invoice['id'], ['payer_name' => 'Sari', 'payment_method' => 'BCA', 'payment_note' => null], null);
+    }
+
+    public function testProofMustBeAnImage(): void
+    {
+        $invoice = $this->order();
+        $tmp = tempnam(sys_get_temp_dir(), 'bad');
+        file_put_contents($tmp, '<?php echo "x";');
+        $this->expectException(HttpException::class);
+        $this->billing->submitPayment(2, $invoice['id'], ['payer_name' => 'Budi', 'payment_method' => 'BCA', 'payment_note' => null],
+            ['error' => UPLOAD_ERR_OK, 'tmp_name' => $tmp, 'size' => filesize($tmp), 'name' => 'x.php']);
+    }
+
+    public function testProofAccessOwnerAndAdminOnly(): void
+    {
+        $invoice = $this->order();
+        $this->pay($invoice['id']);
+        self::assertFileExists($this->billing->proof($this->user(2), $invoice['id'])['path']);
+        self::assertFileExists($this->billing->proof($this->user(1), $invoice['id'])['path']);
+        $this->expectException(HttpException::class);
+        $this->billing->proof($this->user(3), $invoice['id']);
+    }
+
+    public function testCancelOnlyUnpaid(): void
+    {
+        $invoice = $this->order();
+        self::assertSame('cancelled', $this->billing->cancel(2, $invoice['id'])['status']);
+        self::assertSame('cancelled', $this->pdo->query('SELECT status FROM orders')->fetchColumn());
+        $this->order();   // slug bebas lagi
+        self::assertTrue(true);
+    }
+
+    public function testRenewExtendsFromCurrentExpiryAndReactivates(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2,
+            'expires_at' => (new \DateTimeImmutable('today'))->modify('+10 days')->format('Y-m-d')]);
+        $tenant = $this->tenants->forUser(2)[0];
+
+        $invoice = $this->billing->renew($this->user(), $tenant, 3);
+        self::assertSame('renewal', $invoice['kind']);
+        self::assertSame(60000, $invoice['amount']);
+        $this->billing->confirm(1, $invoice['id'], null);
+        self::assertSame((new \DateTimeImmutable('today'))->modify('+10 days')->modify('+3 months')->format('Y-m-d'),
+            $this->tenants->find((int) $tenant['id'])['expires_at']);
+
+        // sudah ditangguhkan + lewat masa aktif → perpanjangan menghitung dari hari ini dan mengaktifkan lagi
+        $this->tenants->suspend(1, (int) $tenant['id']);
+        $this->pdo->exec("UPDATE tenants SET expires_at = '2020-01-01'");
+        $second = $this->billing->renew($this->user(), $this->tenants->find((int) $tenant['id']), 1);
+        $this->billing->confirm(1, $second['id'], null);
+        $after = $this->tenants->find((int) $tenant['id']);
+        self::assertSame('active', $after['status']);
+        self::assertSame((new \DateTimeImmutable('today'))->modify('+1 month')->format('Y-m-d'), $after['expires_at']);
+    }
+
+    public function testOnlyOneOpenRenewalAndUtamaNotRenewable(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2]);
+        $tenant = $this->tenants->forUser(2)[0];
+        $this->billing->renew($this->user(), $tenant, 1);
+        try {
+            $this->billing->renew($this->user(), $tenant, 1);
+            self::fail('tagihan ganda harus ditolak');
+        } catch (HttpException $e) {
+            self::assertSame('INVOICE_OPEN', $e->errorCode);
+        }
+        $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'utama', 'owner_id' => 2]);
+        $utama = array_values(array_filter($this->tenants->forUser(2), static fn ($t) => $t['plan'] === 'utama'))[0];
+        $this->expectException(HttpException::class);
+        $this->billing->renew($this->user(), $utama, 1);
+    }
+
+    public function testSuspendExpiredAfterGrace(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => date('Y-m-d', time() - 2 * 86400)]);
+        $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => date('Y-m-d', time() - 10 * 86400)]);
+        $this->tenants->create(1, ['name' => 'Toko Sari', 'slug' => 'tokosari', 'plan' => 'starter', 'owner_id' => 3]);   // tanpa masa aktif
+        self::assertSame(['webbudi'], $this->tenants->suspendExpired(3));
+        self::assertSame(['tokobudi', 'tokosari'], array_column(array_filter($this->tenants->all(), static fn ($t) => $t['status'] === 'active'), 'slug'));
+    }
+
+    public function testSummary(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2,
+            'expires_at' => (new \DateTimeImmutable('today'))->modify('+5 days')->format('Y-m-d')]);
+        $this->order('webbudi', 'bisnis', 1);
+        $summary = $this->billing->summary(2, null);
+        self::assertSame(1, $summary['services']['total']);
+        self::assertSame(5, $summary['expiring'][0]['days_left']);
+        self::assertSame(['count' => 1, 'total' => 45000], $summary['unpaid']);
+    }
+}

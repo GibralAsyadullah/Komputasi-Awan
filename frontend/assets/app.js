@@ -17,11 +17,12 @@ const store = {
   user: JSON.parse(sessionStorage.getItem('mh_user') || 'null'),
   tenants: [],
   tenantId: Number(sessionStorage.getItem('mh_tenant')) || null,
-  section: location.hash.slice(1) || 'dashboard',
+  section: location.hash.slice(1).split('?')[0],
   filePath: '',
   logPage: 1,
   plans: [],
   links: {},
+  payInvoice: null,
 };
 
 // ---------------------------------------------------------------- utilitas DOM
@@ -112,14 +113,21 @@ const promptDialog = (opts) => dialog(opts);
 
 /** Ikon garis sederhana (SVG dibuat lewat DOM, bukan innerHTML). */
 const ICONS = {
+  home: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   dashboard: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
+  order: 'M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 6h16M9 10a3 3 0 0 0 6 0',
+  billing: 'M2 5h20v14H2zM2 10h20M6 15h4',
+  customers: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  back: 'M19 12H5M12 19l-7-7 7-7',
   orders: 'M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 6h16M9 10a3 3 0 0 0 6 0',
-  tenants: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  tenants: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   files: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   domains: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
   dns: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   databases: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
-  services: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  services: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
+  stack: 'M22 12h-4l-3 9L9 3l-3 9H2',
   ftp: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   logs: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
   menu: 'M3 6h18M3 12h18M3 18h18',
@@ -137,12 +145,12 @@ function icon(name, cls = 'ico') {
   return svg;
 }
 
-const STATUS_LABEL = { success: 'Berhasil', active: 'Aktif', running: 'Berjalan', created: 'Dibuat', auto: 'Otomatis', approved: 'Disetujui',
+const STATUS_LABEL = { unpaid: 'Belum dibayar', verifying: 'Diverifikasi', paid: 'Lunas', cancelled: 'Dibatalkan', suspended: 'Ditangguhkan', success: 'Berhasil', active: 'Aktif', running: 'Berjalan', created: 'Dibuat', auto: 'Otomatis', approved: 'Disetujui',
   failed: 'Gagal', rejected: 'Ditolak', pending: 'Menunggu', provisioning: 'Diproses', skipped: 'Dilewati', inactive: 'Mati', manual: 'Manual' };
 
 function badge(status) {
-  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok', approved: 'ok',
-    failed: 'fail', rejected: 'fail', pending: 'pend', provisioning: 'pend', skipped: 'pend' };
+  const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok', approved: 'ok', paid: 'ok',
+    failed: 'fail', rejected: 'fail', suspended: 'fail', pending: 'pend', unpaid: 'pend', verifying: 'info', cancelled: 'off', provisioning: 'pend', skipped: 'pend' };
   return h('span', { class: `badge ${map[status] || 'off'}`, title: status }, STATUS_LABEL[status] || status);
 }
 
@@ -222,6 +230,73 @@ async function downloadFile(path) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** "#route?kunci=nilai" → { route, params }. */
+function hashRoute() {
+  const [route, query = ''] = location.hash.slice(1).split('?');
+  return { route, params: new URLSearchParams(query) };
+}
+
+/** Jendela dialog umum (isi bebas). onClose dipanggil saat ditutup. */
+function openModal(title, body, { wide = false, onClose = null } = {}) {
+  const prev = document.activeElement;
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); onClose?.(); prev?.focus?.(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
+    h('div', { class: `modal${wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('div', { class: 'modal-head' }, h('h2', {}, title),
+        h('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Tutup', onclick: close }, '×')),
+      body));
+  document.body.append(bg);
+  document.addEventListener('keydown', onKey);
+  return { close };
+}
+
+const idr = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
+const fmtDay = (value) => (value ? new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString('id-ID', { dateStyle: 'medium' }) : '—');
+const daysUntil = (value) => Math.round((new Date(`${String(value).slice(0, 10)}T00:00:00`) - new Date(new Date().toDateString())) / 86400000);
+const PERIODS = [1, 3, 6, 12];
+/** Sama dengan Plans::amount di backend: 12 bulan bayar 10 bulan. */
+const amountFor = (planKey, months) => (store.plans.find((p) => p.key === planKey)?.price_month ?? 0) * (months === 12 ? 10 : months);
+const periodLabel = (m) => (m === 12 ? '12 bulan (gratis 2 bulan)' : `${m} bulan`);
+const waLink = (phone) => `https://wa.me/${String(phone).replace(/^\+/, '').replace(/^0/, '62')}`;
+/** Domain dasar untuk contoh alamat website, mis. panel.cat-server.my.id → cat-server.my.id. */
+const baseDomain = () => (location.hostname.startsWith('panel.') ? location.hostname.slice(6) : 'cat-server.my.id');
+function expiryText(t) {
+  if (!t.expires_at) return 'Tanpa batas';
+  const d = daysUntil(t.expires_at);
+  if (d < 0) return `Berakhir ${fmtDay(t.expires_at)} (lewat ${-d} hari)`;
+  return `${fmtDay(t.expires_at)} (${d === 0 ? 'hari ini' : `${d} hari lagi`})`;
+}
+
+/** Banner kecil (info / warn / danger) dengan aksi opsional. */
+function banner(kind, text, action) {
+  return h('div', { class: `banner ${kind}`, role: kind === 'danger' ? 'alert' : null },
+    h('span', {}, text), action ? h('button', { class: 'btn sm', onclick: action.onclick }, action.label) : null);
+}
+
+/** Ambil gambar bukti (butuh header Authorization) lalu tampilkan di jendela. */
+async function viewProof(invoice) {
+  const res = await fetch(`${API_BASE}/invoices/${invoice.id}/proof`, { headers: { Authorization: `Bearer ${store.token}` } });
+  if (!res.ok) { toast('Bukti pembayaran tidak bisa dibuka', 'fail'); return; }
+  const url = URL.createObjectURL(await res.blob());
+  openModal(`Bukti pembayaran ${invoice.number}`, h('img', { class: 'proof-img', src: url, alt: `Bukti pembayaran ${invoice.number}` }),
+    { wide: true, onClose: () => URL.revokeObjectURL(url) });
+}
+
+/** Mulai perpanjangan layanan: pilih lama → buat tagihan → ke halaman Tagihan. */
+async function startRenew(t) {
+  const months = await promptDialog({ title: `Perpanjang ${t.slug}`, confirmText: 'Buat tagihan',
+    message: `Masa aktif sekarang: ${expiryText(t)}. Tagihan dibuat dulu, aktif setelah pembayaran dikonfirmasi.`,
+    select: { label: 'Lama perpanjangan', value: '1', options: PERIODS.map((m) => ({ value: String(m), label: `${periodLabel(m)} — ${idr(amountFor(t.plan, m))}` })) } });
+  if (!months) return;
+  try {
+    const inv = (await api('POST', `/tenants/${t.id}/renew`, { period_months: Number(months) })).data;
+    store.payInvoice = inv.id;
+    toast(`Tagihan ${inv.number} dibuat`);
+    location.hash = 'billing';
+  } catch (e) { toast(e.message, 'fail'); }
+}
+
 // ---------------------------------------------------------------- sesi
 
 function saveSession() {
@@ -236,8 +311,8 @@ function saveSession() {
 
 function logout() {
   if (store.token) api('POST', '/auth/logout').catch(() => {});
-  store.token = null; store.user = null; store.tenants = [];
-  saveSession(); render();
+  store.token = null; store.user = null; store.tenants = []; store.tenantId = null; store.section = '';
+  saveSession(); history.replaceState(null, '', location.pathname); render();
 }
 
 const isAdmin = () => store.user?.role === 'admin';
@@ -257,85 +332,158 @@ async function loadTenants() {
 
 // ---------------------------------------------------------------- halaman
 
+/*
+ * roles: siapa yang boleh. group/label: menu admin. cgroup/clabel: menu Area Klien (pelanggan).
+ * manage: bagian "Kelola Hosting" (butuh layanan terpilih); pelanggan melihatnya setelah klik Kelola.
+ */
 const SECTIONS = [
-  { id: 'dashboard', group: 'Utama', label: 'Dashboard', desc: 'Ringkasan server dan akun hosting.', render: renderDashboard },
-  { id: 'orders', group: 'Utama', label: 'Pesanan', desc: 'Pesanan dari Web Official. Setujui untuk membuat akun dan login pelanggan otomatis.', admin: true, render: renderOrders },
-  { id: 'tenants', group: 'Utama', label: 'Akun Hosting', desc: 'Akun pelanggan beserta paket hostingnya.', admin: true, render: renderTenants },
-  { id: 'files', group: 'Website', label: 'Files', desc: 'Kelola file website di folder public_html.', tenant: true, render: renderFiles },
-  { id: 'domains', group: 'Website', label: 'Domain', desc: 'Domain dan subdomain yang mengarah ke website ini.', tenant: true, render: renderDomains },
-  { id: 'dns', group: 'Website', label: 'DNS', desc: 'Record DNS di Cloudflare, dibuat otomatis saat domain ditambahkan.', tenant: true, render: renderDns },
-  { id: 'databases', group: 'Website', label: 'Database', desc: 'Database MariaDB untuk website (maks 15 koneksi per user).', tenant: true, render: renderDatabases },
-  { id: 'ftp', group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', tenant: true, render: renderFtp },
-  { id: 'services', group: 'Sistem', label: 'Service Stack', desc: 'Status layanan server dan pemakaian sumber daya akun.', tenant: 'optional', render: renderServices },
-  { id: 'logs', group: 'Sistem', label: 'Provisioning Logs', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
+  { id: 'dashboard', roles: ['admin'], group: 'Utama', label: 'Dashboard', desc: 'Ringkasan server, pelanggan, dan pembayaran.', render: renderDashboard },
+  { id: 'home', roles: ['customer'], cgroup: 'Area Klien', label: 'Ringkasan', desc: 'Ringkasan layanan, tagihan, dan masa aktif Anda.', render: renderClientHome },
+  { id: 'services', roles: ['customer'], cgroup: 'Area Klien', label: 'Layanan Saya', desc: 'Daftar hosting Anda. Klik Kelola untuk mengatur website.', render: renderMyServices },
+  { id: 'order', roles: ['customer'], cgroup: 'Area Klien', label: 'Pesan Layanan', desc: 'Pilih paket hosting dan lama berlangganan.', render: renderOrder },
+  { id: 'billing', roles: ['admin', 'customer'], group: 'Utama', cgroup: 'Area Klien', label: 'Tagihan', desc: 'Tagihan dan pembayaran.', render: renderBilling },
+  { id: 'customers', roles: ['admin'], group: 'Utama', label: 'Pelanggan', desc: 'Pelanggan yang terdaftar beserta layanan dan tagihannya.', render: renderCustomers },
+  { id: 'tenants', roles: ['admin'], group: 'Utama', label: 'Akun Hosting', desc: 'Semua akun hosting beserta paket dan masa aktifnya.', render: renderTenants },
+  { id: 'files', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Files', desc: 'Kelola file website di folder public_html.', render: renderFiles },
+  { id: 'domains', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Domain', desc: 'Domain dan subdomain yang mengarah ke website ini.', render: renderDomains },
+  { id: 'dns', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'DNS', desc: 'Record DNS di Cloudflare, dibuat otomatis saat domain ditambahkan.', render: renderDns },
+  { id: 'databases', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Database', desc: 'Database MariaDB untuk website (maks 15 koneksi per user).', render: renderDatabases },
+  { id: 'ftp', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', render: renderFtp },
+  { id: 'stack', roles: ['admin', 'customer'], manage: true, group: 'Sistem', label: 'Service Stack', clabel: 'Pemakaian', desc: 'Status layanan server dan pemakaian sumber daya akun.', render: renderServices },
+  { id: 'logs', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Provisioning Logs', clabel: 'Riwayat Aktivitas', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
+  { id: 'profile', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Akun Saya', clabel: 'Profil', desc: 'Data diri dan keamanan akun login.', render: renderProfile },
 ];
-
-/** Alamat Web Official, mis. panel.cat-server.my.id → cat-server.my.id. */
-const websiteUrl = () => (location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null);
+const defaultSection = () => (isAdmin() ? 'dashboard' : 'home');
 
 function render() {
   const app = document.getElementById('app');
   app.replaceChildren(store.token ? renderLayout() : renderLogin());
 }
 
-function renderLogin() {
-  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
-  const pw = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+// ---------------------------------------------------------------- masuk & daftar
+
+/** Login lalu simpan sesi. */
+async function signIn(username, password) {
+  const res = await api('POST', '/auth/login', { username, password });
+  store.token = res.token; store.user = res.user; store.tenants = []; store.tenantId = null;
+  saveSession();
+}
+
+function passwordField(name, autocomplete, label = 'Password') {
+  const input = h('input', { name, type: 'password', autocomplete, required: true, minlength: name === 'password' && autocomplete === 'new-password' ? 8 : null });
   const toggle = h('button', { type: 'button', class: 'pw-toggle', 'aria-label': 'Tampilkan password',
-    onclick: () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; toggle.textContent = show ? 'Sembunyikan' : 'Tampilkan'; toggle.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password'); } }, 'Tampilkan');
-  const site = websiteUrl();
+    onclick: () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; toggle.textContent = show ? 'Sembunyikan' : 'Tampilkan'; } }, 'Tampilkan');
+  return h('label', {}, label, h('div', { class: 'pw-wrap' }, input, toggle));
+}
+
+function authShell(...children) {
+  const site = location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null;
+  return h('main', { class: 'login' }, h('div', { class: 'login-card' },
+    h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
+      h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
+    ...children,
+    site ? h('p', { class: 'small muted center' }, h('a', { href: site }, '← Kembali ke website')) : null));
+}
+
+function renderLogin() {
+  const { route, params } = hashRoute();
+  return route === 'register' ? renderRegister(params) : renderLoginForm();
+}
+
+function renderLoginForm() {
+  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
   const form = h('form', {
-    class: 'login-card',
+    class: 'auth-form',
     onsubmit: async (e) => {
       e.preventDefault();
       const btn = form.querySelector('button[type=submit]');
       error.hidden = true; btn.disabled = true; btn.classList.add('loading');
       try {
-        const res = await api('POST', '/auth/login', formData(form));
-        store.token = res.token; store.user = res.user; saveSession();
-        location.hash = store.section; render();
+        const d = formData(form);
+        await signIn(d.username, d.password);
+        location.hash = isAdmin() ? defaultSection() : (hashRoute().route && hashRoute().route !== 'login' ? hashRoute().route : defaultSection());
+        store.section = hashRoute().route; render();
       } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; btn.classList.remove('loading'); }
     },
   },
-  h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
-    h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
-  h('div', {}, h('h1', {}, 'Masuk'), h('p', { class: 'muted small' }, 'Kelola website, domain, database, dan FTP Anda.')),
+  h('div', {}, h('h1', {}, 'Masuk'), h('p', { class: 'muted small' }, 'Masuk ke Area Klien Anda.')),
   error,
-  h('label', {}, 'Username', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: true })),
-  h('label', {}, 'Password', h('div', { class: 'pw-wrap' }, pw, toggle)),
-  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'),
-  h('p', { class: 'small muted center' }, 'Belum punya akun? ', h('a', { href: 'pesan.html' }, 'Pesan hosting'),
-    site ? [' · ', h('a', { href: site }, 'Kembali ke website')] : null),
-  location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
-  return h('main', { class: 'login' }, form);
+  h('label', {}, 'Username atau email', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: true })),
+  passwordField('password', 'current-password'),
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'));
+  return authShell(form, h('p', { class: 'small muted center' }, 'Belum punya akun? ', h('a', { href: '#register' }, 'Daftar sekarang')),
+    location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
 }
 
+function renderRegister(params) {
+  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const form = h('form', {
+    class: 'auth-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const btn = form.querySelector('button[type=submit]');
+      error.hidden = true; btn.disabled = true; btn.classList.add('loading');
+      try {
+        const d = formData(form);
+        await api('POST', '/auth/register', d);
+        await signIn(d.username, d.password);
+        const paket = params.get('paket');
+        location.hash = paket ? `order?paket=${encodeURIComponent(paket)}` : 'home';
+        store.section = hashRoute().route; render();
+        toast('Akun berhasil dibuat. Selamat datang!');
+      } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; btn.classList.remove('loading'); }
+    },
+  },
+  h('div', {}, h('h1', {}, 'Daftar'), h('p', { class: 'muted small' }, 'Buat akun untuk memesan dan mengelola hosting.')),
+  error,
+  h('label', {}, 'Nama lengkap', h('input', { name: 'full_name', required: true, minlength: 3, maxlength: 100, autocomplete: 'name', autofocus: true })),
+  h('div', { class: 'two' },
+    h('label', {}, 'Username', h('input', { name: 'username', required: true, pattern: '[a-z][a-z0-9_]{2,20}', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' })),
+    h('label', {}, 'WhatsApp', h('input', { name: 'phone', type: 'tel', required: true, autocomplete: 'tel', placeholder: '081234567890' }))),
+  h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
+  passwordField('password', 'new-password'),
+  h('p', { class: 'small muted' }, 'Password minimal 8 karakter.'),
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Buat akun'));
+  return authShell(form, h('p', { class: 'small muted center' }, 'Sudah punya akun? ', h('a', { href: '#login' }, 'Masuk')));
+}
+
+// ---------------------------------------------------------------- kerangka (sidebar + topbar)
+
 function renderLayout() {
-  const visible = SECTIONS.filter((s) => !s.admin || isAdmin());
-  if (!visible.some((s) => s.id === store.section)) store.section = 'dashboard';
-  const section = visible.find((s) => s.id === store.section);
-  const needsTenant = section.tenant || (!isAdmin() && section.id === 'dashboard');
+  const role = store.user.role;
+  const allowed = SECTIONS.filter((s) => s.roles.includes(role));
+  let section = allowed.find((s) => s.id === store.section);
+  if (!section) { section = allowed.find((s) => s.id === defaultSection()); store.section = section.id; }
+  const manage = Boolean(section.manage);
+  const inClientManage = !isAdmin() && manage;
 
   const content = h('div', { class: 'content' }, h('div', { class: 'card skeleton', 'aria-busy': 'true' }, 'Memuat…'));
   const tenantSelect = h('select', {
-    'aria-label': 'Akun yang dikelola',
+    'aria-label': 'Layanan yang dikelola',
     onchange: (e) => { store.tenantId = Number(e.target.value); store.filePath = ''; saveSession(); render(); },
   });
-  const tenantBox = h('div', { class: 'tenant-box', hidden: !needsTenant });
-
+  const tenantBox = h('div', { class: 'tenant-box', hidden: !manage });
   const closeMenu = () => layout.classList.remove('menu-open');
-  const groups = [...new Set(visible.map((s) => s.group))];
+
+  // Isi menu: admin = semua; pelanggan = Area Klien, atau "Kelola" saat mengelola satu layanan.
+  let items;
+  if (isAdmin()) items = allowed.map((s) => ({ s, group: s.group, label: s.label }));
+  else if (inClientManage) items = allowed.filter((s) => s.manage).map((s) => ({ s, group: `Kelola · ${currentTenant()?.slug ?? ''}`, label: s.clabel || s.label }));
+  else items = allowed.filter((s) => s.cgroup).map((s) => ({ s, group: s.cgroup, label: s.clabel || s.label }));
+  const groups = [...new Set(items.map((i) => i.group))];
   const navButtons = {};
-  const nav = h('div', { class: 'nav' }, groups.map((g) => [
-    h('div', { class: 'nav-group' }, g),
-    visible.filter((s) => s.group === g).map((s) => {
-      navButtons[s.id] = h('button', {
-        'aria-current': s.id === store.section ? 'page' : null,
-        onclick: () => { closeMenu(); location.hash = s.id; },
-      }, icon(s.id), h('span', {}, s.label));
-      return navButtons[s.id];
-    }),
-  ]));
+  const nav = h('div', { class: 'nav' },
+    inClientManage ? h('button', { class: 'nav-back', onclick: () => { closeMenu(); location.hash = 'services'; } }, icon('back'), h('span', {}, 'Kembali ke Area Klien')) : null,
+    groups.map((g) => [
+      h('div', { class: 'nav-group' }, g),
+      items.filter((i) => i.group === g).map(({ s, label }) => {
+        navButtons[s.id] = h('button', {
+          'aria-current': s.id === store.section ? 'page' : null,
+          onclick: () => { closeMenu(); location.hash = s.id; },
+        }, icon(s.id), h('span', {}, label));
+        return navButtons[s.id];
+      }),
+    ]));
 
   const layout = h('div', { class: 'layout' },
     h('nav', { class: 'sidebar', id: 'sidebar', 'aria-label': 'Menu utama' },
@@ -343,8 +491,8 @@ function renderLayout() {
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Cat-Server Hosting'))),
       nav,
       h('div', { class: 'side-info' },
-        h('div', { class: 'user-chip' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, store.user.username.slice(0, 1).toUpperCase()),
-          h('div', {}, h('b', {}, store.user.username), h('div', { class: 'small' }, store.user.role === 'admin' ? 'Administrator' : 'Pelanggan'))),
+        h('div', { class: 'user-chip' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, (store.user.full_name || store.user.username).slice(0, 1).toUpperCase()),
+          h('div', {}, h('b', {}, store.user.full_name || store.user.username), h('div', { class: 'small' }, isAdmin() ? 'Administrator' : 'Pelanggan'))),
         h('button', { class: 'btn sm ghost-dark', onclick: logout }, icon('logout'), 'Keluar'))),
     h('div', { class: 'scrim', onclick: closeMenu }),
     h('main', { class: 'main' },
@@ -352,35 +500,42 @@ function renderLayout() {
         h('button', { class: 'icon-btn', 'aria-label': 'Buka menu', 'aria-controls': 'sidebar', onclick: () => layout.classList.add('menu-open') }, icon('menu')),
         h('b', {}, 'CatPanel')),
       h('header', { class: 'topbar' },
-        h('div', {}, h('h1', {}, section.label), h('p', { class: 'muted' }, section.desc)),
+        h('div', {}, h('h1', {}, (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
         tenantBox),
       content));
+
+  const badgeOn = (id, n, label) => { if (n && navButtons[id]) navButtons[id].append(h('span', { class: 'count', 'aria-label': `${n} ${label}` }, n)); };
 
   (async () => {
     try {
       await loadTenants();
-      if (store.tenants.length > 1 || isAdmin()) {
-        tenantSelect.replaceChildren(...store.tenants.map((t) => h('option', { value: t.id, selected: t.id === store.tenantId }, `${t.name} (${t.slug})`)));
-        tenantSelect.disabled = !store.tenants.length;
-        tenantBox.replaceChildren(h('label', { class: 'check' }, h('span', { class: 'muted' }, 'Akun'), tenantSelect));
-      } else if (currentTenant()) {
-        const t = currentTenant();
-        tenantBox.replaceChildren(h('div', { class: 'tenant-chip' }, h('b', {}, t.name), h('span', { class: 'mono muted' }, ` ${t.slug}`)));
+      if (manage) {
+        if (store.tenants.length > 1 || isAdmin()) {
+          tenantSelect.replaceChildren(...store.tenants.map((t) => h('option', { value: t.id, selected: t.id === store.tenantId }, `${t.name} (${t.slug})`)));
+          tenantSelect.disabled = !store.tenants.length;
+          tenantBox.replaceChildren(h('label', { class: 'check' }, h('span', { class: 'muted' }, isAdmin() ? 'Akun' : 'Layanan'), tenantSelect));
+        } else if (currentTenant()) {
+          const t = currentTenant();
+          tenantBox.replaceChildren(h('div', { class: 'tenant-chip' }, h('b', {}, t.name), h('span', { class: 'mono muted' }, ` ${t.slug}`)));
+        }
       }
       api('GET', '/health').then((r) => { store.links = r.links || {}; }).catch(() => {});
-      if (isAdmin()) {
-        api('GET', '/orders?status=pending').then((r) => {
-          if (r.data.length && navButtons.orders) navButtons.orders.append(h('span', { class: 'count', 'aria-label': `${r.data.length} pesanan menunggu` }, r.data.length));
-        }).catch(() => {});
-      }
+      api('GET', isAdmin() ? '/invoices?status=verifying' : '/invoices?status=unpaid').then((r) => badgeOn('billing', r.data.length, isAdmin() ? 'pembayaran menunggu verifikasi' : 'tagihan belum dibayar')).catch(() => {});
 
-      if (section.tenant === true && !currentTenant()) {
+      if (manage && !currentTenant()) {
         content.replaceChildren(h('div', { class: 'card empty' },
           isAdmin() ? ['Belum ada akun hosting. ', h('button', { class: 'btn link', onclick: () => { location.hash = 'tenants'; } }, 'Buat akun dulu')]
-            : 'Akun panel Anda belum terhubung ke akun hosting. Hubungi call center.'));
+            : ['Anda belum punya layanan hosting. ', h('button', { class: 'btn link', onclick: () => { location.hash = 'order'; } }, 'Pesan sekarang')]));
         return;
       }
-      content.replaceChildren(await section.render());
+      const page = await section.render();
+      const t = currentTenant();
+      if (manage && !isAdmin() && t?.status === 'suspended') {
+        content.replaceChildren(h('div', { class: 'stack' },
+          banner('danger', `Layanan ${t.slug} ditangguhkan karena masa aktif habis. Website dan FTP tidak bisa dipakai, data tetap aman.`, { label: 'Perpanjang sekarang', onclick: () => startRenew(t) }), page));
+      } else {
+        content.replaceChildren(page);
+      }
     } catch (e) {
       content.replaceChildren(h('div', { class: 'alert' }, e.message));
     }
@@ -394,9 +549,11 @@ function refresh() { render(); }
 // ---------------------------------------------------------------- Dashboard
 
 async function renderDashboard() {
-  const [logs, server] = await Promise.all([
+  const [logs, server, verifying, customers] = await Promise.all([
     api('GET', '/logs?per_page=6'),
     isAdmin() ? api('GET', '/server').then((r) => r.data) : Promise.resolve(null),
+    isAdmin() ? api('GET', '/invoices?status=verifying').then((r) => r.data) : Promise.resolve([]),
+    isAdmin() ? api('GET', '/customers').then((r) => r.data) : Promise.resolve([]),
   ]);
 
   const stat = (label, value, pct, note) => h('div', { class: 'card' },
@@ -408,7 +565,8 @@ async function renderDashboard() {
   if (server) {
     const mem = server.memory; const disk = server.disk;
     const load = server.load_average?.[0];
-    stats.push(stat('Akun hosting', `${server.counts.tenants}`, null, `${server.counts.domains} domain · ${server.counts.tenant_databases} database`));
+    stats.push(stat('Pelanggan', `${customers.length}`, null, `${server.counts.tenants} akun hosting · ${server.counts.domains} domain`));
+    stats.push(stat('Perlu diverifikasi', `${verifying.length}`, null, verifying.length ? 'pembayaran menunggu konfirmasi' : 'tidak ada antrean'));
     stats.push(stat('Beban CPU (1 menit)', load ?? '—', load !== undefined && server.cpu_count ? (load / server.cpu_count) * 100 : null, `${server.cpu_count ?? '?'} thread · ${server.os}`));
     stats.push(stat('RAM terpakai', mem ? `${fmtBytes(mem.total_bytes - mem.available_bytes)} / ${fmtBytes(mem.total_bytes)}` : '—',
       mem ? ((mem.total_bytes - mem.available_bytes) / mem.total_bytes) * 100 : null, mem ? 'dari /proc/meminfo' : 'tidak tersedia di sistem ini'));
@@ -439,64 +597,340 @@ async function renderDashboard() {
     server ? h('p', { class: 'small muted' }, `Mode provisioner: ${server.mode} · PHP ${server.php_version} · host ${server.hostname ?? '?'}`) : null);
 }
 
-// ---------------------------------------------------------------- Pesanan (admin)
+// ---------------------------------------------------------------- Area Klien (pelanggan)
 
-/** Nomor WhatsApp → format 62xxx untuk tautan wa.me. */
-const waNumber = (phone) => String(phone).replace(/^\+/, '').replace(/^0/, '62');
+const copyText = (text) => navigator.clipboard?.writeText(text).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin', 'fail'));
+const statCard = (label, value, note, onclick) => h(onclick ? 'button' : 'div', { class: `card stat${onclick ? ' clickable' : ''}`, onclick },
+  h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), h('div', { class: 'small muted' }, note));
 
-async function renderOrders() {
-  const status = sessionStorage.getItem('mh_order_status') ?? 'pending';
-  const res = await api('GET', `/orders${status ? `?status=${status}` : ''}`);
-  const orderUrl = `${location.origin}/pesan.html`;
+async function renderClientHome() {
+  const s = (await api('GET', '/client/summary')).data;
+  const u = store.user;
+  const alerts = [];
+  if (!u.email || !u.phone) alerts.push(banner('warn', 'Lengkapi email dan nomor WhatsApp agar bisa memesan layanan.', { label: 'Lengkapi profil', onclick: () => { location.hash = 'profile'; } }));
+  if (s.unpaid.count) alerts.push(banner('info', `Anda punya ${s.unpaid.count} tagihan belum dibayar (${idr(s.unpaid.total)}).`, { label: 'Bayar sekarang', onclick: () => { location.hash = 'billing'; } }));
+  if (s.verifying) alerts.push(banner('info', `${s.verifying} pembayaran sedang diverifikasi admin. Biasanya selesai dalam 1 hari kerja.`));
+  for (const t of store.tenants.filter((x) => x.status === 'suspended')) {
+    alerts.push(banner('danger', `${t.name} (${t.slug}) ditangguhkan karena masa aktif habis. Data tetap aman.`, { label: 'Perpanjang', onclick: () => startRenew(t) }));
+  }
+  for (const e of s.expiring.filter((x) => x.status !== 'suspended')) {
+    const t = store.tenants.find((x) => x.id === e.id);
+    alerts.push(banner(e.days_left < 0 ? 'danger' : 'warn',
+      `${e.name} (${e.slug}) ${e.days_left < 0 ? `berakhir ${-e.days_left} hari lalu` : e.days_left === 0 ? 'berakhir hari ini' : `berakhir ${e.days_left} hari lagi`} (${fmtDay(e.expires_at)}).`,
+      t ? { label: 'Perpanjang', onclick: () => startRenew(t) } : null));
+  }
 
-  const filter = h('select', {
-    'aria-label': 'Filter status pesanan',
-    onchange: (e) => { sessionStorage.setItem('mh_order_status', e.target.value); refresh(); },
-  }, [['pending', 'Menunggu'], ['approved', 'Disetujui'], ['rejected', 'Ditolak'], ['', 'Semua']].map(([v, t]) =>
-    h('option', { value: v, selected: v === status }, t)));
+  const goManage = (t) => () => { store.tenantId = t.id; saveSession(); location.hash = 'files'; };
+  return h('div', { class: 'stack' },
+    h('div', {}, h('h2', { class: 'greet' }, `Halo, ${u.full_name || u.username} 👋`)),
+    alerts.length ? h('div', { class: 'stack tight' }, alerts) : null,
+    h('div', { class: 'grid' },
+      statCard('Layanan aktif', `${s.services.active}`, s.services.suspended ? `${s.services.suspended} ditangguhkan` : `dari ${s.services.total} layanan`, () => { location.hash = 'services'; }),
+      statCard('Domain', `${s.domains}`, 'terpasang di layanan Anda', () => { location.hash = 'services'; }),
+      statCard('Tagihan belum dibayar', s.unpaid.count ? idr(s.unpaid.total) : 'Lunas', s.unpaid.count ? `${s.unpaid.count} tagihan` : 'Tidak ada tagihan', () => { location.hash = 'billing'; })),
+    h('section', { class: 'card flush' },
+      h('div', { class: 'card-head' }, h('h2', {}, 'Layanan saya'),
+        h('button', { class: 'btn sm primary', onclick: () => { location.hash = 'order'; } }, '+ Pesan layanan')),
+      store.tenants.length
+        ? h('ul', { class: 'svc-list' }, store.tenants.map((t) => h('li', {},
+          h('div', { class: 'svc-main' }, h('b', {}, t.name), h('span', { class: 'mono muted' }, t.slug)),
+          h('div', { class: 'svc-meta' }, h('span', {}, planLabel(t.plan)), h('span', { class: 'muted' }, expiryText(t)), badge(t.status)),
+          h('button', { class: 'btn sm', onclick: goManage(t) }, 'Kelola'))))
+        : h('div', { class: 'empty' }, 'Belum ada layanan. Klik "Pesan layanan" untuk memulai.')));
+}
 
-  const approve = (o) => async (e) => {
+function serviceCard(t) {
+  const detail = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
+  return h('article', { class: `card svc${t.status === 'suspended' ? ' off' : ''}` },
+    h('div', { class: 'svc-head' },
+      h('div', {}, h('h3', {}, t.name), h('div', { class: 'mono muted' }, t.slug)), badge(t.status)),
+    h('dl', { class: 'kv' },
+      detail('Paket', planLabel(t.plan)),
+      detail('Masa aktif', expiryText(t)),
+      detail('Domain', `${t.used_domains} / ${t.max_domains}`),
+      detail('Database', `${t.used_databases} / ${t.max_databases}`),
+      detail('FTP', `${t.used_ftp} / ${t.max_ftp}`)),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', onclick: () => { store.tenantId = t.id; saveSession(); location.hash = 'files'; } }, 'Kelola'),
+      t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startRenew(t) }, 'Perpanjang') : null,
+      h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: async (e) => {
+        const btn = e.currentTarget;
+        if (!await confirmDialog({ title: 'Buat password Web Terminal?', confirmText: 'Buat password',
+          message: `Password Linux untuk ${t.slug} dibuat baru dan ditampilkan sekali. Dipakai untuk login Web Terminal.` })) return;
+        busy(btn, async () => {
+          const r = (await api('POST', `/tenants/${t.id}/reset-password`)).data;
+          showSecret('Password Web Terminal', [['Username', r.slug], ['Password', r.password], ['Alamat', store.links.terminal || '—']]);
+        });
+      } }, 'Password terminal')));
+}
+
+async function renderMyServices() {
+  if (!store.tenants.length) {
+    return h('div', { class: 'card empty-state' },
+      h('h2', {}, 'Belum ada layanan'), h('p', { class: 'muted' }, 'Pesan paket hosting pertama Anda. Aktif setelah pembayaran dikonfirmasi.'),
+      h('button', { class: 'btn primary', onclick: () => { location.hash = 'order'; } }, 'Pesan layanan'));
+  }
+  return h('div', { class: 'stack' },
+    h('div', { class: 'actions end' }, h('button', { class: 'btn primary', onclick: () => { location.hash = 'order'; } }, '+ Pesan layanan baru')),
+    h('div', { class: 'svc-grid' }, store.tenants.map(serviceCard)));
+}
+
+async function renderOrder() {
+  const u = store.user;
+  const plans = store.plans.filter((p) => p.price_month > 0);
+  const want = hashRoute().params.get('paket');
+  let plan = plans.some((p) => p.key === want) ? want : plans[0]?.key;
+  let months = 1;
+
+  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const periodSelect = h('select', { name: 'period_months', 'aria-label': 'Lama berlangganan', onchange: (e) => { months = Number(e.target.value); sync(); } });
+  const summary = h('div', { class: 'order-summary' });
+  const preview = h('span', { class: 'hint' });
+  const slugInput = h('input', { name: 'slug', required: true, pattern: '[a-z][a-z0-9_]{2,20}', maxlength: 21, autocapitalize: 'none', spellcheck: 'false', placeholder: 'tokobudi',
+    title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf',
+    oninput: () => { slugInput.value = slugInput.value.toLowerCase(); sync(); } });
+
+  function sync() {
+    periodSelect.replaceChildren(...PERIODS.map((m) => h('option', { value: m, selected: m === months }, `${periodLabel(m)} — ${idr(amountFor(plan, m))}`)));
+    preview.replaceChildren('Alamat website Anda: ', h('b', {}, `${slugInput.value || 'username'}.${baseDomain()}`));
+    summary.replaceChildren(
+      h('div', {}, h('span', { class: 'muted' }, 'Paket'), h('b', {}, planLabel(plan))),
+      h('div', {}, h('span', { class: 'muted' }, 'Lama'), h('b', {}, periodLabel(months))),
+      h('div', { class: 'total' }, h('span', {}, 'Total'), h('b', {}, idr(amountFor(plan, months)))));
+  }
+
+  const form = h('form', {
+    class: 'card order-form',
+    onsubmit: (e) => {
+      e.preventDefault();
+      error.hidden = true;
+      busy(form.querySelector('button[type=submit]'), async () => {
+        try {
+          const inv = (await api('POST', '/orders', { plan, slug: slugInput.value.trim(), period_months: months, note: form.elements.note.value.trim() })).data;
+          store.payInvoice = inv.id;
+          toast(`Tagihan ${inv.number} dibuat`);
+          location.hash = 'billing';
+        } catch (err) { error.textContent = err.message; error.hidden = false; }
+      });
+    },
+  },
+  !u.email || !u.phone ? banner('warn', 'Lengkapi email dan nomor WhatsApp di menu Profil sebelum memesan.', { label: 'Buka Profil', onclick: () => { location.hash = 'profile'; } }) : null,
+  h('fieldset', { class: 'plans', 'aria-label': 'Pilih paket' }, plans.map((p) => h('label', { class: 'plan' },
+    h('input', { type: 'radio', name: 'plan', value: p.key, checked: p.key === plan, onchange: () => { plan = p.key; sync(); } }),
+    h('span', { class: 'plan-body' }, h('b', {}, p.label), h('span', { class: 'price' }, `${idr(p.price_month)}/bulan`),
+      h('span', { class: 'small muted' }, `${fmtBytes(p.disk_mb * 1048576)} · ${p.max_domains} domain · ${p.max_databases} database · ${p.max_ftp} FTP`))))),
+  h('label', {}, 'Lama berlangganan', periodSelect),
+  h('label', {}, 'Username hosting (juga nama subdomain)', slugInput, preview),
+  h('label', {}, 'Catatan (opsional)', h('textarea', { name: 'note', maxlength: 500, rows: 2, placeholder: 'mis. untuk website toko kue' })),
+  error,
+  summary,
+  h('button', { class: 'btn primary block', type: 'submit', disabled: !u.email || !u.phone }, 'Buat pesanan & lanjut bayar'),
+  h('p', { class: 'small muted' }, 'Layanan aktif setelah pembayaran Anda dikonfirmasi admin. Tagihan berlaku 3 hari.'));
+  sync();
+  return h('div', { class: 'narrow-page' }, form);
+}
+
+const PAY_METHODS = ['Transfer bank', 'QRIS', 'DANA', 'OVO', 'GoPay', 'ShopeePay', 'Lainnya'];
+
+function openPayment(invoice, info, onDone) {
+  const hasBank = info.account_no && info.bank;
+  const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const form = h('form', {
+    class: 'stack',
+    onsubmit: (e) => {
+      e.preventDefault();
+      error.hidden = true;
+      const file = form.elements.proof.files[0];
+      if (file && file.size > 2 * 1024 * 1024) { error.textContent = 'Foto bukti maksimal 2 MB'; error.hidden = false; return; }
+      busy(form.querySelector('button[type=submit]'), async () => {
+        try {
+          await api('POST', `/invoices/${invoice.id}/payment`, new FormData(form));
+          modal.close(); toast('Bukti pembayaran terkirim. Menunggu verifikasi admin.'); onDone();
+        } catch (err) { error.textContent = err.message; error.hidden = false; }
+      });
+    },
+  },
+  h('div', { class: 'pay-amount' }, h('div', { class: 'small muted' }, 'Total yang harus dibayar'),
+    h('div', { class: 'big' }, idr(invoice.amount), h('button', { type: 'button', class: 'btn sm', onclick: () => copyText(String(invoice.amount)) }, 'Salin')),
+    h('div', { class: 'small muted' }, invoice.description)),
+  hasBank
+    ? h('div', { class: 'bank' }, h('div', { class: 'small muted' }, 'Transfer ke'), h('div', { class: 'bank-name' }, `${info.bank} · a.n. ${info.account_name}`),
+      h('div', { class: 'bank-no mono' }, info.account_no, h('button', { type: 'button', class: 'btn sm', onclick: () => copyText(info.account_no) }, 'Salin')),
+      info.note ? h('div', { class: 'small muted' }, info.note) : null)
+    : h('div', { class: 'alert' }, 'Rekening pembayaran belum diatur admin. Hubungi call center untuk instruksi pembayaran.'),
+  invoice.admin_note ? h('div', { class: 'alert' }, `Pembayaran sebelumnya ditolak: ${invoice.admin_note}`) : null,
+  h('div', { class: 'two' },
+    h('label', {}, 'Nama pengirim', h('input', { name: 'payer_name', required: true, minlength: 3, maxlength: 100, value: invoice.payer_name || store.user.full_name || '' })),
+    h('label', {}, 'Metode', h('select', { name: 'payment_method' }, PAY_METHODS.map((m) => h('option', { value: m, selected: m === invoice.payment_method }, m))))),
+  h('label', {}, 'Foto bukti transfer (JPG/PNG/WEBP, maks 2 MB)', h('input', { name: 'proof', type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
+    invoice.has_proof ? h('span', { class: 'hint' }, 'Bukti sebelumnya sudah ada; unggah lagi untuk menggantinya.') : null),
+  h('label', {}, 'Catatan (opsional)', h('input', { name: 'payment_note', maxlength: 300, placeholder: 'mis. transfer jam 10.15' })),
+  error,
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Kirim bukti pembayaran'));
+  const modal = openModal(`Pembayaran ${invoice.number}`, form);
+}
+
+async function renderBilling() {
+  return isAdmin() ? renderBillingAdmin() : renderBillingClient();
+}
+
+async function renderBillingClient() {
+  const [inv, info] = await Promise.all([api('GET', '/invoices'), api('GET', '/billing/info')]);
+  const list = inv.data;
+  const cancel = (i) => async (e) => {
     const btn = e.currentTarget;
-    if (!await confirmDialog({ title: 'Setujui pesanan?', confirmText: 'Setujui & buat akun',
-      message: `Akun hosting "${o.slug}" (${planLabel(o.plan)}) untuk ${o.name} akan dibuat, beserta login CatPanel dan subdomainnya.` })) return;
+    if (!await confirmDialog({ title: `Batalkan ${i.number}?`, danger: true, confirmText: 'Batalkan tagihan', message: 'Pesanan ini ikut dibatalkan. Anda bisa memesan ulang kapan saja.' })) return;
+    busy(btn, async () => { await api('POST', `/invoices/${i.id}/cancel`); toast('Tagihan dibatalkan'); refresh(); });
+  };
+  const node = h('div', { class: 'stack' },
+    !info.data.account_no ? banner('warn', 'Rekening pembayaran belum diatur. Hubungi call center untuk instruksi pembayaran.') : null,
+    h('section', { class: 'card flush' },
+      table(['Tagihan', 'Jumlah', 'Jatuh tempo', 'Status', 'Aksi'], list.map((i) => [
+        h('div', {}, h('b', {}, i.number), h('div', { class: 'small muted' }, i.description),
+          i.status === 'unpaid' && i.admin_note ? h('div', { class: 'small danger-text' }, `Pembayaran ditolak: ${i.admin_note}`) : null),
+        h('b', {}, idr(i.amount)),
+        i.status === 'paid' ? `Lunas ${fmtDay(i.paid_at)}` : fmtDay(i.due_date),
+        badge(i.status),
+        h('div', { class: 'actions' },
+          i.status === 'unpaid' ? h('button', { class: 'btn sm primary', onclick: () => openPayment(i, info.data, refresh) }, 'Bayar') : null,
+          i.status === 'verifying' ? h('button', { class: 'btn sm', onclick: () => openPayment(i, info.data, refresh) }, 'Ubah bukti') : null,
+          i.has_proof ? h('button', { class: 'btn sm', onclick: () => viewProof(i) }, 'Lihat bukti') : null,
+          i.status === 'unpaid' ? h('button', { class: 'btn sm danger', onclick: cancel(i) }, 'Batalkan') : null)]),
+      'Belum ada tagihan. Tagihan dibuat saat Anda memesan atau memperpanjang layanan.')));
+  if (store.payInvoice) {
+    const target = list.find((i) => i.id === store.payInvoice);
+    store.payInvoice = null;
+    if (target && ['unpaid', 'verifying'].includes(target.status)) setTimeout(() => openPayment(target, info.data, refresh), 0);
+  }
+  return node;
+}
+
+// ---------------------------------------------------------------- Tagihan & pelanggan (admin)
+
+async function renderBillingAdmin() {
+  const status = sessionStorage.getItem('mh_inv_status') ?? 'verifying';
+  const list = (await api('GET', `/invoices${status ? `?status=${status}` : ''}`)).data;
+  const filter = h('select', { 'aria-label': 'Filter status tagihan',
+    onchange: (e) => { sessionStorage.setItem('mh_inv_status', e.target.value); refresh(); } },
+  [['verifying', 'Perlu diverifikasi'], ['unpaid', 'Belum dibayar'], ['paid', 'Lunas'], ['cancelled', 'Dibatalkan'], ['', 'Semua']].map(([v, t]) => h('option', { value: v, selected: v === status }, t)));
+
+  const confirmPay = (i) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Konfirmasi pembayaran ${i.number}?`, confirmText: 'Konfirmasi lunas',
+      message: `${idr(i.amount)} dari ${i.customer_name}. ${i.kind === 'new' ? 'Akun hosting dibuat dan subdomain diaktifkan otomatis.' : 'Masa aktif layanan diperpanjang dan layanan diaktifkan kembali.'}` })) return;
     busy(btn, async () => {
-      const r = (await api('POST', `/orders/${o.id}/approve`)).data;
-      const rows = [['Nama', r.name], ['Login panel', `${location.origin}`], ['Username', r.username], ['Password', r.password]];
+      const r = (await api('POST', `/invoices/${i.id}/confirm`, {})).data;
+      const rows = [['Pelanggan', r.customer_name], ['Layanan', r.description]];
       if (r.website) rows.push(['Website', r.website]);
-      if (store.links.terminal) rows.push(['Web Terminal', store.links.terminal]);
-      showSecret('Pesanan disetujui', rows,
-        `${r.website_note ? `${r.website_note}. ` : ''}Kirim data ini ke pelanggan lewat WhatsApp (${r.phone}). Password sama untuk CatPanel dan Web Terminal, dan tidak bisa dilihat lagi.`);
+      openModal('Pembayaran dikonfirmasi', h('div', { class: 'stack' },
+        h('dl', { class: 'secret' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+        r.website_note ? h('div', { class: 'alert' }, r.website_note) : null,
+        h('p', { class: 'small muted' }, r.kind === 'new'
+          ? 'Beri tahu pelanggan lewat WhatsApp bahwa layanan sudah aktif. Mereka membuat password Web Terminal sendiri di menu Layanan Saya.'
+          : 'Layanan pelanggan sudah aktif kembali.'),
+        h('div', { class: 'actions end' }, r.customer_phone ? h('a', { class: 'btn', href: waLink(r.customer_phone), target: '_blank', rel: 'noopener' }, 'Kabari via WhatsApp') : null)));
       refresh();
     });
   };
-  const reject = (o) => async (e) => {
+  const rejectPay = (i) => async (e) => {
     const btn = e.currentTarget;
-    if (!await confirmDialog({ title: 'Tolak pesanan?', message: `Pesanan ${o.name} (${o.slug}) akan ditandai ditolak.`, confirmText: 'Tolak pesanan', danger: true })) return;
-    busy(btn, async () => { await api('POST', `/orders/${o.id}/reject`); toast('Pesanan ditolak'); refresh(); });
+    const note = await promptDialog({ title: `Tolak bukti ${i.number}`, confirmText: 'Tolak & minta kirim ulang',
+      message: 'Pelanggan melihat alasan ini dan bisa mengirim bukti baru.', input: { label: 'Alasan penolakan', placeholder: 'mis. nominal kurang / bukti tidak terbaca' } });
+    if (!note) return;
+    busy(btn, async () => { await api('POST', `/invoices/${i.id}/reject`, { note }); toast('Bukti ditolak'); refresh(); });
+  };
+  const voidInv = (i) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Batalkan ${i.number}?`, danger: true, confirmText: 'Batalkan tagihan', message: 'Pesanan terkait ikut dibatalkan.' })) return;
+    busy(btn, async () => { await api('POST', `/invoices/${i.id}/void`, {}); toast('Tagihan dibatalkan'); refresh(); });
   };
 
   return h('div', { class: 'stack' },
-    h('section', { class: 'card' },
-      h('div', { class: 'topbar' },
-        h('div', {}, h('b', {}, 'Halaman pemesanan publik: '), h('a', { href: orderUrl, target: '_blank', rel: 'noopener', class: 'mono' }, orderUrl)),
-        h('label', { class: 'check' }, 'Status', filter))),
+    h('section', { class: 'card' }, h('div', { class: 'topbar' },
+      h('p', { class: 'muted' }, 'Periksa mutasi rekening, lalu konfirmasi. Layanan baru dibuat otomatis saat dikonfirmasi.'),
+      h('label', { class: 'check' }, 'Status', filter))),
     h('section', { class: 'card flush' },
-      table(['Waktu', 'Pemesan', 'Paket', 'Username', 'Catatan', 'Status', 'Aksi'], res.data.map((o) => [
-        fmtDate(o.created_at),
-        h('div', {}, h('b', {}, o.name), h('div', { class: 'small muted' }, o.email),
-          h('a', { class: 'small', href: `https://wa.me/${waNumber(o.phone)}`, target: '_blank', rel: 'noopener' }, `WA ${o.phone}`)),
-        planLabel(o.plan), h('span', { class: 'mono' }, o.slug), h('td', { class: 'wrap small muted' }, o.note ?? '—'),
-        h('div', {}, badge(o.status), o.handled_by_name ? h('div', { class: 'small muted' }, `oleh ${o.handled_by_name}`) : null),
-        o.status === 'pending'
+      table(['Tagihan', 'Pelanggan', 'Jumlah', 'Pembayaran', 'Status', 'Aksi'], list.map((i) => [
+        h('div', {}, h('b', {}, i.number), h('div', { class: 'small muted' }, i.description), h('div', { class: 'small muted' }, `Dibuat ${fmtDate(i.created_at)}`)),
+        h('div', {}, h('b', {}, i.customer_name || i.customer_username), h('div', { class: 'small muted' }, i.customer_email || ''),
+          i.customer_phone ? h('a', { class: 'small', href: waLink(i.customer_phone), target: '_blank', rel: 'noopener' }, `WA ${i.customer_phone}`) : null),
+        h('b', {}, idr(i.amount)),
+        i.payer_name ? h('div', {}, h('div', {}, i.payer_name), h('div', { class: 'small muted' }, i.payment_method || ''),
+          i.payment_note ? h('div', { class: 'small muted' }, i.payment_note) : null,
+          i.has_proof ? h('button', { class: 'btn link', onclick: () => viewProof(i) }, 'Lihat bukti') : null) : h('span', { class: 'muted' }, '—'),
+        h('div', {}, badge(i.status), i.admin_note ? h('div', { class: 'small muted' }, i.admin_note) : null),
+        ['unpaid', 'verifying'].includes(i.status)
           ? h('div', { class: 'actions' },
-            h('button', { class: 'btn sm primary', onclick: approve(o) }, 'Setujui'),
-            h('button', { class: 'btn sm danger', onclick: reject(o) }, 'Tolak'))
-          : '—']), status === 'pending' ? 'Tidak ada pesanan yang menunggu.' : 'Tidak ada pesanan.')));
+            h('button', { class: 'btn sm primary', onclick: confirmPay(i) }, 'Konfirmasi'),
+            i.status === 'verifying' ? h('button', { class: 'btn sm', onclick: rejectPay(i) }, 'Tolak') : null,
+            h('button', { class: 'btn sm danger', onclick: voidInv(i) }, 'Batalkan'))
+          : '—']), 'Tidak ada tagihan dengan status ini.')));
+}
+
+async function renderCustomers() {
+  const list = (await api('GET', '/customers')).data;
+  const reset = (c) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Reset password ${c.username}?`, confirmText: 'Reset password',
+      message: 'Password login CatPanel diganti acak dan semua sesi login pelanggan ini dikeluarkan. Kirim password baru ke pelanggan.' })) return;
+    busy(btn, async () => {
+      const r = (await api('POST', `/customers/${c.id}/reset-password`)).data;
+      showSecret('Password login baru', [['Username', r.username], ['Password', r.password]], 'Kirim ke pelanggan lewat WhatsApp. Mereka bisa menggantinya di menu Profil.');
+    });
+  };
+  return h('section', { class: 'card flush' },
+    table(['Pelanggan', 'Kontak', 'Layanan', 'Tagihan terbuka', 'Terdaftar', 'Aksi'], list.map((c) => [
+      h('div', {}, h('b', {}, c.full_name || c.username), h('div', { class: 'mono muted' }, c.username)),
+      h('div', {}, h('div', { class: 'small' }, c.email || '—'), c.phone ? h('a', { class: 'small', href: waLink(c.phone), target: '_blank', rel: 'noopener' }, `WA ${c.phone}`) : null),
+      String(c.services), String(c.open_invoices), fmtDate(c.created_at),
+      h('button', { class: 'btn sm', onclick: reset(c) }, 'Reset password')]), 'Belum ada pelanggan terdaftar.'));
+}
+
+// ---------------------------------------------------------------- Profil
+
+async function renderProfile() {
+  const u = store.user;
+  const profileForm = h('form', {
+    class: 'stack',
+    onsubmit: (e) => {
+      e.preventDefault();
+      busy(profileForm.querySelector('button'), async () => {
+        const res = await api('PATCH', '/auth/me', formData(profileForm));
+        store.user = { ...store.user, ...res.user }; saveSession(); toast('Profil disimpan'); refresh();
+      });
+    },
+  },
+  h('label', {}, 'Nama lengkap', h('input', { name: 'full_name', required: true, minlength: 3, maxlength: 100, value: u.full_name || '' })),
+  h('div', { class: 'two' },
+    h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, value: u.email || '' })),
+    h('label', {}, 'WhatsApp', h('input', { name: 'phone', type: 'tel', required: true, value: u.phone || '', placeholder: '081234567890' }))),
+  h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Simpan profil')));
+
+  const pwForm = h('form', {
+    class: 'stack',
+    onsubmit: (e) => {
+      e.preventDefault();
+      busy(pwForm.querySelector('button'), async () => {
+        const d = formData(pwForm);
+        await api('POST', '/auth/password', { current_password: d.current_password, new_password: d.new_password });
+        pwForm.reset(); toast('Password diganti. Sesi lain dikeluarkan.');
+      });
+    },
+  },
+  passwordField('current_password', 'current-password', 'Password saat ini'),
+  passwordField('new_password', 'new-password', 'Password baru (min 8 karakter)'),
+  h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Ganti password')));
+  pwForm.elements.new_password.minLength = 8;
+
+  return h('div', { class: 'narrow-page stack' },
+    h('section', { class: 'card' }, h('h2', {}, 'Data diri'), h('p', { class: 'small muted' }, `Username: ${u.username}`), profileForm),
+    h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), pwForm));
 }
 
 // ---------------------------------------------------------------- Tenant (admin)
 
 async function renderTenants() {
+  const customers = (await api('GET', '/customers')).data;
   const planSelect = (name, selected) => h('select', { name }, store.plans.map((p) =>
     h('option', { value: p.key, selected: p.key === selected }, `${p.label} — ${rupiah(p.price_month)}`)));
   const form = h('form', {
@@ -515,6 +949,8 @@ async function renderTenants() {
   h('label', {}, 'Nama pelanggan', h('input', { name: 'name', required: true, minlength: 3, placeholder: 'Budi Santoso' })),
   h('label', {}, 'Username Linux', h('input', { name: 'slug', required: true, pattern: '[a-z][a-z0-9_]{2,20}', placeholder: 'u234421', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' })),
   h('label', {}, 'Paket', planSelect('plan', 'starter')),
+  h('label', {}, 'Pemilik (login pelanggan)', h('select', { name: 'owner_id' }, h('option', { value: '' }, '— tanpa pemilik —'),
+    customers.map((c) => h('option', { value: c.id }, `${c.full_name || c.username} (${c.username})`)))),
   h('button', { class: 'btn primary', type: 'submit' }, 'Buat akun'));
 
   const del = (t) => async (e) => {
@@ -532,6 +968,13 @@ async function renderTenants() {
     if (!key || key === t.plan) return;
     busy(btn, async () => { await api('PATCH', `/tenants/${t.id}`, { plan: key }); toast(`Paket ${t.slug} → ${planLabel(key)}`); refresh(); });
   };
+  const toggleSuspend = (t) => async (e) => {
+    const btn = e.currentTarget;
+    const suspended = t.status === 'suspended';
+    if (!await confirmDialog({ title: `${suspended ? 'Aktifkan' : 'Tangguhkan'} ${t.slug}?`, confirmText: suspended ? 'Aktifkan' : 'Tangguhkan', danger: !suspended,
+      message: suspended ? 'Website, Web Terminal, dan FTP aktif kembali.' : 'Website tidak bisa dibuka, login terminal dan FTP ditutup. Data tetap aman.' })) return;
+    busy(btn, async () => { await api('POST', `/tenants/${t.id}/${suspended ? 'unsuspend' : 'suspend'}`); toast(`${t.slug} ${suspended ? 'diaktifkan' : 'ditangguhkan'}`); refresh(); });
+  };
   const resetPw = (t) => async (e) => {
     const btn = e.currentTarget;
     if (!await confirmDialog({ title: 'Buat password baru?', confirmText: 'Buat password baru',
@@ -546,13 +989,14 @@ async function renderTenants() {
     h('section', { class: 'card' }, h('h2', {}, 'Buat akun hosting baru'), form,
       h('p', { class: 'small muted' }, 'Akun baru otomatis mendapat folder website, login Web Terminal, dan batas sesuai paket. Password tampil sekali setelah akun dibuat.')),
     h('section', { class: 'card flush' },
-      table(['Akun', 'Paket', 'Kuota', 'Domain', 'DB', 'FTP', 'Status', 'Aksi'], store.tenants.map((t) => [
+      table(['Akun', 'Pemilik', 'Paket', 'Masa aktif', 'Domain', 'DB', 'FTP', 'Status', 'Aksi'], store.tenants.map((t) => [
         h('div', {}, h('b', {}, t.name), h('div', { class: 'mono muted' }, t.slug)),
-        planLabel(t.plan), fmtBytes(t.disk_mb * 1048576),
+        t.owner_name || '—', planLabel(t.plan), t.expires_at ? fmtDay(t.expires_at) : 'Tanpa batas',
         `${t.used_domains}/${t.max_domains}`, `${t.used_databases}/${t.max_databases}`, `${t.used_ftp}/${t.max_ftp}`, badge(t.status),
         h('div', { class: 'actions' },
           h('button', { class: 'btn sm', onclick: changePlan(t) }, 'Ganti paket'),
           h('button', { class: 'btn sm', onclick: resetPw(t) }, 'Reset password'),
+          h('button', { class: 'btn sm', onclick: toggleSuspend(t) }, t.status === 'suspended' ? 'Aktifkan' : 'Tangguhkan'),
           h('button', { class: 'btn sm danger', onclick: del(t) }, 'Hapus'))]), 'Belum ada akun hosting.')),
     h('section', { class: 'card' }, h('h2', {}, 'Daftar paket'),
       table(['Paket', 'Harga', 'Disk', 'Domain', 'Database', 'FTP'], store.plans.map((p) => [
@@ -877,7 +1321,7 @@ async function renderLogs() {
 // ---------------------------------------------------------------- mulai
 
 window.addEventListener('hashchange', () => {
-  store.section = location.hash.slice(1) || 'dashboard';
+  store.section = hashRoute().route;
   store.logPage = 1;
   render();
 });

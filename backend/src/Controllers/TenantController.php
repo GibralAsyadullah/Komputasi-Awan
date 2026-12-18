@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Database;
+use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Provisioners\ProvisionerFactory;
@@ -32,8 +33,11 @@ final class TenantController
     /** GET /tenants — admin: semua, customer: miliknya saja. */
     public function index(Request $request): Response
     {
-        $only = $request->user['role'] === 'admin' ? null : (int) ($request->user['tenant_id'] ?? 0);
-        return Response::json(['data' => $this->tenants->all($only)]);
+        if ($request->user['role'] === 'admin') {
+            return Response::json(['data' => $this->tenants->all()]);
+        }
+        $legacy = $request->user['tenant_id'] !== null ? (int) $request->user['tenant_id'] : null;
+        return Response::json(['data' => $this->tenants->forUser((int) $request->user['id'], $legacy)]);
     }
 
     /** GET /tenants/{id} */
@@ -49,8 +53,24 @@ final class TenantController
             'name' => Validator::string($request->input('name'), 'name', 3, 100),
             'slug' => Validator::slug($request->input('slug')),
             'plan' => (string) $request->input('plan', 'starter'),
+            'owner_id' => $this->ownerId($request->input('owner_id')),
         ];
         return Response::json(['data' => $this->tenants->create((int) $request->user['id'], $data)], 201);
+    }
+
+    /** Pemilik opsional: harus akun pelanggan yang ada. */
+    private function ownerId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $id = Validator::intRange($value, 'owner_id', 1, PHP_INT_MAX);
+        $stmt = Database::connection()->prepare("SELECT 1 FROM users WHERE id = ? AND role = 'customer'");
+        $stmt->execute([$id]);
+        if ($stmt->fetchColumn() === false) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Pemilik harus akun pelanggan yang terdaftar', ['field' => 'owner_id']);
+        }
+        return $id;
     }
 
     /** PATCH /tenants/{id} (admin)  {plan} */
@@ -70,6 +90,18 @@ final class TenantController
     public function usage(Request $request): Response
     {
         return Response::json(['data' => $this->tenants->usage($request->intParam('id'))]);
+    }
+
+    /** POST /tenants/{id}/suspend (admin) — tangguhkan manual. */
+    public function suspend(Request $request): Response
+    {
+        return Response::json(['data' => $this->tenants->suspend((int) $request->user['id'], $request->intParam('id'))]);
+    }
+
+    /** POST /tenants/{id}/unsuspend (admin) */
+    public function unsuspend(Request $request): Response
+    {
+        return Response::json(['data' => $this->tenants->unsuspend((int) $request->user['id'], $request->intParam('id'))]);
     }
 
     /** DELETE /tenants/{id} (admin) */

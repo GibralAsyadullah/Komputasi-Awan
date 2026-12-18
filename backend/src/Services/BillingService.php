@@ -1,0 +1,443 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Config;
+use App\Http\HttpException;
+use App\Support\Plans;
+use App\Support\ProvisioningLogger;
+use PDO;
+
+/**
+ * Pemesanan, tagihan (invoice), dan pembayaran manual.
+ *
+ * Alur pesanan baru:  pelanggan pesan → invoice "unpaid" → bayar/unggah bukti ("verifying")
+ *                     → admin konfirmasi ("paid") → akun hosting dibuat + subdomain otomatis.
+ * Alur perpanjangan:  pelanggan klik Perpanjang → invoice → ... → admin konfirmasi → masa aktif bertambah,
+ *                     layanan yang ditangguhkan aktif lagi.
+ */
+final class BillingService
+{
+    public const MAX_OPEN_INVOICES = 5;
+    public const DUE_DAYS = 3;
+    public const PROOF_MAX_BYTES = 2097152;
+    private const PROOF_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly TenantService $tenants,
+        private readonly ProvisioningLogger $logger,
+        private readonly ?DomainService $domains = null,
+        private readonly ?string $baseDomain = null,
+        private readonly ?string $proofDir = null,
+    ) {
+    }
+
+    // ------------------------------------------------------------------ pelanggan
+
+    /**
+     * Pesan layanan baru: membuat pesanan + invoice.
+     * @param array{plan: string, slug: string, period_months: int, note: ?string} $data
+     * @return array<string, mixed> invoice
+     */
+    public function placeOrder(array $user, array $data): array
+    {
+        if (trim((string) ($user['email'] ?? '')) === '' || trim((string) ($user['phone'] ?? '')) === '') {
+            throw new HttpException(422, 'PROFILE_INCOMPLETE', 'Lengkapi email dan nomor WhatsApp di menu Profil sebelum memesan.');
+        }
+        $this->assertOpenLimit((int) $user['id']);
+        $this->assertSlugFree($data['slug']);
+        $plan = Plans::get($data['plan']);
+        $amount = Plans::amount($data['plan'], $data['period_months']);
+
+        $this->pdo->prepare(
+            'INSERT INTO orders (user_id, name, email, phone, plan, period_months, slug, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$user['id'], $user['full_name'] ?: $user['username'], $user['email'], $user['phone'], $data['plan'],
+            $data['period_months'], $data['slug'], $data['note']]);
+        $orderId = (int) $this->pdo->lastInsertId();
+
+        return $this->createInvoice((int) $user['id'], $orderId, null, 'new', $data['plan'], $data['period_months'], $amount,
+            sprintf('Hosting %s · %s · %d bulan', $plan['label'], $data['slug'], $data['period_months']));
+    }
+
+    /** @return array<string, mixed> invoice perpanjangan */
+    public function renew(array $user, array $tenant, int $months): array
+    {
+        if (!in_array($tenant['plan'], Plans::ORDERABLE, true)) {
+            throw new HttpException(422, 'NOT_RENEWABLE', 'Paket ini tidak memerlukan perpanjangan');
+        }
+        $stmt = $this->pdo->prepare("SELECT 1 FROM invoices WHERE tenant_id = ? AND kind = 'renewal' AND status IN ('unpaid', 'verifying')");
+        $stmt->execute([$tenant['id']]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new HttpException(409, 'INVOICE_OPEN', 'Masih ada tagihan perpanjangan yang belum selesai untuk layanan ini');
+        }
+        $this->assertOpenLimit((int) $user['id']);
+        $plan = Plans::get($tenant['plan']);
+        return $this->createInvoice((int) $user['id'], null, (int) $tenant['id'], 'renewal', $tenant['plan'], $months,
+            Plans::amount($tenant['plan'], $months),
+            sprintf('Perpanjangan %s · %s · %d bulan', $plan['label'], $tenant['slug'], $months));
+    }
+
+    /**
+     * Kirim data pembayaran (dan bukti transfer) → status "verifying".
+     * @param array{payer_name: string, payment_method: string, payment_note: ?string} $data
+     * @param array<string, mixed>|null $file entri $_FILES (opsional)
+     */
+    public function submitPayment(int $userId, int $invoiceId, array $data, ?array $file): array
+    {
+        $invoice = $this->ownedInvoice($userId, $invoiceId);
+        if (!in_array($invoice['status'], ['unpaid', 'verifying'], true)) {
+            throw new HttpException(409, 'INVOICE_CLOSED', 'Tagihan ini sudah ' . ($invoice['status'] === 'paid' ? 'lunas' : 'dibatalkan'));
+        }
+        $proof = $file !== null ? $this->storeProof($invoiceId, $file) : null;
+        if ($proof !== null && $invoice['proof_file'] !== null) {
+            $this->deleteProof((string) $invoice['proof_file']);
+        }
+        $this->pdo->prepare("UPDATE invoices SET status = 'verifying', payer_name = ?, payment_method = ?, payment_note = ?, proof_file = COALESCE(?, proof_file), admin_note = NULL WHERE id = ?")
+            ->execute([$data['payer_name'], $data['payment_method'], $data['payment_note'], $proof, $invoiceId]);
+        return $this->invoice($invoiceId);
+    }
+
+    public function cancel(int $userId, int $invoiceId): array
+    {
+        $invoice = $this->ownedInvoice($userId, $invoiceId);
+        if ($invoice['status'] !== 'unpaid') {
+            throw new HttpException(409, 'INVOICE_CLOSED', 'Hanya tagihan yang belum dibayar yang bisa dibatalkan');
+        }
+        return $this->close($invoice, 'cancelled', null);
+    }
+
+    /** @return array<string, mixed> ringkasan Area Klien */
+    public function summary(int $userId, ?int $legacyTenantId): array
+    {
+        $services = $this->tenants->forUser($userId, $legacyTenantId);
+        $today = new \DateTimeImmutable('today');
+        $expiring = [];
+        $active = 0;
+        $suspended = 0;
+        $domains = 0;
+        foreach ($services as $t) {
+            $t['status'] === 'suspended' ? $suspended++ : $active++;
+            $domains += (int) $t['used_domains'];
+            if ($t['expires_at'] !== null && $t['plan'] !== 'utama') {
+                $left = (int) $today->diff(new \DateTimeImmutable((string) $t['expires_at']))->format('%r%a');
+                if ($left <= 14) {
+                    $expiring[] = ['id' => (int) $t['id'], 'slug' => $t['slug'], 'name' => $t['name'], 'expires_at' => $t['expires_at'], 'days_left' => $left, 'status' => $t['status']];
+                }
+            }
+        }
+        $stmt = $this->pdo->prepare("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE user_id = ? AND status = 'unpaid'");
+        $stmt->execute([$userId]);
+        [$unpaidCount, $unpaidTotal] = $stmt->fetch(PDO::FETCH_NUM);
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM invoices WHERE user_id = ? AND status = 'verifying'");
+        $stmt->execute([$userId]);
+
+        usort($expiring, static fn (array $a, array $b): int => $a['days_left'] <=> $b['days_left']);
+        return [
+            'services' => ['total' => count($services), 'active' => $active, 'suspended' => $suspended],
+            'domains' => $domains,
+            'expiring' => $expiring,
+            'unpaid' => ['count' => (int) $unpaidCount, 'total' => (int) $unpaidTotal],
+            'verifying' => (int) $stmt->fetchColumn(),
+        ];
+    }
+
+    /** Info rekening untuk halaman pembayaran (dari .env). @return array<string, string|null> */
+    public static function paymentInfo(): array
+    {
+        $get = static function (string $key): ?string {
+            $v = Config::get($key);
+            return $v === null || $v === '' || str_starts_with($v, 'isi_') ? null : $v;
+        };
+        return [
+            'bank' => $get('BILLING_BANK'),
+            'account_no' => $get('BILLING_ACCOUNT_NO'),
+            'account_name' => $get('BILLING_ACCOUNT_NAME'),
+            'note' => $get('BILLING_NOTE'),
+        ];
+    }
+
+    // ------------------------------------------------------------------ daftar & detail
+
+    /** @return list<array<string, mixed>> */
+    public function invoices(?int $userId, ?string $status = null): array
+    {
+        $where = [];
+        $params = [];
+        if ($userId !== null) {
+            $where[] = 'i.user_id = ?';
+            $params[] = $userId;
+        }
+        if ($status !== null) {
+            $where[] = 'i.status = ?';
+            $params[] = $status;
+        }
+        $sql = self::SELECT . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where)) . ' ORDER BY i.id DESC';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return array_map([self::class, 'present'], $stmt->fetchAll());
+    }
+
+    /** @return array<string, mixed> */
+    public function invoice(int $invoiceId): array
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . ' WHERE i.id = ?');
+        $stmt->execute([$invoiceId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            throw new HttpException(404, 'INVOICE_NOT_FOUND', 'Tagihan tidak ditemukan');
+        }
+        return self::present($row);
+    }
+
+    /** Path file bukti transfer (hanya pemilik atau admin). @return array{path: string, name: string} */
+    public function proof(array $user, int $invoiceId): array
+    {
+        $invoice = $this->invoice($invoiceId);
+        if ($user['role'] !== 'admin' && (int) $invoice['user_id'] !== (int) $user['id']) {
+            throw new HttpException(404, 'INVOICE_NOT_FOUND', 'Tagihan tidak ditemukan');
+        }
+        $stmt = $this->pdo->prepare('SELECT proof_file FROM invoices WHERE id = ?');
+        $stmt->execute([$invoiceId]);
+        $file = (string) $stmt->fetchColumn();
+        $path = $this->proofRoot() . '/' . basename($file);
+        if ($file === '' || !is_file($path)) {
+            throw new HttpException(404, 'PROOF_NOT_FOUND', 'Bukti pembayaran belum diunggah');
+        }
+        return ['path' => $path, 'name' => $file];
+    }
+
+    // ------------------------------------------------------------------ admin
+
+    /**
+     * Konfirmasi pembayaran: invoice lunas lalu layanan dibuat / diperpanjang.
+     * @return array<string, mixed> invoice + hasil (tenant, website)
+     */
+    public function confirm(int $adminId, int $invoiceId, ?string $note): array
+    {
+        $row = $this->invoiceRow($invoiceId);
+        if (!in_array($row['status'], ['unpaid', 'verifying'], true)) {
+            throw new HttpException(409, 'INVOICE_CLOSED', 'Tagihan ini sudah ' . ($row['status'] === 'paid' ? 'lunas' : 'dibatalkan'));
+        }
+        $result = ['website' => null, 'website_note' => null];
+        $tenantId = $row['tenant_id'] !== null ? (int) $row['tenant_id'] : null;
+        $months = (int) $row['period_months'];
+
+        if ($row['kind'] === 'new') {
+            $order = $this->orderRow((int) $row['order_id']);
+            // Percobaan pembuatan sebelumnya yang gagal meninggalkan baris 'failed'; bersihkan agar bisa diulang.
+            $this->pdo->prepare("DELETE FROM tenants WHERE slug = ? AND status = 'failed'")->execute([$order['slug']]);
+            $this->assertSlugFree($order['slug'], (int) $order['id']);
+            $expires = (new \DateTimeImmutable('today'))->modify("+$months months")->format('Y-m-d');
+            $tenant = $this->tenants->create($adminId, [
+                'name' => $order['name'], 'slug' => $order['slug'], 'plan' => $order['plan'],
+                'owner_id' => (int) $row['user_id'], 'expires_at' => $expires,
+            ]);
+            $tenantId = (int) $tenant['id'];
+            $this->pdo->prepare("UPDATE orders SET status = 'approved', tenant_id = ?, handled_by = ?, handled_at = ? WHERE id = ?")
+                ->execute([$tenantId, $adminId, date('Y-m-d H:i:s'), $order['id']]);
+            [$result['website'], $result['website_note']] = $this->createSubdomain($adminId, $tenantId, $order['slug']);
+        } else {
+            $this->tenants->extend($adminId, (int) $tenantId, $months);
+        }
+
+        $this->pdo->prepare("UPDATE invoices SET status = 'paid', paid_at = ?, handled_by = ?, tenant_id = ?, admin_note = ? WHERE id = ?")
+            ->execute([date('Y-m-d H:i:s'), $adminId, $tenantId, $note, $invoiceId]);
+        $logId = $this->logger->start($adminId, $tenantId, 'invoice.confirm', (string) ($row['number'] ?? "#$invoiceId"));
+        $this->logger->success($logId, $row['description'] . ' — lunas');
+        return $this->invoice($invoiceId) + $result;
+    }
+
+    /** Tolak bukti pembayaran: tagihan kembali "unpaid" dengan catatan untuk pelanggan. */
+    public function rejectPayment(int $adminId, int $invoiceId, string $note): array
+    {
+        $row = $this->invoiceRow($invoiceId);
+        if ($row['status'] !== 'verifying') {
+            throw new HttpException(409, 'INVOICE_NOT_VERIFYING', 'Hanya pembayaran yang sedang diverifikasi yang bisa ditolak');
+        }
+        $this->pdo->prepare("UPDATE invoices SET status = 'unpaid', admin_note = ?, handled_by = ? WHERE id = ?")->execute([$note, $adminId, $invoiceId]);
+        $logId = $this->logger->start($adminId, $row['tenant_id'] !== null ? (int) $row['tenant_id'] : null, 'invoice.reject', (string) ($row['number'] ?? "#$invoiceId"));
+        $this->logger->success($logId, $note);
+        return $this->invoice($invoiceId);
+    }
+
+    /** Batalkan tagihan (admin), mis. pesanan palsu. */
+    public function adminCancel(int $adminId, int $invoiceId, ?string $note): array
+    {
+        $row = $this->invoiceRow($invoiceId);
+        if (!in_array($row['status'], ['unpaid', 'verifying'], true)) {
+            throw new HttpException(409, 'INVOICE_CLOSED', 'Tagihan ini sudah ' . ($row['status'] === 'paid' ? 'lunas' : 'dibatalkan'));
+        }
+        return $this->close($row, 'cancelled', $note, $adminId);
+    }
+
+    // ------------------------------------------------------------------ internal
+
+    private const SELECT = "SELECT i.id, i.number, i.user_id, i.order_id, i.tenant_id, i.kind, i.description, i.plan, i.period_months, i.amount,
+            i.status, i.due_date, i.payer_name, i.payment_method, i.payment_note, i.proof_file, i.admin_note, i.paid_at, i.created_at,
+            u.username AS customer_username, u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+            t.slug AS tenant_slug
+         FROM invoices i
+         JOIN users u ON u.id = i.user_id
+         LEFT JOIN tenants t ON t.id = i.tenant_id";
+
+    /** @param array<string, mixed> $row @return array<string, mixed> */
+    private static function present(array $row): array
+    {
+        $row['has_proof'] = $row['proof_file'] !== null;
+        unset($row['proof_file']);
+        foreach (['id', 'user_id', 'amount', 'period_months'] as $key) {
+            $row[$key] = (int) $row[$key];
+        }
+        foreach (['order_id', 'tenant_id'] as $key) {
+            $row[$key] = $row[$key] !== null ? (int) $row[$key] : null;
+        }
+        return $row;
+    }
+
+    /** @return array<string, mixed> */
+    private function createInvoice(int $userId, ?int $orderId, ?int $tenantId, string $kind, string $plan, int $months, int $amount, string $description): array
+    {
+        $due = (new \DateTimeImmutable('today'))->modify('+' . self::DUE_DAYS . ' days')->format('Y-m-d');
+        $this->pdo->prepare(
+            'INSERT INTO invoices (user_id, order_id, tenant_id, kind, description, plan, period_months, amount, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$userId, $orderId, $tenantId, $kind, $description, $plan, $months, $amount, $due]);
+        $id = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare('UPDATE invoices SET number = ? WHERE id = ?')->execute([sprintf('INV-%s-%04d', date('Ym'), $id), $id]);
+        return $this->invoice($id);
+    }
+
+    /** @param array<string, mixed> $invoice */
+    private function close(array $invoice, string $status, ?string $note, ?int $adminId = null): array
+    {
+        $this->pdo->prepare('UPDATE invoices SET status = ?, admin_note = ?, handled_by = ? WHERE id = ?')->execute([$status, $note, $adminId, $invoice['id']]);
+        if ($invoice['order_id'] !== null) {
+            $this->pdo->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'")->execute([$invoice['order_id']]);
+        }
+        if ($invoice['proof_file'] !== null) {
+            $this->deleteProof((string) $invoice['proof_file']);
+        }
+        return $this->invoice((int) $invoice['id']);
+    }
+
+    /** @return array<string, mixed> baris mentah invoice (termasuk proof_file) */
+    private function invoiceRow(int $invoiceId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM invoices WHERE id = ?');
+        $stmt->execute([$invoiceId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            throw new HttpException(404, 'INVOICE_NOT_FOUND', 'Tagihan tidak ditemukan');
+        }
+        return $row;
+    }
+
+    /** @return array<string, mixed> */
+    private function ownedInvoice(int $userId, int $invoiceId): array
+    {
+        $row = $this->invoiceRow($invoiceId);
+        if ((int) $row['user_id'] !== $userId) {
+            throw new HttpException(404, 'INVOICE_NOT_FOUND', 'Tagihan tidak ditemukan');
+        }
+        return $row;
+    }
+
+    /** @return array<string, mixed> */
+    private function orderRow(int $orderId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM orders WHERE id = ?');
+        $stmt->execute([$orderId]);
+        $order = $stmt->fetch();
+        if ($order === false || $order['status'] !== 'pending') {
+            throw new HttpException(409, 'ORDER_HANDLED', 'Pesanan sudah diproses atau tidak ditemukan');
+        }
+        return $order;
+    }
+
+    private function assertOpenLimit(int $userId): void
+    {
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM invoices WHERE user_id = ? AND status IN ('unpaid', 'verifying')");
+        $stmt->execute([$userId]);
+        if ((int) $stmt->fetchColumn() >= self::MAX_OPEN_INVOICES) {
+            throw new HttpException(409, 'TOO_MANY_OPEN', 'Selesaikan atau batalkan tagihan yang belum dibayar sebelum membuat pesanan baru');
+        }
+    }
+
+    /** Username hosting tidak boleh dipakai layanan, login, atau pesanan lain yang menunggu. */
+    private function assertSlugFree(string $slug, ?int $exceptOrderId = null): void
+    {
+        $checks = [
+            'SELECT 1 FROM tenants WHERE slug = ?' => [$slug],
+            'SELECT 1 FROM users WHERE username = ?' => [$slug],
+            "SELECT 1 FROM orders WHERE slug = ? AND status = 'pending' AND id <> ?" => [$slug, $exceptOrderId ?? 0],
+        ];
+        foreach ($checks as $sql => $params) {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+            if ($stmt->fetchColumn() !== false) {
+                throw new HttpException(409, 'SLUG_TAKEN', "Username hosting '$slug' sudah dipakai, pilih yang lain", ['field' => 'slug']);
+            }
+        }
+    }
+
+    /** @return array{0: ?string, 1: ?string} [alamat website, catatan galat] */
+    private function createSubdomain(int $adminId, int $tenantId, string $slug): array
+    {
+        if ($this->domains === null || $this->baseDomain === null || $this->baseDomain === '') {
+            return [null, null];
+        }
+        $domain = $slug . '.' . $this->baseDomain;
+        try {
+            $this->domains->create($adminId, $this->tenants->find($tenantId), $domain, '');
+            return ["https://$domain", null];
+        } catch (HttpException $e) {
+            return [null, "Subdomain $domain gagal dibuat: " . $e->getMessage()];
+        }
+    }
+
+    private function proofRoot(): string
+    {
+        $dir = $this->proofDir ?? dirname(__DIR__, 2) . '/storage/proofs';
+        if (!is_dir($dir) && !mkdir($dir, 0770, true) && !is_dir($dir)) {
+            throw new HttpException(500, 'STORAGE_ERROR', 'Folder penyimpanan bukti pembayaran tidak bisa dibuat');
+        }
+        return $dir;
+    }
+
+    /** @param array<string, mixed> $file @return string nama file tersimpan */
+    private function storeProof(int $invoiceId, array $file): string
+    {
+        $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($error !== UPLOAD_ERR_OK) {
+            $message = match ($error) {
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Foto bukti terlalu besar (maksimal 2 MB)',
+                default => 'Upload bukti gagal (kode ' . (string) $error . ')',
+            };
+            throw new HttpException(422, 'UPLOAD_FAILED', $message, ['field' => 'proof']);
+        }
+        $tmp = (string) ($file['tmp_name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+        if ($size < 1 || $size > self::PROOF_MAX_BYTES) {
+            throw new HttpException(422, 'UPLOAD_FAILED', 'Foto bukti harus berukuran maksimal 2 MB', ['field' => 'proof']);
+        }
+        $mime = (string) (new \finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        if (!isset(self::PROOF_TYPES[$mime])) {
+            throw new HttpException(422, 'UPLOAD_FAILED', 'Bukti harus berupa gambar JPG, PNG, atau WEBP', ['field' => 'proof']);
+        }
+        $name = sprintf('inv%d_%s.%s', $invoiceId, bin2hex(random_bytes(8)), self::PROOF_TYPES[$mime]);
+        if (!copy($tmp, $this->proofRoot() . '/' . $name)) {
+            throw new HttpException(500, 'STORAGE_ERROR', 'Bukti pembayaran gagal disimpan');
+        }
+        return $name;
+    }
+
+    private function deleteProof(string $file): void
+    {
+        $path = $this->proofRoot() . '/' . basename($file);
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+}

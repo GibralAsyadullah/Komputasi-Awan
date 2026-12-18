@@ -24,6 +24,27 @@ final class Plans
     /** Paket yang boleh dipesan pelanggan lewat Web Official (paket "utama" hanya untuk base domain). */
     public const ORDERABLE = ['starter', 'bisnis'];
 
+    /** Lama berlangganan yang boleh dipilih (bulan). Paket 12 bulan: bayar 10 bulan (gratis 2 bulan). */
+    public const PERIODS = [1, 3, 6, 12];
+
+    public static function period(mixed $months): int
+    {
+        if (is_string($months) && ctype_digit($months)) {
+            $months = (int) $months;
+        }
+        if (!is_int($months) || !in_array($months, self::PERIODS, true)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Lama berlangganan harus ' . implode(', ', self::PERIODS) . ' bulan', ['field' => 'period_months']);
+        }
+        return $months;
+    }
+
+    /** Total tagihan (rupiah) untuk paket dan lama berlangganan. */
+    public static function amount(string $planKey, int $months): int
+    {
+        $price = self::get($planKey)['price_month'];
+        return $price * ($months === 12 ? 10 : $months);
+    }
+
     public static function get(mixed $plan): array
     {
         if (!is_string($plan) || !isset(self::ALL[$plan])) {

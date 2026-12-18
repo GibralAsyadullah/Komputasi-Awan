@@ -23,6 +23,13 @@ Fitur panel (Tahap 2.0):
 | 6 | **Manage FTP** | Akun FTP Pure-FTPd: chroot, kuota, batas bandwidth |
 | 7 | **Provisioning Logs** | Riwayat semua aktivitas (siapa, apa, kapan, berhasil/gagal) |
 | 8 | **DNS (opsional)** | Record Cloudflare via API (dengan rute wildcard `*` di tunnel, subdomain sudah otomatis) |
+| 9 | **Area Klien** | Pelanggan daftar sendiri, pesan paket, bayar (transfer manual + unggah bukti), perpanjang, kelola banyak layanan; admin memverifikasi pembayaran |
+| 10 | **Tagihan & masa aktif** | Invoice, konfirmasi pembayaran oleh admin → akun dibuat/diperpanjang otomatis; layanan lewat jatuh tempo ditangguhkan (cron harian) |
+
+Alur pelanggan (mirip IDCloudHost/Hostinger): **Web Official** (`cat-server.my.id`) → Daftar/Masuk di
+`panel.cat-server.my.id` → **Area Klien** (Ringkasan, Layanan Saya, Pesan Layanan, Tagihan, Profil)
+→ tombol **Kelola** membuka panel hosting (Files, Domain, DNS, Database, FTP, Pemakaian).
+Admin yang masuk mendapat tampilan admin (Dashboard, Tagihan, Pelanggan, Akun Hosting, Sistem).
 
 Tautan pendukung dari acuan: **Web Terminal** (`ttyd`, `term.<domain>`) dan **phpMyAdmin**
 (`panel.<domain>/phpmyadmin/`) — panel menampilkan tombol menuju keduanya.
@@ -114,6 +121,7 @@ Komputasi-Awan/
 │   │   ├── catpanel-account-create   <user>              (password via stdin)
 │   │   ├── catpanel-account-adopt    <user>              (akun manual Tahap 1.1 → panel)
 │   │   ├── catpanel-account-passwd   <user>              (password via stdin)
+│   │   ├── catpanel-account-suspend|unsuspend <user>     (masa aktif habis / diaktifkan lagi)
 │   │   ├── catpanel-account-delete   <user> --yes
 │   │   ├── catpanel-vhost-add        <user> <domain> [folder]
 │   │   ├── catpanel-vhost-remove     <user> <domain>
@@ -121,6 +129,7 @@ Komputasi-Awan/
 │   │   ├── catpanel-service          status | restart <service>
 │   │   └── catpanel-usage            <user>
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
+├── web-official/                # company profile + price list → public_html user1 (server/deploy-web-official.sh)
 ├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
 │   └── assets/                  # app.css, app.js
@@ -131,7 +140,7 @@ Komputasi-Awan/
     │   ├── Http/                # Request, Response, HttpException
     │   ├── Middleware/          # Auth (token), TenantAccess (hak akun)
     │   ├── Controllers/         # Health, Server, Plan, Auth, Tenant, File, Domain, Dns,
-    │   │                        #   Database, Service, Ftp, Log
+    │   │                        #   Database, Service, Ftp, Log, Billing, Customer
     │   ├── Services/            # logika bisnis + ProvisioningLogger + batas paket
     │   ├── Provisioners/
     │   │   ├── Contracts/       # interface per fitur
@@ -141,8 +150,8 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
-    ├── migrations/              # 001 … 009_hosting_plans.sql
-    ├── scripts/                 # migrate.php, create-user.php, import-account.php
+    ├── migrations/              # 001 … 011_client_area.sql
+    ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron harian)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
 
@@ -159,9 +168,14 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 |-------|---------------|----------------|
 | Publik | `GET /health` (status + tautan terminal/phpMyAdmin), `GET /plans` | — |
 | Server | `GET /server` (admin) | CPU, RAM, disk, jumlah data |
-| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | `users`, `api_tokens` |
+| Auth | `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
+| | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
+| Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
+| Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
+| | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
+| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password` (admin) | `users` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` | `TenantFilesystem` |
 | Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `catpanel-vhost-*` (+ DNS opsional) |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
@@ -171,7 +185,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Logs | `GET /logs?tenant_id=&action=&status=&page=&per_page=` | `provisioning_logs` |
 
 Password akun/DB/FTP yang dibuat acak hanya muncul **sekali** di respons. Batas paket
-terlampaui → `409 PLAN_LIMIT`. Format error: `{ "error": { "code", "message", "details"? } }`.
+terlampaui → `409 PLAN_LIMIT`. Layanan ditangguhkan: hanya `GET` dan `renew` → `403 TENANT_SUSPENDED`. Format error: `{ "error": { "code", "message", "details"? } }`.
 
 ### Paket (`Support/Plans.php`, sesuai price list Web Official)
 
@@ -181,19 +195,26 @@ terlampaui → `409 PLAN_LIMIT`. Format error: `{ "error": { "code", "message", 
 | `bisnis` Bisnis UMKM | Rp45.000/bln | 5 GB | 3 | 5 | 3 |
 | `utama` Akun Utama (base domain) | — | 20 GB | 10 | 10 | 10 |
 
+Lama berlangganan 1/3/6/12 bulan (`Plans::PERIODS`); **12 bulan bayar 10 bulan**. Hanya `starter` dan `bisnis`
+yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) tidak pernah kedaluwarsa.
+
 ---
 
 ## 6. Skema Database Panel (`catpanel_core`)
 
 ```
-users             (id, username, email, password_hash, role [admin|customer], tenant_id NULL, created_at)
+users             (id, username, full_name, email, phone, password_hash, role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
 api_tokens        (id, user_id, token_hash, expires_at, created_at)
-tenants           (id, name, slug UNIQUE, plan, disk_mb, max_domains, max_databases, max_ftp, status, created_at)
+tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases, max_ftp, status [provisioning|active|suspended|failed], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases  (id, tenant_id, db_name UNIQUE, db_user UNIQUE, created_at)
 ftp_accounts      (id, tenant_id, username UNIQUE, home_dir, created_at)
 dns_records       (id, tenant_id, domain_id NULL, cf_record_id, type, name, content, ttl, proxied, priority, source, created_at)
 provisioning_logs (id, user_id, tenant_id, action, target, status [pending|success|failed], message, created_at, updated_at)
+orders            (id, user_id, name, email, phone, plan, period_months, slug, note, status [pending|approved|rejected|cancelled], tenant_id, handled_by, created_at)
+invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|renewal], description, plan, period_months, amount, status [unpaid|verifying|paid|cancelled],
+                   due_date, payer_name, payment_method, payment_note, proof_file, admin_note, paid_at, handled_by, created_at)
+login_attempts    (id, ip, created_at)         # pembatas percobaan login gagal (10 / 15 menit / IP)
 migrations        (id, filename UNIQUE, applied_at)
 ```
 
@@ -229,6 +250,12 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 11. Password panel `password_hash()`; token disimpan `sha256`; password akun/DB/FTP acak, tampil sekali.
 12. Frontend hanya memakai `textContent` (fungsi `h()`), tidak pernah `innerHTML`.
 13. Jangan longgarkan `open_basedir`/`disable_functions` di `server/templates/vhconf.conf`.
+14. **Kepemilikan layanan** dicek di `TenantAccess` lewat `tenants.owner_id` (tautan lama `users.tenant_id` tetap berlaku);
+    tagihan hanya bisa dibuka pemiliknya atau admin (selain itu `404`). Layanan `suspended` read-only.
+15. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
+    `backend/storage/proofs/` (di luar document root), diunduh lewat endpoint ber-otorisasi.
+16. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
+    reset password admin mencabut semua sesi login pelanggan.
 
 ---
 
@@ -251,6 +278,10 @@ bash server/install-panel.sh panel.domainanda.my.id        # pasang / perbarui p
 runuser -u catpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/CatPanel-app/backend/scripts/create-user.php admin admin
 catpanel-service status                                      # cek 4 service
 bash -n server/sbin/* server/lib/common.sh server/install-panel.sh
+
+# Setelah git pull di server: bash server/install-panel.sh panel.domainanda.my.id   (menjalankan migrasi, cron harian, sudoers)
+# Isi rekening pembayaran di /var/www/CatPanel-app/.env: BILLING_BANK, BILLING_ACCOUNT_NO, BILLING_ACCOUNT_NAME
+# Uji jadwal masa aktif manual: runuser -u catpanel -- php /var/www/CatPanel-app/backend/scripts/check-expiry.php
 
 # Di laptop (docs/menjalankan-backend-lokal.md)
 cd backend && php scripts/migrate.php && php scripts/create-user.php admin admin
@@ -286,7 +317,7 @@ composer install && vendor/bin/phpunit
 2. ✅ **Tahap 1.2** — `cat-server.my.id` (IDCloudHost) → Cloudflare, tunnel `catpanel-host`,
    rute apex/www/`*` → :80, `panel` → :8080, `term` → :7681; diuji dari HP data seluler.
 3. ✅ **Tahap 2.0** — CatPanel terpasang (`install-panel.sh`), live di `https://panel.cat-server.my.id`.
-4. ⏳ **Pilar 1** klien nyata · **Pilar 3** HAKI · **Pilar 4** Web Official + price list.
+4. ✅ **Pilar 4** Web Official + price list + Area Klien (daftar, pesan, bayar, perpanjang) · ⏳ **Pilar 1** klien nyata · ⏳ **Pilar 3** HAKI.
 5. ⏳ **Always-on** (BIOS restore on power loss, backup rutin) · **Call Center** + SOP.
 6. Opsional: Tahap 3.0 VPS, suspend akun, backup otomatis, impersonate user.
 

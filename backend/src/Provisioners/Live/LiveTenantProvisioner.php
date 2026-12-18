@@ -29,6 +29,16 @@ final class LiveTenantProvisioner implements TenantProvisioner
         return $this->runner->sudo('catpanel-account-passwd', [$slug], $password . "\n")->orFail();
     }
 
+    public function suspendTenant(string $slug): string
+    {
+        return $this->runner->sudo('catpanel-account-suspend', [$slug])->orFail();
+    }
+
+    public function unsuspendTenant(string $slug): string
+    {
+        return $this->runner->sudo('catpanel-account-unsuspend', [$slug])->orFail();
+    }
+
     public function usage(string $slug): array
     {
         $v = CommandRunner::parseKeyValues($this->runner->sudo('catpanel-usage', [$slug])->orFail());
