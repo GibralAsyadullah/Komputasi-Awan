@@ -10,6 +10,7 @@ final class Response
 {
     private ?string $downloadPath = null;
     private string $downloadName = '';
+    private bool $inline = false;
 
     public function __construct(
         private readonly mixed $data,
@@ -18,11 +19,12 @@ final class Response
     }
 
     /** Kirim file sebagai unduhan (dipakai fitur Files). */
-    public static function download(string $absolutePath, string $name): self
+    public static function download(string $absolutePath, string $name, bool $inline = false): self
     {
         $response = new self(null, 200);
         $response->downloadPath = $absolutePath;
         $response->downloadName = $name;
+        $response->inline = $inline;
         return $response;
     }
 
@@ -73,9 +75,11 @@ final class Response
 
         if ($this->downloadPath !== null) {
             $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', $this->downloadName) ?: 'download';
-            header('Content-Type: application/octet-stream');
+            $mime = $this->inline ? (string) (new \finfo(FILEINFO_MIME_TYPE))->file($this->downloadPath) : '';
+            $inlineOk = in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true);
+            header('Content-Type: ' . ($inlineOk ? $mime : 'application/octet-stream'));
             header('Content-Length: ' . (string) filesize($this->downloadPath));
-            header("Content-Disposition: attachment; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($this->downloadName));
+            header('Content-Disposition: ' . ($inlineOk ? 'inline' : 'attachment') . "; filename=\"$ascii\"; filename*=UTF-8''" . rawurlencode($this->downloadName));
             header('Access-Control-Expose-Headers: Content-Disposition');
             readfile($this->downloadPath);
             return;

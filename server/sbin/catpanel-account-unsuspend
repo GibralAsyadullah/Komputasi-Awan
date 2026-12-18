@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Mengaktifkan kembali akun hosting yang ditangguhkan (kebalikan catpanel-account-suspend).
+# Pemakaian: catpanel-account-unsuspend <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
+require_root
+user=${1:-}; validate_user "$user"; require_account "$user"
+home=$HOME_ROOT/$user
+state=$SP_ETC/suspended
+[[ -f $state/$user ]] || { info "akun $user tidak sedang ditangguhkan"; exit 0; }
+
+chmod 750 "$home"
+usermod -U "$user"
+while read -r ftpuser; do
+  [[ -n $ftpuser ]] && pure-pw usermod "$ftpuser" -u "$user" -m
+done < "$state/$user"
+rm -f "${state:?}/${user:?}"
+info "akun $user diaktifkan kembali"

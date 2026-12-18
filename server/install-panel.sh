@@ -37,7 +37,7 @@ getent group hostingusers >/dev/null || die "grup hostingusers belum ada (Tahap 
 mariadb -e "SELECT 1" >/dev/null 2>&1 || die "MariaDB belum jalan (Tahap 1.1 Bagian 4)"
 
 say "1. Paket pendukung"
-apt-get install -y -q acl rsync >/dev/null
+apt-get install -y -q acl rsync cron >/dev/null
 
 say "2. User sistem 'catpanel' (PHP panel berjalan sebagai user ini, bukan nobody)"
 id catpanel &>/dev/null || useradd --system --no-create-home --home-dir "$APP" --shell /usr/sbin/nologin catpanel
@@ -54,6 +54,7 @@ cat > /etc/sudoers.d/catpanel <<'SUDO'
 Defaults:catpanel !requiretty
 catpanel ALL=(root) NOPASSWD: /usr/local/sbin/catpanel-account-create, \
   /usr/local/sbin/catpanel-account-delete, /usr/local/sbin/catpanel-account-passwd, \
+  /usr/local/sbin/catpanel-account-suspend, /usr/local/sbin/catpanel-account-unsuspend, \
   /usr/local/sbin/catpanel-vhost-add, /usr/local/sbin/catpanel-vhost-remove, \
   /usr/local/sbin/catpanel-ftp, /usr/local/sbin/catpanel-service, /usr/local/sbin/catpanel-usage
 SUDO
@@ -142,6 +143,13 @@ fi
 # Kunci baru di versi panel yang lebih baru ditambahkan ke .env lama tanpa menimpa isinya.
 grep -q '^ORDER_BASE_DOMAIN=' "$APP/.env" || echo "ORDER_BASE_DOMAIN=$BASE_DOMAIN" >> "$APP/.env"
 sed -i "s|^ORDER_BASE_DOMAIN=$|ORDER_BASE_DOMAIN=$BASE_DOMAIN|" "$APP/.env"
+# Data rekening untuk tagihan (tampil di Area Klien). Ubah nilainya di .env, bukan di sini.
+grep -q '^BILLING_BANK=' "$APP/.env" || cat >> "$APP/.env" <<ENVBILL
+BILLING_BANK=isi_nama_bank
+BILLING_ACCOUNT_NO=isi_nomor_rekening
+BILLING_ACCOUNT_NAME=isi_nama_pemilik_rekening
+BILLING_NOTE=Transfer sesuai nominal tagihan, lalu unggah bukti pembayaran di Area Klien.
+ENVBILL
 chown root:catpanel "$APP/.env"; chmod 640 "$APP/.env"
 
 say "8. Migrasi database panel"
@@ -156,7 +164,15 @@ for u in $(getent group hostingusers | cut -d: -f4 | tr ',' ' '); do
   fi
 done
 
-say "10. Restart OpenLiteSpeed"
+say "10. Jadwal harian: tangguhkan layanan yang lewat masa aktif"
+cat > /etc/cron.d/catpanel <<CRON
+# Setiap hari 02:15: layanan lewat jatuh tempo + masa tenggang ditangguhkan otomatis.
+15 2 * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/check-expiry.php >> /var/log/catpanel-expiry.log 2>&1
+CRON
+chmod 644 /etc/cron.d/catpanel
+systemctl enable --now cron >/dev/null 2>&1 || true
+
+say "11. Restart OpenLiteSpeed"
 "$LSWS/bin/lswsctrl" restart >/dev/null
 sleep 2
 

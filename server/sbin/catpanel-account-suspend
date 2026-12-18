@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Menangguhkan akun hosting (mis. masa aktif habis): website tidak bisa dibuka, login Web Terminal
+# dan FTP ditutup, proses milik akun dihentikan. Semua data tetap utuh.
+# Dibalik oleh catpanel-account-unsuspend.
+# Pemakaian: catpanel-account-suspend <user>
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
+require_root
+user=${1:-}; validate_user "$user"; require_account "$user"
+home=$HOME_ROOT/$user
+state=$SP_ETC/suspended
+install -d -m 750 "$state"
+[[ -f $state/$user ]] && { info "akun $user sudah ditangguhkan"; exit 0; }
+
+# 1. Folder tidak bisa dilalui OpenLiteSpeed (user nobody) → website 403/404.
+chmod 700 "$home"
+# 2. Kunci password Linux (Web Terminal tidak bisa login) dan hentikan proses akun.
+usermod -L "$user"
+pkill -u "$user" 2>/dev/null || true
+# 3. Akun FTP milik user dipetakan ke "nobody" sementara (tidak bisa membaca folder). Daftar disimpan untuk dipulihkan.
+: > "$state/$user"
+while read -r ftpuser ftpdir _; do
+  ftpdir=${ftpdir%/./}; ftpdir=${ftpdir%/}
+  if [[ $ftpdir == "$home"/* || $ftpdir == "$home" ]]; then
+    pure-pw usermod "$ftpuser" -u nobody -m && echo "$ftpuser" >> "$state/$user"
+  fi
+done < <(pure-pw list 2>/dev/null || true)
+info "akun $user ditangguhkan"

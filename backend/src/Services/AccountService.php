@@ -1,0 +1,178 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Http\HttpException;
+use PDO;
+
+/**
+ * Akun login panel: pendaftaran pelanggan, login (username atau email) dengan pembatas percobaan,
+ * profil, ganti password, dan reset password oleh admin.
+ */
+final class AccountService
+{
+    public const MAX_REGISTER_PER_HOUR = 5;
+    public const MAX_FAILED_LOGIN = 10;     // per IP per 15 menit
+    public const PASSWORD_MIN = 8;
+    public const PASSWORD_MAX = 72;         // batas bcrypt
+
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public static function validatePassword(mixed $value, string $field = 'password'): string
+    {
+        if (!is_string($value) || strlen($value) < self::PASSWORD_MIN || strlen($value) > self::PASSWORD_MAX) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Password minimal ' . self::PASSWORD_MIN . ' dan maksimal ' . self::PASSWORD_MAX . ' karakter', ['field' => $field]);
+        }
+        return $value;
+    }
+
+    public static function validateEmail(mixed $value): string
+    {
+        $email = strtolower(trim((string) $value));
+        if (strlen($email) > 190 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Email tidak valid', ['field' => 'email']);
+        }
+        return $email;
+    }
+
+    public static function validatePhone(mixed $value): string
+    {
+        $phone = preg_replace('/[\s-]/', '', (string) $value);
+        if (preg_match('/^(\+62|62|0)8[0-9]{7,12}$/', (string) $phone) !== 1) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Nomor WhatsApp tidak valid (contoh 081234567890)', ['field' => 'phone']);
+        }
+        return (string) $phone;
+    }
+
+    /**
+     * @param array{username: string, full_name: string, email: string, phone: string, password: string} $data
+     * @return array<string, mixed> user baru (tanpa hash)
+     */
+    public function register(array $data, ?string $ip): array
+    {
+        if ($ip !== null) {
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM users WHERE created_ip = ? AND created_at >= ?');
+            $stmt->execute([$ip, date('Y-m-d H:i:s', time() - 3600)]);
+            if ((int) $stmt->fetchColumn() >= self::MAX_REGISTER_PER_HOUR) {
+                throw new HttpException(429, 'TOO_MANY_REQUESTS', 'Terlalu banyak pendaftaran dari jaringan Anda. Coba lagi nanti.');
+            }
+        }
+        $this->assertFree('username', $data['username'], 'Username sudah dipakai, pilih yang lain');
+        $this->assertFree('email', $data['email'], 'Email sudah terdaftar. Silakan masuk, atau hubungi call center bila lupa password.');
+
+        $this->pdo->prepare("INSERT INTO users (username, full_name, email, phone, password_hash, role, created_ip) VALUES (?, ?, ?, ?, ?, 'customer', ?)")
+            ->execute([$data['username'], $data['full_name'], $data['email'], $data['phone'], password_hash($data['password'], PASSWORD_DEFAULT), $ip]);
+        return $this->findUser((int) $this->pdo->lastInsertId());
+    }
+
+    /**
+     * Cek username/email + password. Pesan error sama untuk semua kegagalan.
+     * @return array<string, mixed> user (tanpa hash)
+     */
+    public function authenticate(string $identifier, string $password, ?string $ip): array
+    {
+        if ($ip !== null) {
+            $this->pdo->prepare('DELETE FROM login_attempts WHERE created_at < ?')->execute([date('Y-m-d H:i:s', time() - 900)]);
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ?');
+            $stmt->execute([$ip]);
+            if ((int) $stmt->fetchColumn() >= self::MAX_FAILED_LOGIN) {
+                throw new HttpException(429, 'TOO_MANY_REQUESTS', 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.');
+            }
+        }
+        $stmt = $this->pdo->prepare('SELECT * FROM users WHERE username = ? OR email = ?');
+        $stmt->execute([$identifier, strtolower($identifier)]);
+        $user = $stmt->fetch();
+
+        if ($user === false || !password_verify($password, $user['password_hash'])) {
+            if ($ip !== null) {
+                $this->pdo->prepare('INSERT INTO login_attempts (ip, created_at) VALUES (?, ?)')->execute([$ip, date('Y-m-d H:i:s')]);
+            }
+            throw new HttpException(401, 'INVALID_CREDENTIALS', 'Username/email atau password salah');
+        }
+        if ($ip !== null) {
+            $this->pdo->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([$ip]);
+        }
+        unset($user['password_hash'], $user['created_ip']);
+        return $user;
+    }
+
+    /** @return array<string, mixed> */
+    public function updateProfile(int $userId, string $fullName, string $email, string $phone): array
+    {
+        $this->assertFree('email', $email, 'Email sudah dipakai akun lain', $userId);
+        $this->pdo->prepare('UPDATE users SET full_name = ?, email = ?, phone = ? WHERE id = ?')->execute([$fullName, $email, $phone, $userId]);
+        return $this->findUser($userId);
+    }
+
+    public function changePassword(int $userId, string $current, string $new, ?string $keepTokenHash): void
+    {
+        $stmt = $this->pdo->prepare('SELECT password_hash FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $hash = $stmt->fetchColumn();
+        if ($hash === false || !password_verify($current, (string) $hash)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Password saat ini salah', ['field' => 'current_password']);
+        }
+        $this->setPassword($userId, $new, $keepTokenHash);
+    }
+
+    /** Reset oleh admin: password acak, semua sesi login pelanggan dicabut. @return array{username: string, password: string} */
+    public function adminReset(int $userId): array
+    {
+        $user = $this->findUser($userId);
+        if ($user['role'] !== 'customer') {
+            throw new HttpException(403, 'FORBIDDEN', 'Hanya akun pelanggan yang bisa direset dari sini');
+        }
+        $password = DatabaseService::generatePassword();
+        $this->setPassword($userId, $password, null);
+        return ['username' => $user['username'], 'password' => $password];
+    }
+
+    /** @return list<array<string, mixed>> pelanggan beserta jumlah layanan & tagihan */
+    public function customers(): array
+    {
+        return $this->pdo->query(
+            "SELECT u.id, u.username, u.full_name, u.email, u.phone, u.created_at,
+                    (SELECT COUNT(*) FROM tenants t WHERE t.owner_id = u.id) AS services,
+                    (SELECT COUNT(*) FROM invoices i WHERE i.user_id = u.id AND i.status IN ('unpaid', 'verifying')) AS open_invoices
+             FROM users u WHERE u.role = 'customer' ORDER BY u.id DESC"
+        )->fetchAll();
+    }
+
+    /** @return array<string, mixed> */
+    public function findUser(int $userId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT id, username, full_name, email, phone, role, tenant_id, created_at FROM users WHERE id = ?');
+        $stmt->execute([$userId]);
+        $user = $stmt->fetch();
+        if ($user === false) {
+            throw new HttpException(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
+        }
+        return $user;
+    }
+
+    private function setPassword(int $userId, string $password, ?string $keepTokenHash): void
+    {
+        $this->pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
+        if ($keepTokenHash === null) {
+            $this->pdo->prepare('DELETE FROM api_tokens WHERE user_id = ?')->execute([$userId]);
+        } else {
+            $this->pdo->prepare('DELETE FROM api_tokens WHERE user_id = ? AND token_hash <> ?')->execute([$userId, $keepTokenHash]);
+        }
+    }
+
+    private function assertFree(string $column, string $value, string $message, ?int $exceptUserId = null): void
+    {
+        if (!in_array($column, ['username', 'email'], true)) {
+            throw new \InvalidArgumentException('kolom tidak dikenal');
+        }
+        $stmt = $this->pdo->prepare("SELECT 1 FROM users WHERE $column = ? AND id <> ?");
+        $stmt->execute([$value, $exceptUserId ?? 0]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new HttpException(409, 'ALREADY_EXISTS', $message, ['field' => $column]);
+        }
+    }
+}

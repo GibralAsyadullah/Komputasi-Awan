@@ -60,6 +60,13 @@ final class Request
         );
     }
 
+    /** IP pengunjung. Di belakang Cloudflare Tunnel, IP asli ada di header CF-Connecting-IP. */
+    public function clientIp(): ?string
+    {
+        $ip = $this->header('cf-connecting-ip') ?? ($_SERVER['REMOTE_ADDR'] ?? null);
+        return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false ? $ip : null;
+    }
+
     public function header(string $name): ?string
     {
         return $this->headers[strtolower($name)] ?? null;

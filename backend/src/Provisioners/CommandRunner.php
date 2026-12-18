@@ -18,6 +18,8 @@ final class CommandRunner
         'catpanel-account-create',
         'catpanel-account-delete',
         'catpanel-account-passwd',
+        'catpanel-account-suspend',
+        'catpanel-account-unsuspend',
         'catpanel-vhost-add',
         'catpanel-vhost-remove',
         'catpanel-ftp',

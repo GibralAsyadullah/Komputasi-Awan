@@ -6,28 +6,21 @@ namespace App\Controllers;
 
 use App\Config;
 use App\Database;
-use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AccountService;
 use App\Support\Validator;
 
 final class AuthController
 {
-    /** POST /auth/login  { "username": "...", "password": "..." } */
+    /** POST /auth/login  { "username": "...", "password": "..." } — username atau email. */
     public function login(Request $request): Response
     {
-        $username = Validator::string($request->input('username'), 'username', 1, 50);
+        $identifier = Validator::string($request->input('username'), 'username', 1, 190);
         $password = Validator::string($request->input('password'), 'password', 1, 200);
 
         $pdo = Database::connection();
-        $stmt = $pdo->prepare('SELECT id, username, email, role, tenant_id, password_hash FROM users WHERE username = ?');
-        $stmt->execute([$username]);
-        $user = $stmt->fetch();
-
-        // Pesan sama untuk user tidak ada / password salah supaya username tidak bisa ditebak.
-        if ($user === false || !password_verify($password, $user['password_hash'])) {
-            throw new HttpException(401, 'INVALID_CREDENTIALS', 'Username atau password salah');
-        }
+        $user = (new AccountService($pdo))->authenticate($identifier, $password, $request->clientIp());
 
         $token = bin2hex(random_bytes(32));
         $minutes = Config::int('TOKEN_EXPIRE_MINUTES', 60);
@@ -36,8 +29,21 @@ final class AuthController
             ->execute([$user['id'], hash('sha256', $token), $expiresAt]);
         $pdo->prepare('DELETE FROM api_tokens WHERE expires_at < NOW()')->execute();
 
-        unset($user['password_hash']);
         return Response::json(['token' => $token, 'expires_at' => $expiresAt, 'user' => $user]);
+    }
+
+    /** POST /auth/register (publik)  {username, full_name, email, phone, password} */
+    public function register(Request $request): Response
+    {
+        $data = [
+            'username' => Validator::slug($request->input('username'), 'username'),
+            'full_name' => Validator::string($request->input('full_name'), 'full_name', 3, 100),
+            'email' => AccountService::validateEmail($request->input('email')),
+            'phone' => AccountService::validatePhone($request->input('phone')),
+            'password' => AccountService::validatePassword($request->input('password')),
+        ];
+        $user = (new AccountService(Database::connection()))->register($data, $request->clientIp());
+        return Response::json(['data' => $user], 201);
     }
 
     /** POST /auth/logout */
@@ -52,5 +58,29 @@ final class AuthController
     public function me(Request $request): Response
     {
         return Response::json(['user' => $request->user]);
+    }
+
+    /** PATCH /auth/me  {full_name, email, phone} */
+    public function updateProfile(Request $request): Response
+    {
+        $user = (new AccountService(Database::connection()))->updateProfile(
+            (int) $request->user['id'],
+            Validator::string($request->input('full_name'), 'full_name', 3, 100),
+            AccountService::validateEmail($request->input('email')),
+            AccountService::validatePhone($request->input('phone')),
+        );
+        return Response::json(['user' => $user]);
+    }
+
+    /** POST /auth/password  {current_password, new_password} */
+    public function changePassword(Request $request): Response
+    {
+        (new AccountService(Database::connection()))->changePassword(
+            (int) $request->user['id'],
+            Validator::string($request->input('current_password'), 'current_password', 1, 200),
+            AccountService::validatePassword($request->input('new_password'), 'new_password'),
+            hash('sha256', (string) $request->bearerToken()),
+        );
+        return Response::noContent();
     }
 }

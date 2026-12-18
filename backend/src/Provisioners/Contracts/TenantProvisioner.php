@@ -17,6 +17,11 @@ interface TenantProvisioner
 
     public function changePassword(string $slug, string $password): string;
 
+    /** Tangguhkan akun (website, SSH/terminal, dan FTP tidak bisa dipakai; data tetap aman). */
+    public function suspendTenant(string $slug): string;
+
+    public function unsuspendTenant(string $slug): string;
+
     /** @return array{disk_bytes: int|null, processes: int|null} */
     public function usage(string $slug): array;
 }

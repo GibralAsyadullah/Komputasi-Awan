@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Controllers\AuthController;
+use App\Controllers\BillingController;
+use App\Controllers\CustomerController;
 use App\Controllers\DatabaseController;
 use App\Controllers\DnsController;
 use App\Controllers\DomainController;
@@ -10,7 +12,6 @@ use App\Controllers\FileController;
 use App\Controllers\FtpController;
 use App\Controllers\HealthController;
 use App\Controllers\LogController;
-use App\Controllers\OrderController;
 use App\Controllers\PlanController;
 use App\Controllers\ServerController;
 use App\Controllers\ServiceController;
@@ -33,6 +34,9 @@ $r->add('GET', "$v1/plans", [PlanController::class, 'index'], ['auth' => false])
 
 // Auth
 $r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
+$r->add('POST', "$v1/auth/register", [AuthController::class, 'register'], ['auth' => false]);
+$r->add('PATCH', "$v1/auth/me", [AuthController::class, 'updateProfile']);
+$r->add('POST', "$v1/auth/password", [AuthController::class, 'changePassword']);
 $r->add('POST', "$v1/auth/logout", [AuthController::class, 'logout']);
 $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
 
@@ -43,6 +47,9 @@ $r->add('GET', $t, [TenantController::class, 'show'], $own);
 $r->add('PATCH', $t, [TenantController::class, 'update'], ['role' => 'admin']);
 $r->add('DELETE', $t, [TenantController::class, 'destroy'], ['role' => 'admin']);
 $r->add('POST', "$t/reset-password", [TenantController::class, 'resetPassword'], $own);
+$r->add('POST', "$t/suspend", [TenantController::class, 'suspend'], ['role' => 'admin']);
+$r->add('POST', "$t/unsuspend", [TenantController::class, 'unsuspend'], ['role' => 'admin']);
+$r->add('POST', "$t/renew", [BillingController::class, 'renew'], $own);
 $r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 
 // Files
@@ -79,11 +86,21 @@ $r->add('GET', "$t/dns-records", [DnsController::class, 'index'], $own);
 $r->add('POST', "$t/dns-records", [DnsController::class, 'store'], $own);
 $r->add('DELETE', "$t/dns-records/{item}", [DnsController::class, 'destroy'], $own);
 
-// Pemesanan hosting (form publik di Web Official, persetujuan admin)
-$r->add('POST', "$v1/orders", [OrderController::class, 'store'], ['auth' => false]);
-$r->add('GET', "$v1/orders", [OrderController::class, 'index'], ['role' => 'admin']);
-$r->add('POST', "$v1/orders/{id}/approve", [OrderController::class, 'approve'], ['role' => 'admin']);
-$r->add('POST', "$v1/orders/{id}/reject", [OrderController::class, 'reject'], ['role' => 'admin']);
+// Area Klien: pesanan, tagihan, pembayaran manual
+$r->add('GET', "$v1/billing/info", [BillingController::class, 'info']);
+$r->add('GET', "$v1/client/summary", [BillingController::class, 'summary'], ['role' => 'customer']);
+$r->add('POST', "$v1/orders", [BillingController::class, 'order'], ['role' => 'customer']);
+$r->add('GET', "$v1/invoices", [BillingController::class, 'index']);
+$r->add('POST', "$v1/invoices/{id}/payment", [BillingController::class, 'pay'], ['role' => 'customer']);
+$r->add('POST', "$v1/invoices/{id}/cancel", [BillingController::class, 'cancel'], ['role' => 'customer']);
+$r->add('GET', "$v1/invoices/{id}/proof", [BillingController::class, 'proof']);
+$r->add('POST', "$v1/invoices/{id}/confirm", [BillingController::class, 'confirm'], ['role' => 'admin']);
+$r->add('POST', "$v1/invoices/{id}/reject", [BillingController::class, 'reject'], ['role' => 'admin']);
+$r->add('POST', "$v1/invoices/{id}/void", [BillingController::class, 'void'], ['role' => 'admin']);
+
+// Pelanggan (admin)
+$r->add('GET', "$v1/customers", [CustomerController::class, 'index'], ['role' => 'admin']);
+$r->add('POST', "$v1/customers/{id}/reset-password", [CustomerController::class, 'resetPassword'], ['role' => 'admin']);
 
 // Provisioning Logs
 $r->add('GET', "$v1/logs", [LogController::class, 'index']);

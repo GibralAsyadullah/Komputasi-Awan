@@ -52,20 +52,33 @@ final class TenantService
         return (int) $stmt->fetchColumn();
     }
 
+    private const SELECT = "SELECT t.*,
+                  (SELECT COUNT(*) FROM domains d WHERE d.tenant_id = t.id) AS used_domains,
+                  (SELECT COUNT(*) FROM tenant_databases b WHERE b.tenant_id = t.id) AS used_databases,
+                  (SELECT COUNT(*) FROM ftp_accounts f WHERE f.tenant_id = t.id) AS used_ftp,
+                  (SELECT COALESCE(u.full_name, u.username) FROM users u WHERE u.id = t.owner_id) AS owner_name
+                FROM tenants t";
+
     /** @return list<array<string, mixed>> */
     public function all(?int $onlyTenantId = null): array
     {
-        $sql = "SELECT t.*,
-                  (SELECT COUNT(*) FROM domains d WHERE d.tenant_id = t.id) AS used_domains,
-                  (SELECT COUNT(*) FROM tenant_databases b WHERE b.tenant_id = t.id) AS used_databases,
-                  (SELECT COUNT(*) FROM ftp_accounts f WHERE f.tenant_id = t.id) AS used_ftp
-                FROM tenants t";
         if ($onlyTenantId !== null) {
-            $stmt = $this->pdo->prepare("$sql WHERE t.id = ? ORDER BY t.id");
+            $stmt = $this->pdo->prepare(self::SELECT . ' WHERE t.id = ? ORDER BY t.id');
             $stmt->execute([$onlyTenantId]);
             return $stmt->fetchAll();
         }
-        return $this->pdo->query("$sql ORDER BY t.id")->fetchAll();
+        return $this->pdo->query(self::SELECT . ' ORDER BY t.id')->fetchAll();
+    }
+
+    /**
+     * Layanan milik seorang pelanggan (tenants.owner_id) ditambah tautan lama users.tenant_id.
+     * @return list<array<string, mixed>>
+     */
+    public function forUser(int $userId, ?int $legacyTenantId = null): array
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . ' WHERE t.owner_id = ? OR t.id = ? ORDER BY t.id');
+        $stmt->execute([$userId, $legacyTenantId ?? 0]);
+        return $stmt->fetchAll();
     }
 
     /** @return array<string, mixed> */
@@ -79,7 +92,7 @@ final class TenantService
     }
 
     /**
-     * @param array{name: string, slug: string, plan: string} $data
+     * @param array{name: string, slug: string, plan: string, owner_id?: ?int, expires_at?: ?string} $data
      * @return array<string, mixed> data tenant + password Linux (ditampilkan sekali)
      */
     public function create(int $userId, array $data): array
@@ -92,10 +105,11 @@ final class TenantService
         }
 
         $stmt = $this->pdo->prepare(
-            "INSERT INTO tenants (name, slug, plan, disk_mb, max_domains, max_databases, max_ftp, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'provisioning')"
+            "INSERT INTO tenants (name, slug, owner_id, plan, disk_mb, max_domains, max_databases, max_ftp, expires_at, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'provisioning')"
         );
-        $stmt->execute([$data['name'], $data['slug'], $data['plan'], $plan['disk_mb'], $plan['max_domains'], $plan['max_databases'], $plan['max_ftp']]);
+        $stmt->execute([$data['name'], $data['slug'], $data['owner_id'] ?? null, $data['plan'], $plan['disk_mb'], $plan['max_domains'],
+            $plan['max_databases'], $plan['max_ftp'], $data['expires_at'] ?? null]);
         $tenantId = (int) $this->pdo->lastInsertId();
 
         $password = DatabaseService::generatePassword();
@@ -189,6 +203,83 @@ final class TenantService
         }
         $this->pdo->prepare('DELETE FROM tenants WHERE id = ?')->execute([$tenantId]);
         $this->logger->success($logId, implode("\n", $notes));
+    }
+
+    /** Tangguhkan layanan. $userId null = proses otomatis (jadwal harian). */
+    public function suspend(?int $userId, int $tenantId): array
+    {
+        $tenant = $this->find($tenantId);
+        if ($tenant['status'] === 'suspended') {
+            return $tenant;
+        }
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.suspend', $tenant['slug']);
+        try {
+            $output = $this->provisioner->suspendTenant($tenant['slug']);
+        } catch (ProvisionException $e) {
+            $this->logger->fail($logId, $e->getMessage());
+            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menangguhkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
+        }
+        $this->setStatus($tenantId, 'suspended');
+        $this->logger->success($logId, $output);
+        return $this->find($tenantId);
+    }
+
+    public function unsuspend(?int $userId, int $tenantId): array
+    {
+        $tenant = $this->find($tenantId);
+        if ($tenant['status'] !== 'suspended') {
+            return $tenant;
+        }
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.unsuspend', $tenant['slug']);
+        try {
+            $output = $this->provisioner->unsuspendTenant($tenant['slug']);
+        } catch (ProvisionException $e) {
+            $this->logger->fail($logId, $e->getMessage());
+            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengaktifkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
+        }
+        $this->setStatus($tenantId, 'active');
+        $this->logger->success($logId, $output);
+        return $this->find($tenantId);
+    }
+
+    /**
+     * Perpanjang masa aktif: dihitung dari tanggal berakhir (atau hari ini bila sudah lewat),
+     * lalu layanan yang ditangguhkan diaktifkan kembali.
+     */
+    public function extend(?int $userId, int $tenantId, int $months): array
+    {
+        $tenant = $this->find($tenantId);
+        $today = new \DateTimeImmutable('today');
+        $base = $tenant['expires_at'] !== null ? new \DateTimeImmutable((string) $tenant['expires_at']) : $today;
+        if ($base < $today) {
+            $base = $today;
+        }
+        $newExpiry = $base->modify("+$months months")->format('Y-m-d');
+        $this->pdo->prepare('UPDATE tenants SET expires_at = ? WHERE id = ?')->execute([$newExpiry, $tenantId]);
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.extend', $tenant['slug']);
+        $this->logger->success($logId, "masa aktif diperpanjang $months bulan → $newExpiry");
+        return $this->unsuspend($userId, $tenantId);
+    }
+
+    /**
+     * Tangguhkan layanan yang lewat masa aktif + masa tenggang. Dipanggil jadwal harian.
+     * @return list<string> slug yang ditangguhkan
+     */
+    public function suspendExpired(int $graceDays): array
+    {
+        $limit = (new \DateTimeImmutable('today'))->modify("-$graceDays days")->format('Y-m-d');
+        $stmt = $this->pdo->prepare("SELECT id, slug FROM tenants WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?");
+        $stmt->execute([$limit]);
+        $done = [];
+        foreach ($stmt->fetchAll() as $row) {
+            try {
+                $this->suspend(null, (int) $row['id']);
+                $done[] = $row['slug'];
+            } catch (HttpException) {
+                // dicatat di provisioning_logs; lanjut ke akun berikutnya
+            }
+        }
+        return $done;
     }
 
     private function setStatus(int $tenantId, string $status): void

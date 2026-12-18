@@ -17,9 +17,10 @@ final class LogController
         $where = [];
         $params = [];
 
-        // Customer hanya boleh melihat log tenant miliknya.
+        // Customer hanya boleh melihat log layanan miliknya.
         if ($request->user['role'] !== 'admin') {
-            $where[] = 'l.tenant_id = ?';
+            $where[] = 'l.tenant_id IN (SELECT id FROM tenants WHERE owner_id = ? OR id = ?)';
+            $params[] = (int) $request->user['id'];
             $params[] = (int) ($request->user['tenant_id'] ?? 0);
         } elseif (($request->query['tenant_id'] ?? '') !== '') {
             $where[] = 'l.tenant_id = ?';
