@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Backup harian CatPanel. Dijalankan di Ubuntu Host (cron /etc/cron.d/catpanel-backup, 02:30).
+#
+# Isi backup (satu folder per hari di /var/backups/catpanel/):
+#   db.sql.gz       semua database MariaDB (panel + database pelanggan + akun/hak DB)
+#   files.tar.gz    /home/<akun> semua akun hosting terdaftar (tanpa logs & tmp), konfigurasi OpenLiteSpeed, /etc/catpanel,
+#                   .env panel, bukti pembayaran, akun FTP, kredensial Tahap 1.1, config phpMyAdmin
+#   SHA256SUMS, info.txt
+# Tambahan: tiap hari Minggu dibuat snapshot LXD "auto-YYYYMMDD" (disimpan SNAP_KEEP terbaru).
+#
+# Pemakaian:  sudo catpanel-backup           (di host)
+#             CONTAINER=local ./catpanel-backup   (dijalankan DI DALAM container / uji)
+# Variabel:   CONTAINER=hosting-server  BACKUP_ROOT=/var/backups/catpanel  KEEP=7  SNAP_KEEP=4  BACKUP_USER=cat-server
+#
+# PERHATIAN: folder backup berisi kredensial. Izinnya 700 (hanya BACKUP_USER/root). Backup di disk yang sama
+# TIDAK melindungi dari kerusakan disk: salin berkala ke laptop/flashdisk (lihat docs/backup.md).
+set -euo pipefail
+umask 077
+
+CONTAINER=${CONTAINER:-hosting-server}
+BACKUP_ROOT=${BACKUP_ROOT:-/var/backups/catpanel}
+KEEP=${KEEP:-7}
+SNAP_KEEP=${SNAP_KEEP:-4}
+BACKUP_USER=${BACKUP_USER:-cat-server}
+MIN_FREE_MB=${MIN_FREE_MB:-1024}
+
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+die() { log "GAGAL: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "jalankan sebagai root (sudo catpanel-backup)"
+[[ $KEEP =~ ^[0-9]+$ && $KEEP -ge 1 ]] || die "KEEP harus angka >= 1"
+
+exec 9>/run/catpanel-backup.lock
+flock -n 9 || die "backup lain sedang berjalan"
+
+in_container() {
+  if [[ $CONTAINER == local ]]; then "$@"; else lxc exec "$CONTAINER" -- "$@"; fi
+}
+if [[ $CONTAINER != local ]]; then
+  command -v lxc >/dev/null || die "perintah lxc tidak ditemukan (jalankan di host, atau CONTAINER=local di dalam container)"
+  lxc info "$CONTAINER" >/dev/null 2>&1 || die "container '$CONTAINER' tidak ditemukan"
+fi
+
+install -d -m 700 "$BACKUP_ROOT"
+free_mb=$(df --output=avail -BM "$BACKUP_ROOT" | tail -n 1 | tr -dc '0-9')
+[[ ${free_mb:-0} -ge $MIN_FREE_MB ]] || die "ruang disk tersisa ${free_mb} MB (< ${MIN_FREE_MB} MB)"
+
+stamp=$(date +%Y-%m-%d_%H%M)
+dir=$BACKUP_ROOT/$stamp
+mkdir "$dir" || die "folder $dir sudah ada (tunggu semenit lalu ulangi)"
+trap 'rc=$?; if [[ $rc -ne 0 ]]; then log "GAGAL (kode $rc), folder $dir dihapus"; rm -rf -- "${dir:?}"; fi' EXIT
+
+log "== backup mulai → $dir"
+
+# 1. Database
+log "1/4 dump database"
+in_container sh -c 'if command -v mariadb-dump >/dev/null; then D=mariadb-dump; else D=mysqldump; fi
+  "$D" --all-databases --single-transaction --routines --events --quick' | gzip -9 > "$dir/db.sql.gz"
+
+# 2. File & konfigurasi (hanya path yang ada)
+log "2/4 arsip file & konfigurasi"
+rc=0
+in_container sh -c 'cd / && set --
+  # hanya folder akun hosting yang terdaftar di panel (bukan seluruh /home)
+  for a in etc/catpanel/accounts/*; do [ -f "$a" ] && [ -d "home/$(basename "$a")" ] && set -- "$@" "home/$(basename "$a")"; done
+  for p in etc/catpanel etc/sudoers.d/catpanel etc/cron.d/catpanel usr/local/lsws/conf etc/pure-ftpd \
+           var/www/CatPanel-app/.env var/www/CatPanel-app/backend/storage var/www/phpmyadmin/config.inc.php \
+           root/kredensial-database.txt root/kredensial-ftp.txt; do
+    [ -e "$p" ] && set -- "$@" "$p"
+  done
+  tar --exclude="home/*/logs" --exclude="home/*/tmp" -czf - "$@"' > "$dir/files.tar.gz" || rc=$?
+[[ $rc -le 1 ]] || die "pembuatan arsip file gagal (kode $rc)"   # 1 = ada file berubah saat dibaca (wajar)
+
+# 3. Verifikasi
+log "3/4 verifikasi"
+gzip -t "$dir/db.sql.gz" || die "db.sql.gz rusak"
+[[ $(gzip -dc "$dir/db.sql.gz" | tail -n 1) == *"Dump completed"* ]] || die "dump database tidak lengkap"
+tar -tzf "$dir/files.tar.gz" >/dev/null || die "files.tar.gz rusak"
+(cd "$dir" && sha256sum db.sql.gz files.tar.gz > SHA256SUMS)
+{
+  echo "waktu     : $(date '+%Y-%m-%d %H:%M:%S %Z')"
+  echo "container : $CONTAINER"
+  echo "db.sql.gz : $(du -h "$dir/db.sql.gz" | cut -f1)"
+  echo "files     : $(du -h "$dir/files.tar.gz" | cut -f1)"
+} > "$dir/info.txt"
+ln -sfn "$stamp" "$BACKUP_ROOT/latest"
+
+# 4. Rotasi + snapshot mingguan + kepemilikan
+log "4/4 rotasi (simpan $KEEP terbaru)"
+mapfile -t all < <(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}' -printf '%f\n' | sort)
+if (( ${#all[@]} > KEEP )); then
+  for old in "${all[@]:0:${#all[@]}-KEEP}"; do
+    log "hapus backup lama $old"
+    rm -rf -- "${BACKUP_ROOT:?}/${old:?}"
+  done
+fi
+
+if [[ $CONTAINER != local && $(date +%u) == 7 ]]; then
+  snap="auto-$(date +%Y%m%d)"
+  if lxc info "$CONTAINER" | grep -q " $snap "; then :; else lxc snapshot "$CONTAINER" "$snap" && log "snapshot LXD $snap dibuat"; fi
+  mapfile -t snaps < <(lxc info "$CONTAINER" | grep -o 'auto-[0-9]\{8\}' | sort -u)
+  if (( ${#snaps[@]} > SNAP_KEEP )); then
+    for old in "${snaps[@]:0:${#snaps[@]}-SNAP_KEEP}"; do
+      lxc delete "$CONTAINER/$old" && log "snapshot lama $old dihapus"
+    done
+  fi
+fi
+
+if id "$BACKUP_USER" &>/dev/null; then chown -R "$BACKUP_USER":"$BACKUP_USER" "$BACKUP_ROOT"; fi
+trap - EXIT
+log "== selesai: $(cat "$dir/info.txt" | tr '\n' ' ')"

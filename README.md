@@ -7,6 +7,7 @@ di 1 PC server (i5 gen 4, 8 GB RAM, 128 GB SSD).
 - Panduan tim & aturan kode: [CLAUDE.md](CLAUDE.md)
 - Setup PC server: [docs/setup-server.md](docs/setup-server.md)
 - Jalankan backend di laptop: [docs/menjalankan-backend-lokal.md](docs/menjalankan-backend-lokal.md)
+- Backup & pemulihan: [docs/backup.md](docs/backup.md)
 
 Isi repo:
 - `backend/` REST API (PHP native): tenant, files, domain, DNS, database, service stack, FTP, provisioning logs

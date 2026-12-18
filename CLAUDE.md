@@ -129,6 +129,7 @@ Komputasi-Awan/
 │   │   ├── catpanel-service          status | restart <service>
 │   │   └── catpanel-usage            <user>
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
+├── server/host/                 # dijalankan di UBUNTU HOST: catpanel-backup, install-backup.sh, lxd-preseed.yaml
 ├── web-official/                # company profile + price list → public_html user1 (server/deploy-web-official.sh)
 ├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
@@ -281,6 +282,7 @@ bash -n server/sbin/* server/lib/common.sh server/install-panel.sh
 
 # Setelah git pull di server: bash server/install-panel.sh panel.domainanda.my.id   (menjalankan migrasi, cron harian, sudoers)
 # Isi rekening pembayaran di /var/www/CatPanel-app/.env: BILLING_BANK, BILLING_ACCOUNT_NO, BILLING_ACCOUNT_NAME
+# Backup (di host, bukan container): sudo bash server/host/install-backup.sh --run   (lihat docs/backup.md)
 # Uji jadwal masa aktif manual: runuser -u catpanel -- php /var/www/CatPanel-app/backend/scripts/check-expiry.php
 
 # Di laptop (docs/menjalankan-backend-lokal.md)
@@ -318,7 +320,7 @@ composer install && vendor/bin/phpunit
    rute apex/www/`*` → :80, `panel` → :8080, `term` → :7681; diuji dari HP data seluler.
 3. ✅ **Tahap 2.0** — CatPanel terpasang (`install-panel.sh`), live di `https://panel.cat-server.my.id`.
 4. ✅ **Pilar 4** Web Official + price list + Area Klien (daftar, pesan, bayar, perpanjang) · ⏳ **Pilar 1** klien nyata · ⏳ **Pilar 3** HAKI.
-5. ⏳ **Always-on** (BIOS restore on power loss, backup rutin) · **Call Center** + SOP.
+5. ✅ **Backup harian** (db + file + snapshot mingguan, `docs/backup.md`) · ⏳ **Always-on** (BIOS restore on power loss) · **Call Center** + SOP.
 6. Opsional: Tahap 3.0 VPS, suspend akun, backup otomatis, impersonate user.
 
 ---
