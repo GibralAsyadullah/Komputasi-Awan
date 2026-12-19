@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Logo Cat-Server">
+  <defs>
+    <clipPath id="head"><ellipse cx="32" cy="38" rx="23" ry="20"/></clipPath>
+  </defs>
+  <!-- garis tepi terang (terlihat di latar gelap) -->
+  <g fill="#8b7fae" stroke="#8b7fae" stroke-width="5.2" stroke-linejoin="round">
+    <path d="M9.5 31 12 7l17 11z"/><path d="M54.5 31 52 7 35 18z"/><ellipse cx="32" cy="38" rx="23" ry="20" stroke-width="2.4"/>
+  </g>
+  <!-- telinga -->
+  <path d="M9.5 31 12 7l17 11z" fill="#1f1b2e" stroke="#1f1b2e" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M54.5 31 52 7 35 18z" fill="#1f1b2e" stroke="#1f1b2e" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M15 24l.9-9 7.6 5.2z" fill="#e0889f"/>
+  <path d="M49 24l-.9-9-7.6 5.2z" fill="#e0889f"/>
+  <!-- kepala + topeng putih separuh wajah -->
+  <ellipse cx="32" cy="38" rx="23" ry="20" fill="#1f1b2e"/>
+  <g clip-path="url(#head)"><path d="M33 14c9 2 22 8 22 24v26H30c4-6 5-12 3-20-1-5-2-12 0-18z" fill="#fff"/></g>
+  <!-- mata -->
+  <ellipse cx="22.5" cy="37" rx="5" ry="5.6" fill="#d2dc4c"/><ellipse cx="22.5" cy="37.4" rx="2.3" ry="3.4" fill="#120d17"/><circle cx="21" cy="35" r="1.1" fill="#fff"/>
+  <ellipse cx="41.5" cy="37" rx="5.2" ry="5.8" fill="#d2dc4c" stroke="#1f1b2e" stroke-width="1"/><ellipse cx="41.5" cy="37.4" rx="2.4" ry="3.5" fill="#120d17"/><circle cx="40" cy="35" r="1.1" fill="#fff"/>
+  <!-- hidung + kalung -->
+  <path d="M30 46.5h4l-2 2.4z" fill="#c9728a"/>
+  <path d="M14 52q18 7 36 0" fill="none" stroke="#e0434f" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="57" r="2.6" fill="#e6b04a"/>
+</svg>

@@ -134,7 +134,7 @@ Komputasi-Awan/
 │   ├── src/mascot.js, build-mascot.sh, assets/mascot.js (hasil build, di-commit), assets/mascot.glb (opsional) → maskot 3D Three.js, lihat docs/maskot-3d.md
 ├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
-│   └── assets/                  # app.css, app.js
+│   └── assets/                  # app.css, app.js, logo.svg, mascot.webp (gambar maskot dirender dari web-official/assets/mascot.glb)
 └── backend/                     # → /var/www/CatPanel-app/backend (di LUAR document root)
     ├── public/index.php         # front controller (dipanggil /var/www/CatPanel/api/index.php)
     ├── src/

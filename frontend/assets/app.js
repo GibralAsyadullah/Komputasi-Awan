@@ -114,6 +114,10 @@ const promptDialog = (opts) => dialog(opts);
 
 /** Ikon garis sederhana (SVG dibuat lewat DOM, bukan innerHTML). */
 const ICONS = {
+  check: 'M20 6 9 17l-5-5',
+  cpu: 'M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M6 6h12v12H6zM10 10h4v4h-4z',
+  memory: 'M2 8h20v8H2zM6 8v8M10 8v8M14 8v8M18 8v8M4 16v3M20 16v3',
+  disk: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   home: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   dashboard: 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z',
   order: 'M6 2h12l2 4v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 6h16M9 10a3 3 0 0 0 6 0',
@@ -442,11 +446,21 @@ function passwordField(name, autocomplete, label = 'Password') {
 
 function authShell(...children) {
   const site = location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null;
-  return h('main', { class: 'login' }, h('div', { class: 'login-card' },
-    h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
-      h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
-    ...children,
-    site ? h('p', { class: 'small muted center' }, h('a', { href: site }, '← Kembali ke website')) : null));
+  const point = (text) => h('li', {}, icon('check', 'ico'), text);
+  return h('main', { class: 'login' },
+    h('aside', { class: 'login-side' },
+      h('div', { class: 'brand light' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 44, height: 44 }),
+        h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Panel hosting Cat-Server'))),
+      h('div', { class: 'side-copy' },
+        h('h2', {}, 'Kelola hosting Anda dalam satu tempat'),
+        h('p', {}, 'Website, domain, database, dan tagihan, semuanya dari satu panel.'),
+        h('ul', {}, point('File Manager, domain, database, dan FTP'), point('Tagihan dan perpanjangan otomatis'), point('Terisolasi per akun, dicadangkan setiap hari'))),
+      h('div', { class: 'side-art', 'aria-hidden': 'true' }, h('img', { src: 'assets/mascot.webp', alt: '', width: 300, height: 407 }))),
+    h('div', { class: 'login-main' }, h('div', { class: 'login-card' },
+      h('div', { class: 'brand' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 38, height: 38 }),
+        h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
+      ...children,
+      site ? h('p', { class: 'small muted center' }, h('a', { href: site }, '← Kembali ke website')) : null)));
 }
 
 function renderLogin() {
@@ -561,7 +575,7 @@ function renderLayout() {
 
   const layout = h('div', { class: 'layout' },
     h('nav', { class: 'sidebar', id: 'sidebar', 'aria-label': 'Menu utama' },
-      h('div', { class: 'brand' }, h('div', { class: 'brand-logo', 'aria-hidden': 'true' }, 'C'),
+      h('div', { class: 'brand' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 38, height: 38 }),
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Cat-Server Hosting'))),
       nav,
       h('div', { class: 'side-info' },
@@ -695,7 +709,8 @@ async function renderDashboard() {
     isAdmin() ? api('GET', '/reports/revenue?months=6').then((r) => r.data) : Promise.resolve(null),
   ]);
 
-  const stat = (label, value, pct, note) => h('div', { class: 'card' },
+  const stat = (label, value, pct, note, ico) => h('div', { class: 'card stat-card' },
+    ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, icon(ico)) : null,
     h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value),
     pct === null ? null : (() => { const s = h('span'); s.style.width = `${Math.min(100, Math.max(0, pct))}%`; return h('div', { class: 'bar' }, s); })(),
     h('div', { class: 'small muted' }, note));
@@ -704,24 +719,30 @@ async function renderDashboard() {
   if (server) {
     const mem = server.memory; const disk = server.disk;
     const load = server.load_average?.[0];
-    stats.push(stat('Pelanggan', `${customers.length}`, null, `${server.counts.tenants} akun hosting · ${server.counts.domains} domain`));
-    stats.push(stat('Perlu diverifikasi', `${verifying.length}`, null, verifying.length ? 'pembayaran menunggu konfirmasi' : 'tidak ada antrean'));
-    stats.push(stat('Beban CPU (1 menit)', load ?? '—', load !== undefined && server.cpu_count ? (load / server.cpu_count) * 100 : null, `${server.cpu_count ?? '?'} thread · ${server.os}`));
+    stats.push(stat('Pelanggan', `${customers.length}`, null, `${server.counts.tenants} akun hosting · ${server.counts.domains} domain`, 'customers'));
+    stats.push(stat('Perlu diverifikasi', `${verifying.length}`, null, verifying.length ? 'pembayaran menunggu konfirmasi' : 'tidak ada antrean', 'billing'));
+    stats.push(stat('Beban CPU (1 menit)', load ?? '—', load !== undefined && server.cpu_count ? (load / server.cpu_count) * 100 : null, `${server.cpu_count ?? '?'} thread · ${server.os}`, 'cpu'));
     stats.push(stat('RAM terpakai', mem ? `${fmtBytes(mem.total_bytes - mem.available_bytes)} / ${fmtBytes(mem.total_bytes)}` : '—',
-      mem ? ((mem.total_bytes - mem.available_bytes) / mem.total_bytes) * 100 : null, mem ? 'dari /proc/meminfo' : 'tidak tersedia di sistem ini'));
+      mem ? ((mem.total_bytes - mem.available_bytes) / mem.total_bytes) * 100 : null, mem ? 'dari /proc/meminfo' : 'tidak tersedia di sistem ini', 'memory'));
     stats.push(stat('Disk terpakai', disk.total_bytes ? `${fmtBytes(disk.total_bytes - disk.free_bytes)} / ${fmtBytes(disk.total_bytes)}` : '—',
-      disk.total_bytes ? ((disk.total_bytes - disk.free_bytes) / disk.total_bytes) * 100 : null, disk.path));
+      disk.total_bytes ? ((disk.total_bytes - disk.free_bytes) / disk.total_bytes) * 100 : null, disk.path, 'disk'));
   } else {
     const t = currentTenant();
     if (t) {
-      stats.push(stat('Akun', t.name, null, `${t.slug} · ${planLabel(t.plan)}`));
+      stats.push(stat('Akun', t.name, null, `${t.slug} · ${planLabel(t.plan)}`, 'tenants'));
       stats.push(stat('Domain', `${t.used_domains} / ${t.max_domains}`, (t.used_domains / t.max_domains) * 100, 'batas paket'));
       stats.push(stat('Database', `${t.used_databases} / ${t.max_databases}`, (t.used_databases / t.max_databases) * 100, 'batas paket'));
       stats.push(stat('Kuota disk', fmtBytes(t.disk_mb * 1048576), null, 'kuota FTP (Pure-FTPd -N)'));
     }
   }
 
+  const hello = server ? welcome(`Halo, ${store.user.full_name || store.user.username} 👋`,
+    verifying.length ? `${verifying.length} pembayaran menunggu verifikasi Anda. ${customers.length} pelanggan, ${server.counts.tenants} akun hosting.`
+      : `Semua tenang: tidak ada pembayaran yang menunggu. ${customers.length} pelanggan, ${server.counts.tenants} akun hosting.`,
+    h('button', { class: 'btn light', onclick: () => { location.hash = 'billing'; } }, verifying.length ? 'Verifikasi pembayaran' : 'Buka tagihan'),
+    h('button', { class: 'btn ghost-light', onclick: () => { location.hash = 'tenants'; } }, 'Akun hosting')) : null;
   return h('div', { class: 'stack' },
+    hello,
     h('div', { class: 'grid' }, stats),
     subs ? subscriptionsCard(subs) : null,
     revenue ? revenueCard(revenue) : null,
@@ -740,8 +761,16 @@ async function renderDashboard() {
 
 // ---------------------------------------------------------------- Area Klien (pelanggan)
 
+/** Banner sambutan berisi maskot (admin: ringkasan operasional, pelanggan: sapaan). */
+function welcome(title, text, ...actions) {
+  return h('section', { class: 'welcome' },
+    h('div', { class: 'welcome-body' }, h('h2', {}, title), h('p', {}, text), actions.length ? h('div', { class: 'actions' }, actions) : null),
+    h('img', { class: 'welcome-art', src: 'assets/mascot.webp', alt: '', width: 124, height: 168, 'aria-hidden': 'true' }));
+}
+
 const copyText = (text) => navigator.clipboard?.writeText(text).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin', 'fail'));
-const statCard = (label, value, note, onclick) => h(onclick ? 'button' : 'div', { class: `card stat${onclick ? ' clickable' : ''}`, onclick },
+const statCard = (label, value, note, onclick, ico) => h(onclick ? 'button' : 'div', { class: `card stat stat-card${onclick ? ' clickable' : ''}`, onclick },
+  ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, icon(ico)) : null,
   h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), h('div', { class: 'small muted' }, note));
 
 async function renderClientHome() {
@@ -778,13 +807,16 @@ async function renderClientHome() {
       h('div', {}, h('b', {}, title), h('div', { class: 'small muted' }, text)),
       i === current ? h('button', { class: 'btn sm primary', onclick: go }, 'Mulai') : null)))) : null;
   return h('div', { class: 'stack' },
-    h('div', {}, h('h2', { class: 'greet' }, `Halo, ${u.full_name || u.username} 👋`)),
+    welcome(`Halo, ${u.full_name || u.username} 👋`,
+      store.tenants.length ? 'Kelola website, domain, dan tagihan layanan hosting Anda dari sini.' : 'Selamat datang di Cat-Server. Pesan layanan pertama Anda dan website bisa online hari ini.',
+      h('button', { class: 'btn light', onclick: () => { location.hash = 'order'; } }, '+ Pesan layanan'),
+      h('button', { class: 'btn ghost-light', onclick: () => { location.hash = 'billing'; } }, 'Lihat tagihan')),
     alerts.length ? h('div', { class: 'stack tight' }, alerts) : null,
     onboarding,
     h('div', { class: 'grid' },
-      statCard('Layanan aktif', `${s.services.active}`, s.services.suspended ? `${s.services.suspended} ditangguhkan` : `dari ${s.services.total} layanan`, () => { location.hash = 'services'; }),
-      statCard('Domain', `${s.domains}`, 'terpasang di layanan Anda', () => { location.hash = 'services'; }),
-      statCard('Tagihan belum dibayar', s.unpaid.count ? idr(s.unpaid.total) : 'Lunas', s.unpaid.count ? `${s.unpaid.count} tagihan` : 'Tidak ada tagihan', () => { location.hash = 'billing'; })),
+      statCard('Layanan aktif', `${s.services.active}`, s.services.suspended ? `${s.services.suspended} ditangguhkan` : `dari ${s.services.total} layanan`, () => { location.hash = 'services'; }, 'tenants'),
+      statCard('Domain', `${s.domains}`, 'terpasang di layanan Anda', () => { location.hash = 'services'; }, 'domains'),
+      statCard('Tagihan belum dibayar', s.unpaid.count ? idr(s.unpaid.total) : 'Lunas', s.unpaid.count ? `${s.unpaid.count} tagihan` : 'Tidak ada tagihan', () => { location.hash = 'billing'; }, 'billing')),
     h('section', { class: 'card flush' },
       h('div', { class: 'card-head' }, h('h2', {}, 'Layanan saya'),
         h('button', { class: 'btn sm primary', onclick: () => { location.hash = 'order'; } }, '+ Pesan layanan')),
