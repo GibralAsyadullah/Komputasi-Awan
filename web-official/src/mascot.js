@@ -150,7 +150,7 @@ function fitModel(model) {
   const size = box.getSize(new Vector3()); const center = box.getCenter(new Vector3());
   const k = 3.7 / Math.max(size.y, size.x * 1.2, 0.001);
   model.scale.multiplyScalar(k);
-  model.position.sub(center.multiplyScalar(k)); model.position.y -= 0.35;
+  model.position.sub(center.multiplyScalar(k)); model.position.y -= 0.5;
 }
 
 export async function startMascot(container) {

@@ -8,7 +8,7 @@ mengikuti kursor/jari, dan melompat saat diklik. Semua berjalan di browser, tanp
 |--------|-----|
 | `web-official/src/mascot.js` | Sumber: kucing bawaan (dibuat dari bentuk dasar) + pemuat model `.glb` |
 | `web-official/assets/mascot.js` | Hasil build (Three.js + sumber di atas jadi satu file, ±590 KB, ±150 KB terkompresi). **Di-commit.** |
-| `web-official/assets/mascot.glb` | **Opsional.** Bila ada, dipakai menggantikan kucing bawaan |
+| `web-official/assets/mascot.glb` | Model Tripo (kucing hitam bertopeng putih, ±14.700 segitiga, ±1 MB). Bila file ini dihapus, dipakai kucing bawaan |
 | `web-official/build-mascot.sh` | Membangun `assets/mascot.js` (butuh Node.js 18+, tidak perlu di server) |
 | `web-official/assets/THIRD-PARTY.txt` | Lisensi MIT Three.js |
 
