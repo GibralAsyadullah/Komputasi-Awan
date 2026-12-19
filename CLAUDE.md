@@ -151,7 +151,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
-    ├── migrations/              # 001 … 011_client_area.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -172,12 +172,14 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Auth | `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
+| | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan) atau `{plan}` (admin) | `tenants` |
 | | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
 | Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
 | Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
 | QRIS | `GET /billing/qris` (gambar, semua user login), `POST /billing/qris` (multipart `qris`) dan `DELETE /billing/qris` (admin) | gambar disimpan di `backend/storage/proofs/qris.<ext>` (tidak di repo) |
-| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
+| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `PATCH /customers/{id}` `{admin_note}` (catatan internal), `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
+| Laporan | `GET /reports/revenue?months=` (pendapatan per bulan), `GET /invoices/export?status=&from=&to=` (CSV Excel; sel berawalan `= + - @` dinetralkan) — admin | `invoices` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
 | Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |
@@ -207,7 +209,7 @@ yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) 
 ## 6. Skema Database Panel (`catpanel_core`)
 
 ```
-users             (id, username, full_name, email, phone, password_hash, role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
+users             (id, username, full_name, email, phone, admin_note NULL, password_hash, role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
 api_tokens        (id, user_id, token_hash, expires_at, created_at)
 tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases, max_ftp, status [provisioning|active|suspended|failed], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)

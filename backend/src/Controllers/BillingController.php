@@ -57,6 +57,31 @@ final class BillingController
         )]);
     }
 
+    /** GET /reports/revenue?months=12 (admin) — pendapatan per bulan. */
+    public function revenue(Request $request): Response
+    {
+        $months = (int) ($request->query['months'] ?? 12);
+        return Response::json(['data' => $this->service()->revenueReport($months)]);
+    }
+
+    /** GET /invoices/export?status=&from=YYYY-MM-DD&to=YYYY-MM-DD (admin) — CSV untuk Excel. */
+    public function export(Request $request): Response
+    {
+        $status = ($request->query['status'] ?? '') === '' ? null
+            : Validator::oneOf($request->query['status'], 'status', ['unpaid', 'verifying', 'paid', 'cancelled']);
+        $date = static function (mixed $v, string $field): ?string {
+            if ($v === null || $v === '') {
+                return null;
+            }
+            if (!is_string($v) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) !== 1 || !checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4))) {
+                throw new HttpException(422, 'VALIDATION_ERROR', "$field harus berformat YYYY-MM-DD", ['field' => $field]);
+            }
+            return $v;
+        };
+        $csv = $this->service()->exportCsv($status, $date($request->query['from'] ?? null, 'from'), $date($request->query['to'] ?? null, 'to'));
+        return Response::csv($csv, 'tagihan-catpanel-' . date('Ymd') . '.csv');
+    }
+
     /** GET /invoices?status= — admin: semua, pelanggan: miliknya. */
     public function index(Request $request): Response
     {

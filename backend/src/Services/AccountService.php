@@ -135,7 +135,7 @@ final class AccountService
     public function customers(): array
     {
         return $this->pdo->query(
-            "SELECT u.id, u.username, u.full_name, u.email, u.phone, u.created_at,
+            "SELECT u.id, u.username, u.full_name, u.email, u.phone, u.admin_note, u.created_at,
                     (SELECT COUNT(*) FROM tenants t WHERE t.owner_id = u.id) AS services,
                     (SELECT COUNT(*) FROM invoices i WHERE i.user_id = u.id AND i.status IN ('unpaid', 'verifying')) AS open_invoices
              FROM users u WHERE u.role = 'customer' ORDER BY u.id DESC"
@@ -159,6 +159,16 @@ final class AccountService
             throw new HttpException(409, 'HAS_SERVICES', "Pelanggan masih memiliki $services akun hosting. Hapus akun hostingnya dulu di menu Akun Hosting.");
         }
         return $user;
+    }
+
+    /** Simpan catatan internal admin tentang pelanggan (kosong = hapus catatan). */
+    public function setAdminNote(int $userId, ?string $note): void
+    {
+        $user = $this->findUser($userId);
+        if ($user['role'] !== 'customer') {
+            throw new HttpException(422, 'NOT_A_CUSTOMER', 'Catatan hanya untuk akun pelanggan');
+        }
+        $this->pdo->prepare('UPDATE users SET admin_note = ? WHERE id = ?')->execute([$note === null || trim($note) === '' ? null : trim($note), $userId]);
     }
 
     /** Hapus login pelanggan (token ikut terhapus). Panggil setelah assertDeletableCustomer. */

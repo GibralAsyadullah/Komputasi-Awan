@@ -290,6 +290,82 @@ final class BillingService
         return $this->close($row, 'cancelled', $note, $adminId);
     }
 
+    // ------------------------------------------------------------------ laporan (admin)
+
+    /**
+     * Pendapatan per bulan (tagihan lunas) untuk $months bulan terakhir, bulan ini terakhir.
+     * @return array{months: list<array<string, mixed>>, summary: array<string, int>}
+     */
+    public function revenueReport(int $months): array
+    {
+        $months = max(1, min(24, $months));
+        $first = (new \DateTimeImmutable('first day of this month'))->modify('-' . ($months - 1) . ' months');
+        $buckets = [];
+        for ($i = 0; $i < $months; $i++) {
+            $key = $first->modify("+$i months")->format('Y-m');
+            $buckets[$key] = ['month' => $key, 'paid_count' => 0, 'total' => 0, 'new' => 0, 'renewal' => 0];
+        }
+        $stmt = $this->pdo->prepare("SELECT paid_at, amount, kind FROM invoices WHERE status = 'paid' AND paid_at >= ?");
+        $stmt->execute([$first->format('Y-m-d 00:00:00')]);
+        foreach ($stmt->fetchAll() as $row) {
+            $key = substr((string) $row['paid_at'], 0, 7);
+            if (!isset($buckets[$key])) {
+                continue;
+            }
+            $buckets[$key]['paid_count']++;
+            $buckets[$key]['total'] += (int) $row['amount'];
+            $buckets[$key][$row['kind'] === 'renewal' ? 'renewal' : 'new'] += (int) $row['amount'];
+        }
+        $list = array_values($buckets);
+        $all = $this->pdo->query("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE status = 'paid'")->fetch(PDO::FETCH_NUM);
+        $summary = [
+            'this_month' => $list[count($list) - 1]['total'],
+            'last_month' => count($list) > 1 ? $list[count($list) - 2]['total'] : 0,
+            'period_total' => array_sum(array_column($list, 'total')),
+            'all_time_total' => (int) $all[1],
+            'all_time_count' => (int) $all[0],
+        ];
+        return ['months' => $list, 'summary' => $summary];
+    }
+
+    /**
+     * Ekspor tagihan ke CSV (Excel). Sel yang diawali = + - @ diberi tanda kutip agar tidak dieksekusi sebagai rumus.
+     */
+    public function exportCsv(?string $status, ?string $from, ?string $to): string
+    {
+        $where = [];
+        $params = [];
+        if ($status !== null) {
+            $where[] = 'i.status = ?';
+            $params[] = $status;
+        }
+        if ($from !== null) {
+            $where[] = 'i.created_at >= ?';
+            $params[] = "$from 00:00:00";
+        }
+        if ($to !== null) {
+            $where[] = 'i.created_at <= ?';
+            $params[] = "$to 23:59:59";
+        }
+        $stmt = $this->pdo->prepare(self::SELECT . ($where === [] ? '' : ' WHERE ' . implode(' AND ', $where)) . ' ORDER BY i.id');
+        $stmt->execute($params);
+        $safe = static fn (mixed $v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) === 1 ? "'" . $v : (string) $v;
+        $labels = ['unpaid' => 'Belum dibayar', 'verifying' => 'Diverifikasi', 'paid' => 'Lunas', 'cancelled' => 'Dibatalkan'];
+
+        $out = fopen('php://temp', 'r+');
+        fputcsv($out, ['Nomor', 'Dibuat', 'Pelanggan', 'Username', 'Email', 'WhatsApp', 'Deskripsi', 'Jenis', 'Paket', 'Lama (bulan)',
+            'Jumlah (Rp)', 'Status', 'Jatuh tempo', 'Tanggal bayar', 'Metode', 'Nama pengirim'], ',', '"', '');
+        foreach ($stmt->fetchAll() as $r) {
+            fputcsv($out, array_map($safe, [
+                $r['number'], $r['created_at'], $r['customer_name'] ?? '', $r['customer_username'], $r['customer_email'] ?? '', $r['customer_phone'] ?? '',
+                $r['description'], $r['kind'] === 'renewal' ? 'Perpanjangan' : 'Baru', $r['plan'], $r['period_months'],
+                $r['amount'], $labels[$r['status']] ?? $r['status'], $r['due_date'] ?? '', $r['paid_at'] ?? '', $r['payment_method'] ?? '', $r['payer_name'] ?? '',
+            ]), ',', '"', '');
+        }
+        rewind($out);
+        return (string) stream_get_contents($out);
+    }
+
     // ------------------------------------------------------------------ langganan bulanan
 
     /**

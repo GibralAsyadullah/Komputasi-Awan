@@ -44,7 +44,7 @@ $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
 $r->add('GET', "$v1/tenants", [TenantController::class, 'index']);
 $r->add('POST', "$v1/tenants", [TenantController::class, 'store'], ['role' => 'admin']);
 $r->add('GET', $t, [TenantController::class, 'show'], $own);
-$r->add('PATCH', $t, [TenantController::class, 'update'], ['role' => 'admin']);
+$r->add('PATCH', $t, [TenantController::class, 'update'], $own);   // nama: pemilik/admin; paket: admin (dicek di controller)
 $r->add('DELETE', $t, [TenantController::class, 'destroy'], ['role' => 'admin']);
 $r->add('POST', "$t/reset-password", [TenantController::class, 'resetPassword'], $own);
 $r->add('POST', "$t/suspend", [TenantController::class, 'suspend'], ['role' => 'admin']);
@@ -95,6 +95,8 @@ $r->add('GET', "$v1/billing/info", [BillingController::class, 'info']);
 $r->add('GET', "$v1/billing/qris", [BillingController::class, 'qris']);
 $r->add('POST', "$v1/billing/qris", [BillingController::class, 'saveQris'], ['role' => 'admin']);
 $r->add('DELETE', "$v1/billing/qris", [BillingController::class, 'deleteQris'], ['role' => 'admin']);
+$r->add('GET', "$v1/reports/revenue", [BillingController::class, 'revenue'], ['role' => 'admin']);
+$r->add('GET', "$v1/invoices/export", [BillingController::class, 'export'], ['role' => 'admin']);
 $r->add('GET', "$v1/subscriptions", [BillingController::class, 'subscriptions'], ['role' => 'admin']);
 $r->add('GET', "$v1/client/summary", [BillingController::class, 'summary'], ['role' => 'customer']);
 $r->add('POST', "$v1/orders", [BillingController::class, 'order'], ['role' => 'customer']);
@@ -108,6 +110,7 @@ $r->add('POST', "$v1/invoices/{id}/void", [BillingController::class, 'void'], ['
 
 // Pelanggan (admin)
 $r->add('GET', "$v1/customers", [CustomerController::class, 'index'], ['role' => 'admin']);
+$r->add('PATCH', "$v1/customers/{id}", [CustomerController::class, 'update'], ['role' => 'admin']);
 $r->add('DELETE', "$v1/customers/{id}", [CustomerController::class, 'destroy'], ['role' => 'admin']);
 $r->add('POST', "$v1/customers/{id}/reset-password", [CustomerController::class, 'resetPassword'], ['role' => 'admin']);
 

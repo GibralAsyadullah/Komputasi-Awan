@@ -76,7 +76,21 @@ final class TenantController
     /** PATCH /tenants/{id} (admin)  {plan} */
     public function update(Request $request): Response
     {
-        $tenant = $this->tenants->changePlan((int) $request->user['id'], $request->intParam('id'), (string) $request->input('plan', ''));
+        $userId = (int) $request->user['id'];
+        $id = $request->intParam('id');
+        $tenant = null;
+        if ($request->input('plan') !== null) {
+            if ($request->user['role'] !== 'admin') {
+                throw new HttpException(403, 'FORBIDDEN', 'Ganti paket hanya bisa dilakukan admin');
+            }
+            $tenant = $this->tenants->changePlan($userId, $id, (string) $request->input('plan', ''));
+        }
+        if ($request->input('name') !== null) {
+            $tenant = $this->tenants->rename($userId, $id, Validator::string($request->input('name'), 'name', 3, 100));
+        }
+        if ($tenant === null) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim "name" atau "plan" yang ingin diubah');
+        }
         return Response::json(['data' => $tenant]);
     }
 
