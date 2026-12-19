@@ -239,4 +239,79 @@ final class BillingServiceTest extends TestCase
         self::assertSame(5, $summary['expiring'][0]['days_left']);
         self::assertSame(['count' => 1, 'total' => 45000], $summary['unpaid']);
     }
+
+    private function dayOffset(int $days): string
+    {
+        return (new \DateTimeImmutable('today'))->modify(($days >= 0 ? '+' : '') . "$days days")->format('Y-m-d');
+    }
+
+    public function testAutoRenewalInvoiceCreatedOncePerCycle(): void
+    {
+        $soon = $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(5)]);
+        $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'bisnis', 'owner_id' => 2, 'expires_at' => $this->dayOffset(30)]);  // masih lama
+        $this->tenants->create(1, ['name' => 'Toko Sari', 'slug' => 'tokosari', 'plan' => 'starter', 'owner_id' => 3]);                                       // tanpa masa aktif
+
+        $made = $this->billing->generateRenewalInvoices(7);
+        self::assertCount(1, $made);
+        $invoice = $this->billing->invoices(2)[0];
+        self::assertSame(['renewal', 20000, 1, 'unpaid', $this->dayOffset(5)], [$invoice['kind'], $invoice['amount'], $invoice['period_months'], $invoice['status'], $invoice['due_date']]);
+        self::assertSame((int) $soon['id'], $invoice['tenant_id']);
+        self::assertStringContainsString('otomatis', $invoice['description']);
+
+        self::assertSame([], $this->billing->generateRenewalInvoices(7), 'tidak dobel selama tagihan masih terbuka');
+
+        // dibatalkan pelanggan → tidak dibuat ulang di siklus yang sama
+        $this->billing->cancel(2, $invoice['id']);
+        self::assertSame([], $this->billing->generateRenewalInvoices(7));
+
+        // dibayar & dikonfirmasi → masa aktif +1 bulan → siklus berikutnya belum jatuh tempo
+        $next = $this->billing->renew($this->user(), $this->tenants->find((int) $soon['id']), 1);
+        $this->pay($next['id']);
+        $this->billing->confirm(1, $next['id'], null);
+        self::assertSame([], $this->billing->generateRenewalInvoices(7));
+    }
+
+    public function testAutoInvoiceForOverdueTenantAndNoSecondOneAfterCancel(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(-5)]);
+        self::assertCount(1, $this->billing->generateRenewalInvoices(7));
+        $invoice = $this->billing->invoices(2)[0];
+        self::assertSame($this->dayOffset(0), $invoice['due_date'], 'sudah lewat → jatuh tempo hari ini');
+    }
+
+    public function testSubscriptionsOverview(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(3)]);   // segera berakhir
+        $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'bisnis', 'owner_id' => 2, 'expires_at' => $this->dayOffset(-1)]);     // lewat, masa tenggang
+        $this->tenants->create(1, ['name' => 'Toko Sari', 'slug' => 'tokosari', 'plan' => 'starter', 'owner_id' => 3, 'expires_at' => $this->dayOffset(40)]);   // aktif
+        $this->billing->generateRenewalInvoices(7);
+
+        $data = $this->billing->subscriptions(7, 3);
+        $states = array_column($data['items'], 'state', 'slug');
+        self::assertSame(['webbudi' => 'overdue', 'tokobudi' => 'expiring', 'tokosari' => 'active'], array_intersect_key($states, array_flip(['webbudi', 'tokobudi', 'tokosari'])));
+        self::assertSame(20000 + 45000 + 20000, $data['summary']['monthly_revenue'] - $this->baseRevenue());
+        self::assertSame(2, $data['summary']['unpaid_count']);
+        self::assertSame(65000, $data['summary']['unpaid_total']);
+        $budi = array_values(array_filter($data['items'], static fn ($i) => $i['slug'] === 'tokobudi'))[0];
+        self::assertSame(3, $budi['days_left']);
+        self::assertSame($this->dayOffset(7), $budi['suspend_on']);
+        self::assertSame('unpaid', $budi['open_invoice']['status']);
+
+        $this->tenants->suspend(1, (int) $budi['id']);
+        $after = $this->billing->subscriptions(7, 3);
+        self::assertSame(1, $after['summary']['suspended']);
+        self::assertSame($data['summary']['monthly_revenue'] - 20000, $after['summary']['monthly_revenue'], 'akun ditangguhkan tidak dihitung');
+    }
+
+    /** Pendapatan bulanan dari tenant bawaan database uji (di luar yang dibuat test). */
+    private function baseRevenue(): int
+    {
+        $sum = 0;
+        foreach ($this->tenants->all() as $t) {
+            if (!in_array($t['slug'], ['tokobudi', 'webbudi', 'tokosari'], true) && $t['status'] !== 'suspended') {
+                $sum += Plans::ALL[$t['plan']]['price_month'] ?? 0;
+            }
+        }
+        return $sum;
+    }
 }

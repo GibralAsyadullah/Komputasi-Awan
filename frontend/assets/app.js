@@ -19,6 +19,7 @@ const store = {
   tenantId: Number(sessionStorage.getItem('mh_tenant')) || null,
   section: location.hash.slice(1).split('?')[0],
   filePath: '',
+  filesView: 'files',
   logPage: 1,
   plans: [],
   links: {},
@@ -146,11 +147,12 @@ function icon(name, cls = 'ico') {
 }
 
 const STATUS_LABEL = { unpaid: 'Belum dibayar', verifying: 'Diverifikasi', paid: 'Lunas', cancelled: 'Dibatalkan', suspended: 'Ditangguhkan', success: 'Berhasil', active: 'Aktif', running: 'Berjalan', created: 'Dibuat', auto: 'Otomatis', approved: 'Disetujui',
-  failed: 'Gagal', rejected: 'Ditolak', pending: 'Menunggu', provisioning: 'Diproses', skipped: 'Dilewati', inactive: 'Mati', manual: 'Manual' };
+  failed: 'Gagal', rejected: 'Ditolak', pending: 'Menunggu', provisioning: 'Diproses', skipped: 'Dilewati', inactive: 'Mati', manual: 'Manual',
+  expiring: 'Segera berakhir', overdue: 'Lewat jatuh tempo', no_expiry: 'Tanpa batas' };
 
 function badge(status) {
   const map = { success: 'ok', active: 'ok', running: 'ok', created: 'ok', auto: 'ok', approved: 'ok', paid: 'ok',
-    failed: 'fail', rejected: 'fail', suspended: 'fail', pending: 'pend', unpaid: 'pend', verifying: 'info', cancelled: 'off', provisioning: 'pend', skipped: 'pend' };
+    failed: 'fail', rejected: 'fail', suspended: 'fail', pending: 'pend', unpaid: 'pend', verifying: 'info', cancelled: 'off', provisioning: 'pend', skipped: 'pend', expiring: 'pend', overdue: 'fail' };
   return h('span', { class: `badge ${map[status] || 'off'}`, title: status }, STATUS_LABEL[status] || status);
 }
 
@@ -294,7 +296,10 @@ async function startRenew(t) {
     store.payInvoice = inv.id;
     toast(`Tagihan ${inv.number} dibuat`);
     location.hash = 'billing';
-  } catch (e) { toast(e.message, 'fail'); }
+  } catch (e) {
+    toast(e.message, 'fail');
+    if (e.code === 'INVOICE_OPEN') location.hash = 'billing';   // sudah ada tagihan (mis. tagihan otomatis): bayar di sini
+  }
 }
 
 // ---------------------------------------------------------------- sesi
@@ -460,7 +465,7 @@ function renderLayout() {
   const content = h('div', { class: 'content' }, h('div', { class: 'card skeleton', 'aria-busy': 'true' }, 'Memuat…'));
   const tenantSelect = h('select', {
     'aria-label': 'Layanan yang dikelola',
-    onchange: (e) => { store.tenantId = Number(e.target.value); store.filePath = ''; saveSession(); render(); },
+    onchange: (e) => { store.tenantId = Number(e.target.value); store.filePath = ''; store.filesView = 'files'; saveSession(); render(); },
   });
   const tenantBox = h('div', { class: 'tenant-box', hidden: !manage });
   const closeMenu = () => layout.classList.remove('menu-open');
@@ -548,12 +553,39 @@ function refresh() { render(); }
 
 // ---------------------------------------------------------------- Dashboard
 
+/** Langganan bulanan semua layanan (admin): pendapatan, status masa aktif, tagihan terbuka. */
+function subscriptionsCard(data) {
+  const { summary: sm, items } = data;
+  const state = (i) => h('div', {}, badge(i.state), i.days_left === null ? null
+    : h('div', { class: 'small muted' }, i.days_left < 0 ? `lewat ${-i.days_left} hari` : i.days_left === 0 ? 'berakhir hari ini' : `${i.days_left} hari lagi`));
+  const rows = items.map((i) => [
+    h('div', {}, h('div', {}, h('b', {}, i.name)), h('div', { class: 'mono muted' }, i.slug)),
+    h('div', {}, i.owner_name ?? '—'),
+    h('div', {}, i.plan_label, h('div', { class: 'small muted' }, i.price_month ? `${idr(i.price_month)}/bln` : 'gratis')),
+    i.expires_at ? h('div', {}, fmtDay(i.expires_at),
+      i.state === 'overdue' ? h('div', { class: 'small muted' }, `ditangguhkan ${fmtDay(i.suspend_on)}`) : null) : '—',
+    state(i),
+    i.open_invoice ? h('button', { class: 'btn sm', onclick: () => { location.hash = 'billing'; } }, `${i.open_invoice.number} · ${STATUS_LABEL[i.open_invoice.status]}`) : h('span', { class: 'muted' }, '—')]);
+  return h('section', { class: 'card flush' },
+    h('div', { class: 'toolbar' }, h('h2', {}, 'Langganan bulanan'),
+      h('span', { class: 'small muted' }, sm.auto_invoice
+        ? `Tagihan perpanjangan dibuat otomatis ${sm.remind_days} hari sebelum berakhir · belum dibayar → ditangguhkan ${sm.grace_days} hari setelah jatuh tempo`
+        : 'Tagihan otomatis dimatikan (BILLING_AUTO_INVOICE=0)')),
+    h('div', { class: 'grid pad' },
+      statCard('Pendapatan bulanan', idr(sm.monthly_revenue), 'dari layanan yang tidak ditangguhkan'),
+      statCard('Langganan aktif', `${sm.active + sm.expiring + sm.no_expiry}`, `${sm.expiring} segera berakhir · ${sm.no_expiry} tanpa batas`),
+      statCard('Lewat jatuh tempo', `${sm.overdue}`, sm.overdue ? 'masa tenggang, belum ditangguhkan' : 'tidak ada'),
+      statCard('Ditangguhkan', `${sm.suspended}`, sm.unpaid_count ? `${sm.unpaid_count} tagihan belum dibayar (${idr(sm.unpaid_total)})` : 'tidak ada tagihan tertunggak')),
+    table(['Layanan', 'Pelanggan', 'Paket', 'Berakhir', 'Status', 'Tagihan terbuka'], rows, 'Belum ada langganan.'));
+}
+
 async function renderDashboard() {
-  const [logs, server, verifying, customers] = await Promise.all([
+  const [logs, server, verifying, customers, subs] = await Promise.all([
     api('GET', '/logs?per_page=6'),
     isAdmin() ? api('GET', '/server').then((r) => r.data) : Promise.resolve(null),
     isAdmin() ? api('GET', '/invoices?status=verifying').then((r) => r.data) : Promise.resolve([]),
     isAdmin() ? api('GET', '/customers').then((r) => r.data) : Promise.resolve([]),
+    isAdmin() ? api('GET', '/subscriptions').then((r) => r.data) : Promise.resolve(null),
   ]);
 
   const stat = (label, value, pct, note) => h('div', { class: 'card' },
@@ -584,6 +616,7 @@ async function renderDashboard() {
 
   return h('div', { class: 'stack' },
     h('div', { class: 'grid' }, stats),
+    subs ? subscriptionsCard(subs) : null,
     h('div', { class: 'row' },
       h('section', { class: 'card flush' }, h('h2', {}, 'Akun hosting'),
         table(['Akun', 'Paket', 'Status', 'Dibuat'], store.tenants.map((t) => [
@@ -1005,12 +1038,52 @@ async function renderTenants() {
 
 // ---------------------------------------------------------------- Files
 
+/** Tempat sampah: file yang dihapus dari Files bisa dipulihkan sampai masa simpan habis. */
+async function renderTrash() {
+  const tid = store.tenantId;
+  const { entries, retention_days: days } = (await api('GET', `/tenants/${tid}/trash`)).data;
+  const rows = entries.map((e) => [
+    h('span', { class: 'file-name' }, icon(e.type === 'dir' ? 'folder' : 'file', e.type === 'dir' ? 'ico folder' : 'ico'), e.type === 'dir' ? `${e.name}/` : e.name),
+    h('span', { class: 'mono' }, `public_html/${e.original_path}`),
+    e.type === 'dir' ? 'folder' : fmtBytes(e.size), fmtDate(e.deleted_at),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn sm', onclick: (ev) => busy(ev.currentTarget, async () => {
+        const res = await api('POST', `/tenants/${tid}/trash/${e.id}/restore`);
+        toast(`Dipulihkan ke public_html/${res.data.path}`); refresh();
+      }) }, 'Pulihkan'),
+      h('button', { class: 'btn sm danger', onclick: async (ev) => {
+        const btn = ev.currentTarget;
+        if (!await confirmDialog({ title: 'Hapus permanen?', danger: true, confirmText: 'Hapus permanen',
+          message: `"${e.name}" dihapus selamanya dan tidak bisa dipulihkan.` })) return;
+        busy(btn, async () => { await api('DELETE', `/tenants/${tid}/trash/${e.id}`); toast(`${e.name} dihapus permanen`); refresh(); });
+      } }, 'Hapus permanen')),
+  ]);
+  return h('section', { class: 'card flush' },
+    h('div', { class: 'toolbar' },
+      h('div', { class: 'topbar' }, h('h2', {}, 'Tempat sampah'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn', onclick: () => { store.filesView = 'files'; refresh(); } }, '← Kembali ke Files'),
+          h('button', { class: 'btn danger', disabled: !entries.length, onclick: async (ev) => {
+            const btn = ev.currentTarget;
+            if (!await confirmDialog({ title: 'Kosongkan tempat sampah?', danger: true, confirmText: 'Kosongkan',
+              message: `${entries.length} item dihapus permanen dan tidak bisa dipulihkan.` })) return;
+            busy(btn, async () => { await api('DELETE', `/tenants/${tid}/trash`); toast('Tempat sampah dikosongkan'); refresh(); });
+          } }, 'Kosongkan')))),
+    table(['Nama', 'Lokasi asal', 'Ukuran', 'Dihapus', 'Aksi'], rows, 'Tempat sampah kosong.'),
+    h('p', { class: 'note' }, `File yang dihapus dari Files disimpan di sini ${days} hari, lalu dihapus permanen otomatis. Folder ini tidak bisa dibuka lewat website.`));
+}
+
 async function renderFiles() {
+  if (store.filesView === 'trash') return renderTrash();
   const tid = store.tenantId;
   const path = store.filePath;
   let listing;
+  let trashCount = null;
   try {
-    listing = (await api('GET', `/tenants/${tid}/files?path=${encodeURIComponent(path)}`)).data;
+    [listing, trashCount] = await Promise.all([
+      api('GET', `/tenants/${tid}/files?path=${encodeURIComponent(path)}`).then((r) => r.data),
+      api('GET', `/tenants/${tid}/trash`).then((r) => r.data.entries.length).catch(() => null),
+    ]);
   } catch (e) {
     if (e.code === 'FILE_NOT_FOUND' && path) { store.filePath = ''; return renderFiles(); }
     throw e;
@@ -1049,8 +1122,8 @@ async function renderFiles() {
       h('button', { class: 'btn sm danger', onclick: async (e) => {
         const btn = e.currentTarget;
         if (!await confirmDialog({ title: `Hapus ${f.type === 'dir' ? 'folder' : 'file'}?`, danger: true, confirmText: 'Hapus',
-          message: `"${f.name}"${f.type === 'dir' ? ' beserta seluruh isinya' : ''} akan dihapus permanen.` })) return;
-        busy(btn, async () => { await api('DELETE', `/tenants/${tid}/files?path=${encodeURIComponent(f.path)}`); toast(`${f.name} dihapus`); refresh(); });
+          message: `"${f.name}"${f.type === 'dir' ? ' beserta seluruh isinya' : ''} dipindahkan ke Tempat sampah dan bisa dipulihkan.` })) return;
+        busy(btn, async () => { await api('DELETE', `/tenants/${tid}/files?path=${encodeURIComponent(f.path)}`); toast(`${f.name} dipindahkan ke Tempat sampah`); refresh(); });
       } }, 'Hapus')),
   ]);
   if (path) rows.unshift([h('button', { class: 'btn link mono', onclick: go(parts.slice(0, -1).join('/')) }, '../'), '', '', '', '']);
@@ -1065,6 +1138,7 @@ async function renderFiles() {
             if (!name) return;
             busy(btn, async () => { await api('POST', `/tenants/${tid}/files/mkdir`, { path, name }); toast('Folder dibuat'); refresh(); });
           } }, 'Folder baru'),
+          h('button', { class: 'btn', onclick: () => { store.filesView = 'trash'; refresh(); } }, trashCount ? `Tempat sampah (${trashCount})` : 'Tempat sampah'),
           h('button', { class: 'btn primary', onclick: () => upload.click() }, 'Upload file'), upload))),
     table(['Nama', 'Ukuran', 'Diubah', 'Izin', 'Aksi'], rows, 'Folder kosong. Upload file website Anda di sini atau lewat FTP.'),
     h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini.'));
@@ -1323,6 +1397,7 @@ async function renderLogs() {
 window.addEventListener('hashchange', () => {
   store.section = hashRoute().route;
   store.logPage = 1;
+  store.filesView = 'files';
   render();
 });
 render();

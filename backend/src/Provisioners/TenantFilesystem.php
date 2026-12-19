@@ -20,15 +20,23 @@ use RecursiveIteratorIterator;
  */
 final class TenantFilesystem
 {
-    private string $root;
+    private const TRASH_ID = '/^\d{8}T\d{6}_[a-f0-9]{8}$/';
 
-    public function __construct(string $root)
+    private string $root;
+    private string $trashRoot;
+
+    /**
+     * @param string|null $trashRoot tempat sampah; bawaan: folder ".trash" di samping public_html
+     *                               (di luar root file manager, jadi tidak bisa dibuka lewat web)
+     */
+    public function __construct(string $root, ?string $trashRoot = null)
     {
         $real = realpath($root);
         if ($real === false || !is_dir($real)) {
             throw new HttpException(404, 'TENANT_FILES_NOT_FOUND', 'Folder website tenant belum ada di server');
         }
         $this->root = $real;
+        $this->trashRoot = $trashRoot ?? dirname($real) . DIRECTORY_SEPARATOR . '.trash';
     }
 
     /** @return array{path: string, entries: list<array<string, mixed>>} */
@@ -124,9 +132,205 @@ final class TenantFilesystem
         if ($relPath === '') {
             throw new HttpException(422, 'VALIDATION_ERROR', 'Folder utama tidak bisa dihapus');
         }
-        $target = $this->existing($relPath);
+        self::removeTree($this->existing($relPath));
+    }
+
+    // ------------------------------------------------------------------ tempat sampah
+
+    /**
+     * Pindahkan file/folder ke tempat sampah (bisa dipulihkan). Mengembalikan id item sampah.
+     */
+    public function trash(string $relPath): string
+    {
+        if ($relPath === '') {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Folder utama tidak bisa dihapus');
+        }
+        $source = $this->existing($relPath);
+        $trash = $this->trashDir(true);
+        $id = date('Ymd\THis') . '_' . bin2hex(random_bytes(4));
+        $dir = $trash . DIRECTORY_SEPARATOR . $id;
+        $isDir = is_dir($source) && !is_link($source);
+        $meta = [
+            'name' => basename($source),
+            'original_path' => $relPath,
+            'type' => $isDir ? 'dir' : 'file',
+            'size' => $isDir ? self::treeSize($source) : (int) @filesize($source),
+            'deleted_at' => date('c'),
+        ];
+        if (!@mkdir($dir, 0770) || !@rename($source, $dir . DIRECTORY_SEPARATOR . 'item')) {
+            @rmdir($dir);
+            throw new HttpException(500, 'TRASH_FAILED', 'Gagal memindahkan ke tempat sampah');
+        }
+        file_put_contents($dir . DIRECTORY_SEPARATOR . 'meta.json', json_encode($meta, JSON_UNESCAPED_SLASHES));
+        return $id;
+    }
+
+    /** @return list<array<string, mixed>> isi tempat sampah, terbaru dulu */
+    public function trashList(): array
+    {
+        $trash = $this->trashDir(false);
+        $entries = [];
+        foreach ($trash === null ? [] : (scandir($trash) ?: []) as $id) {
+            $meta = preg_match(self::TRASH_ID, $id) === 1 ? $this->trashMeta($trash, $id) : null;
+            if ($meta !== null) {
+                $entries[] = ['id' => $id] + $meta;
+            }
+        }
+        usort($entries, static fn (array $a, array $b): int => strcmp((string) $b['deleted_at'], (string) $a['deleted_at']));
+        return $entries;
+    }
+
+    /** Pulihkan item ke lokasi asalnya (nama diberi akhiran bila sudah dipakai). Mengembalikan path hasil. */
+    public function restore(string $id): string
+    {
+        $dir = $this->trashItem($id);
+        $meta = $this->trashMeta(dirname($dir), $id) ?? throw new HttpException(404, 'TRASH_NOT_FOUND', 'Item tidak ada di tempat sampah');
+        // meta.json bisa diubah pemilik akun; validasi ulang seperti input pengguna.
+        try {
+            $path = Validator::filePath($meta['original_path']);
+        } catch (HttpException) {
+            $path = '';
+        }
+        $segments = $path === '' ? [] : explode('/', $path);
+        $name = (string) array_pop($segments);
+        if ($name === '') {
+            $name = 'dipulihkan-' . substr($id, -8);
+        }
+        $parent = $this->ensureDirs($segments);
+        $target = $parent . DIRECTORY_SEPARATOR . $name;
+        for ($i = 1; file_exists($target) || is_link($target); $i++) {
+            $target = $parent . DIRECTORY_SEPARATOR . self::numbered($name, $i);
+        }
+        if (!@rename($dir . DIRECTORY_SEPARATOR . 'item', $target)) {
+            throw new HttpException(500, 'RESTORE_FAILED', 'Gagal memulihkan item');
+        }
+        self::removeTree($dir);
+        return ltrim(substr($target, strlen($this->root)), DIRECTORY_SEPARATOR);
+    }
+
+    /** Hapus permanen satu item sampah. */
+    public function purge(string $id): void
+    {
+        self::removeTree($this->trashItem($id));
+    }
+
+    /** Kosongkan tempat sampah. Mengembalikan jumlah item. */
+    public function emptyTrash(): int
+    {
+        $n = 0;
+        foreach ($this->trashList() as $entry) {
+            $this->purge((string) $entry['id']);
+            $n++;
+        }
+        return $n;
+    }
+
+    /** Hapus item sampah yang lebih tua dari $days hari (jadwal harian). */
+    public function purgeOlderThan(int $days): int
+    {
+        $limit = time() - $days * 86400;
+        $n = 0;
+        foreach ($this->trashList() as $entry) {
+            $when = strtotime((string) $entry['deleted_at']);
+            if ($when !== false && $when < $limit) {
+                $this->purge((string) $entry['id']);
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    /** Folder tempat sampah (nyata, bukan symlink). Dibuat bila $create. */
+    private function trashDir(bool $create): ?string
+    {
+        if (is_link($this->trashRoot)) {
+            throw new HttpException(500, 'TRASH_UNAVAILABLE', 'Tempat sampah tidak valid');
+        }
+        if (!is_dir($this->trashRoot) && !($create && @mkdir($this->trashRoot, 0770))) {
+            if ($create) {
+                throw new HttpException(500, 'TRASH_UNAVAILABLE', 'Tempat sampah belum siap di server (jalankan install-panel.sh)');
+            }
+            return null;
+        }
+        $real = realpath($this->trashRoot);
+        if ($real === false || $real !== dirname($this->root) . DIRECTORY_SEPARATOR . basename($this->trashRoot)) {
+            throw new HttpException(500, 'TRASH_UNAVAILABLE', 'Tempat sampah tidak valid');
+        }
+        return $real;
+    }
+
+    /** Folder item sampah (harus ada dan bukan symlink). */
+    private function trashItem(string $id): string
+    {
+        $trash = $this->trashDir(false);
+        $dir = $trash === null ? '' : $trash . DIRECTORY_SEPARATOR . $id;
+        if (preg_match(self::TRASH_ID, $id) !== 1 || !is_dir($dir) || is_link($dir)
+            || !(file_exists($dir . '/item') || is_link($dir . '/item'))) {
+            throw new HttpException(404, 'TRASH_NOT_FOUND', 'Item tidak ada di tempat sampah');
+        }
+        return $dir;
+    }
+
+    /** @return array{name: string, original_path: string, type: string, size: int, deleted_at: string}|null */
+    private function trashMeta(string $trash, string $id): ?array
+    {
+        $dir = $trash . DIRECTORY_SEPARATOR . $id;
+        if (!is_dir($dir) || is_link($dir) || !(file_exists($dir . '/item') || is_link($dir . '/item'))) {
+            return null;
+        }
+        $meta = json_decode((string) @file_get_contents($dir . '/meta.json'), true);
+        $meta = is_array($meta) ? $meta : [];
+        $when = isset($meta['deleted_at']) && is_string($meta['deleted_at']) && strtotime($meta['deleted_at']) !== false
+            ? $meta['deleted_at'] : date('c', (int) @filemtime($dir));
+        return [
+            'name' => is_string($meta['name'] ?? null) ? $meta['name'] : '(tanpa nama)',
+            'original_path' => is_string($meta['original_path'] ?? null) ? $meta['original_path'] : '',
+            'type' => ($meta['type'] ?? '') === 'dir' ? 'dir' : 'file',
+            'size' => (int) ($meta['size'] ?? 0),
+            'deleted_at' => $when,
+        ];
+    }
+
+    /** Pastikan rantai folder ada di dalam root (dibuat bila hilang). */
+    private function ensureDirs(array $segments): string
+    {
+        $dir = $this->root;
+        foreach ($segments as $segment) {
+            $next = $dir . DIRECTORY_SEPARATOR . $segment;
+            if (!is_dir($next) && !@mkdir($next, 0770)) {
+                throw new HttpException(500, 'RESTORE_FAILED', 'Gagal menyiapkan folder tujuan');
+            }
+            $real = realpath($next);
+            if ($real === false || !$this->inside($real)) {
+                throw new HttpException(422, 'RESTORE_FAILED', 'Lokasi asal tidak valid');
+            }
+            $dir = $real;
+        }
+        return $dir;
+    }
+
+    private static function numbered(string $name, int $n): string
+    {
+        $dot = strrpos($name, '.');
+        return $dot === false || $dot === 0
+            ? "$name ($n)"
+            : substr($name, 0, $dot) . " ($n)" . substr($name, $dot);
+    }
+
+    private static function treeSize(string $dir): int
+    {
+        $size = 0;
+        $items = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+        foreach ($items as $item) {
+            $size += $item->isLink() ? 0 : (int) @$item->getSize();
+        }
+        return $size;
+    }
+
+    /** Hapus file / folder beserta isinya tanpa mengikuti symlink. */
+    private static function removeTree(string $target): void
+    {
         if (is_dir($target) && !is_link($target)) {
-            // Hapus isi folder tanpa mengikuti symlink.
             $items = new RecursiveIteratorIterator(
                 new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS),
                 RecursiveIteratorIterator::CHILD_FIRST,

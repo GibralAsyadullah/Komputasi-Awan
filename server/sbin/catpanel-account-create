@@ -28,6 +28,8 @@ setfacl -m u:$PANEL_USER:x "$home"
 setfacl -R -m u:"$user":rwX,u:$PANEL_USER:rwX,g::rX "$home/public_html"
 setfacl -R -d -m u:"$user":rwX,u:$PANEL_USER:rwX,g::rX "$home/public_html"
 
+ensure_trash "$user"
+
 info "4/4 daftar akun panel"
 install -d -m 750 "$SP_ACCOUNTS"
 echo "USER=$user" > "$SP_ACCOUNTS/$user"

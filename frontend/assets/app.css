@@ -68,6 +68,7 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0 0 12px; font-size: 16px; }
 .card.flush > h2 { padding: 16px 18px 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
+.grid.pad { padding: 16px 18px; }
 .toolbar { padding: 14px 18px; border-bottom: 1px solid var(--line); }
 label.narrow { flex: 0 1 110px; }
 .row { display: flex; flex-wrap: wrap; gap: 16px; }

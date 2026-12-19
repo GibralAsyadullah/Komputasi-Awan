@@ -39,6 +39,14 @@ validate_relpath() {
 validate_ftp_user() { [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "username FTP tidak valid: '${1:-}'"; }
 validate_int() { [[ $2 =~ ^[0-9]+$ ]] && (( $2 >= $3 && $2 <= $4 )) || die "$1 harus angka $3..$4"; }
 
+# Tempat sampah file manager: /home/<akun>/.trash (di LUAR public_html, jadi tidak bisa dibuka lewat web).
+ensure_trash() {
+  local user=$1 trash=$HOME_ROOT/$1/.trash
+  install -d -m 700 -o "$user" -g nogroup "$trash"
+  setfacl -m u:$PANEL_USER:rwx "$trash"
+  setfacl -d -m u:$PANEL_USER:rwx "$trash"
+}
+
 account_exists()  { [[ -f $SP_ACCOUNTS/$1 ]]; }
 require_account() {
   account_exists "$1" || die "akun '$1' tidak dikelola panel"

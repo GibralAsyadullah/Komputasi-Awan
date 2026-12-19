@@ -273,6 +273,110 @@ final class BillingService
         return $this->close($row, 'cancelled', $note, $adminId);
     }
 
+    // ------------------------------------------------------------------ langganan bulanan
+
+    /**
+     * Tagihan perpanjangan otomatis (jadwal harian): layanan yang masa aktifnya habis dalam $remindDays hari
+     * (atau sudah lewat) dibuatkan invoice 1 bulan, jatuh tempo pada tanggal berakhir. Satu tagihan per siklus:
+     * bila pelanggan membatalkannya, tagihan tidak dibuat ulang. Yang tidak dibayar ditangguhkan oleh
+     * TenantService::suspendExpired setelah masa tenggang.
+     * @return list<string> nomor invoice yang dibuat
+     */
+    public function generateRenewalInvoices(int $remindDays): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $stmt = $this->pdo->prepare(
+            "SELECT id, slug, plan, owner_id, expires_at FROM tenants
+              WHERE owner_id IS NOT NULL AND expires_at IS NOT NULL AND status IN ('active', 'suspended')
+                AND plan IN ('" . implode("','", Plans::ORDERABLE) . "') AND expires_at <= ?"
+        );
+        $stmt->execute([$today->modify("+$remindDays days")->format('Y-m-d')]);
+        $created = [];
+        foreach ($stmt->fetchAll() as $t) {
+            $expires = new \DateTimeImmutable((string) $t['expires_at']);
+            $windowStart = $expires->modify("-$remindDays days")->format('Y-m-d 00:00:00');
+            $has = $this->pdo->prepare(
+                "SELECT 1 FROM invoices WHERE tenant_id = ? AND kind = 'renewal'
+                   AND (status IN ('unpaid', 'verifying') OR created_at >= ?) LIMIT 1"
+            );
+            $has->execute([$t['id'], $windowStart]);
+            if ($has->fetchColumn() !== false) {
+                continue;
+            }
+            $plan = Plans::get($t['plan']);
+            $due = max($expires, $today)->format('Y-m-d');
+            $invoice = $this->createInvoice((int) $t['owner_id'], null, (int) $t['id'], 'renewal', $t['plan'], 1,
+                Plans::amount($t['plan'], 1),
+                sprintf('Perpanjangan bulanan %s · %s · 1 bulan (otomatis)', $plan['label'], $t['slug']), $due);
+            $logId = $this->logger->start(null, (int) $t['id'], 'invoice.auto', (string) $invoice['number']);
+            $this->logger->success($logId, 'tagihan perpanjangan otomatis, jatuh tempo ' . $due);
+            $created[] = (string) $invoice['number'];
+        }
+        return $created;
+    }
+
+    /**
+     * Daftar langganan semua layanan + ringkasan untuk Dashboard admin.
+     * Status: active | expiring (<= $remindDays hari) | overdue (lewat, masih masa tenggang) | suspended | no_expiry.
+     * @return array{summary: array<string, mixed>, items: list<array<string, mixed>>}
+     */
+    public function subscriptions(int $remindDays, int $graceDays): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $open = [];
+        foreach ($this->pdo->query(
+            "SELECT id, number, tenant_id, status, amount, due_date FROM invoices
+              WHERE tenant_id IS NOT NULL AND kind = 'renewal' AND status IN ('unpaid', 'verifying') ORDER BY id"
+        )->fetchAll() as $inv) {
+            $open[(int) $inv['tenant_id']] = $inv;
+        }
+        $rows = $this->pdo->query(
+            "SELECT t.id, t.name, t.slug, t.plan, t.status, t.expires_at, t.created_at,
+                    COALESCE(u.full_name, u.username) AS owner_name, u.phone AS owner_phone
+               FROM tenants t LEFT JOIN users u ON u.id = t.owner_id
+              WHERE t.status IN ('active', 'suspended') ORDER BY t.expires_at IS NULL, t.expires_at, t.id"
+        )->fetchAll();
+
+        $items = [];
+        $sum = ['total' => 0, 'active' => 0, 'expiring' => 0, 'overdue' => 0, 'suspended' => 0, 'no_expiry' => 0, 'monthly_revenue' => 0];
+        foreach ($rows as $t) {
+            $left = $t['expires_at'] === null ? null : (int) $today->diff(new \DateTimeImmutable((string) $t['expires_at']))->format('%r%a');
+            $state = match (true) {
+                $t['status'] === 'suspended' => 'suspended',
+                $left === null => 'no_expiry',
+                $left < 0 => 'overdue',
+                $left <= $remindDays => 'expiring',
+                default => 'active',
+            };
+            $price = Plans::ALL[$t['plan']]['price_month'] ?? 0;
+            $sum['total']++;
+            $sum[$state]++;
+            if ($state !== 'suspended') {
+                $sum['monthly_revenue'] += $price;
+            }
+            $inv = $open[(int) $t['id']] ?? null;
+            $items[] = [
+                'id' => (int) $t['id'], 'name' => $t['name'], 'slug' => $t['slug'], 'plan' => $t['plan'],
+                'plan_label' => Plans::ALL[$t['plan']]['label'] ?? $t['plan'], 'price_month' => $price,
+                'owner_name' => $t['owner_name'], 'owner_phone' => $t['owner_phone'],
+                'expires_at' => $t['expires_at'], 'days_left' => $left, 'state' => $state,
+                'suspend_on' => $t['expires_at'] === null ? null
+                    : (new \DateTimeImmutable((string) $t['expires_at']))->modify('+' . ($graceDays + 1) . ' days')->format('Y-m-d'),
+                'open_invoice' => $inv === null ? null : [
+                    'id' => (int) $inv['id'], 'number' => $inv['number'], 'status' => $inv['status'],
+                    'amount' => (int) $inv['amount'], 'due_date' => $inv['due_date'],
+                ],
+            ];
+        }
+        $unpaid = $this->pdo->query("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE status = 'unpaid'")->fetch(PDO::FETCH_NUM);
+        $sum['unpaid_count'] = (int) $unpaid[0];
+        $sum['unpaid_total'] = (int) $unpaid[1];
+        $sum['remind_days'] = $remindDays;
+        $sum['grace_days'] = $graceDays;
+        $sum['auto_invoice'] = Config::bool('BILLING_AUTO_INVOICE', true);
+        return ['summary' => $sum, 'items' => $items];
+    }
+
     // ------------------------------------------------------------------ internal
 
     private const SELECT = "SELECT i.id, i.number, i.user_id, i.order_id, i.tenant_id, i.kind, i.description, i.plan, i.period_months, i.amount,
@@ -298,9 +402,9 @@ final class BillingService
     }
 
     /** @return array<string, mixed> */
-    private function createInvoice(int $userId, ?int $orderId, ?int $tenantId, string $kind, string $plan, int $months, int $amount, string $description): array
+    private function createInvoice(int $userId, ?int $orderId, ?int $tenantId, string $kind, string $plan, int $months, int $amount, string $description, ?string $due = null): array
     {
-        $due = (new \DateTimeImmutable('today'))->modify('+' . self::DUE_DAYS . ' days')->format('Y-m-d');
+        $due ??= (new \DateTimeImmutable('today'))->modify('+' . self::DUE_DAYS . ' days')->format('Y-m-d');
         $this->pdo->prepare(
             'INSERT INTO invoices (user_id, order_id, tenant_id, kind, description, plan, period_months, amount, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([$userId, $orderId, $tenantId, $kind, $description, $plan, $months, $amount, $due]);
