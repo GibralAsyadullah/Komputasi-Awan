@@ -205,6 +205,8 @@ export async function startMascot(container) {
   size();
   new ResizeObserver(size).observe(container);
 
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   // pointer: kepala mengikuti kursor / jari
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
   window.addEventListener('pointermove', (e) => {
@@ -213,33 +215,50 @@ export async function startMascot(container) {
     look.ty = MathUtils.clamp(((e.clientY - (r.top + r.height / 3)) / window.innerHeight) * 2.4, -1, 1);
   }, { passive: true });
 
-  // klik / ketuk: melompat
-  let hop = -1;
-  container.addEventListener('click', () => { if (hop < 0) hop = 0; });
+  // aksi: klik/ketuk memutar urutan lompat → goyang → putar → mengangguk; sesekali beraksi sendiri; salam saat muncul
+  const ACTIONS = ['hop', 'wiggle', 'spin', 'nod'];
+  const DUR = { hop: 0.7, intro: 1.0, wiggle: 0.8, spin: 1.1, nod: 0.9 };
+  let act = null; let actIdx = 0; let nextIdle = 7;
+  const startAct = (name) => { if (!act) act = { name, k: 0 }; };
+  container.addEventListener('click', () => { if (!reduce) startAct(ACTIONS[actIdx++ % ACTIONS.length]); });
 
   const clock = new Clock();
   let nextBlink = 2.5; let blinkT = -1; let nextTwitch = 4; let twitchT = -1;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05); const t = clock.elapsedTime;
     look.x += (look.tx - look.x) * Math.min(1, dt * 5); look.y += (look.ty - look.y) * Math.min(1, dt * 5);
 
-    let jump = 0;
-    if (hop >= 0) { hop += dt / 0.7; if (hop >= 1) hop = -1; else jump = Math.sin(hop * Math.PI) * 0.9; }
+    // gerak aksi (lompat, goyang, putar, angguk) dihitung sekali lalu dipakai kucing bawaan maupun model .glb
+    const fx = { jump: 0, sx: 1, sy: 1, ry: 0, rz: 0, rx: 0 };
+    if (!act && !reduce) { nextIdle -= dt; if (nextIdle <= 0) { startAct(Math.random() < 0.5 ? 'nod' : 'wiggle'); nextIdle = 8 + Math.random() * 6; } }
+    if (act) {
+      act.k += dt / DUR[act.name]; const k = Math.min(act.k, 1); const bell = Math.sin(k * Math.PI);
+      if (act.name === 'hop' || act.name === 'intro') {
+        const squash = Math.abs(Math.cos(k * Math.PI)) ** 8;
+        fx.jump = bell * (act.name === 'intro' ? 0.7 : 0.9);
+        fx.sy = 1 + bell * 0.05 - squash * 0.08; fx.sx = 1 - bell * 0.03 + squash * 0.05;
+      } else if (act.name === 'wiggle') fx.rz = Math.sin(k * Math.PI * 6) * 0.15 * (1 - k);
+      else if (act.name === 'spin') { fx.ry = (k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2) * Math.PI * 2; fx.jump = bell * 0.35; }
+      else if (act.name === 'nod') fx.rx = Math.abs(Math.sin(k * Math.PI * 2)) * 0.15;
+      if (act.k >= 1) act = null;
+    }
+    const jump = fx.jump;
 
     if (glb) {
-      actor.rotation.y = look.x * 0.6 + (reduce ? 0 : Math.sin(t * 0.6) * 0.08);
+      actor.rotation.set(fx.rx, look.x * 0.6 + (reduce ? 0 : Math.sin(t * 0.6) * 0.08) + fx.ry, fx.rz);
+      actor.scale.set(fx.sx, fx.sy * (reduce ? 1 : 1 + Math.sin(t * 2.1) * 0.006), fx.sx);
       actor.position.y = jump + (reduce ? 0 : Math.sin(t * 1.8) * 0.04);
       mixer?.update(dt);
     } else {
       const { bob, head, ears, eyes, arms, tail, earrings } = cat;
       const breathe = reduce ? 0 : Math.sin(t * 2.1);
       bob.position.y = jump + breathe * 0.035;
-      bob.scale.set(1 + breathe * 0.008, 1 - breathe * 0.01 - (hop >= 0 ? Math.sin(hop * Math.PI) * 0.03 : 0), 1);
-      head.rotation.y = look.x * 0.55; head.rotation.x = look.y * 0.3; head.rotation.z = (reduce ? 0 : Math.sin(t * 0.9) * 0.035) - look.x * 0.06;
+      bob.scale.set((1 + breathe * 0.008) * fx.sx, (1 - breathe * 0.01) * fx.sy, fx.sx);
+      cat.root.rotation.set(0, fx.ry, fx.rz);
+      head.rotation.y = look.x * 0.55; head.rotation.x = look.y * 0.3 + fx.rx * 1.6; head.rotation.z = (reduce ? 0 : Math.sin(t * 0.9) * 0.035) - look.x * 0.06;
       tail.rotation.z = reduce ? 0 : Math.sin(t * 2.2) * 0.22; tail.rotation.y = reduce ? 0 : Math.sin(t * 1.3) * 0.15;
-      arms.forEach((a, i) => { a.rotation.x = reduce ? 0 : Math.sin(t * 2.1 + i) * 0.04 - (hop >= 0 ? Math.sin(hop * Math.PI) * 0.5 : 0); });
+      arms.forEach((a, i) => { a.rotation.x = reduce ? 0 : Math.sin(t * 2.1 + i) * 0.04 - Math.min(1, jump / 0.9) * 0.5; });
       earrings.forEach((e, i) => { e.rotation.z = reduce ? 0 : Math.sin(t * 2.6 + i * 1.7) * 0.18 - look.x * 0.12; });
 
       // kedip
@@ -266,10 +285,10 @@ export async function startMascot(container) {
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; kick(); }).observe(container);
   document.addEventListener('visibilitychange', kick);
   frame();   // satu frame (juga untuk "kurangi gerakan")
-  if (reduce) container.addEventListener('click', () => { for (let i = 0; i < 1; i++) frame(); });
-  kick();
+    kick();
 
   container.classList.add('ready');
+  if (!reduce) setTimeout(() => startAct('intro'), 700);
   return true;
 }
 

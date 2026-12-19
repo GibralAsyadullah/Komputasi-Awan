@@ -23,3 +23,10 @@ Model GLB yang dikompres Draco/Meshopt belum didukung, ekspor tanpa kompresi.
 ## Mengubah kucing bawaan
 Edit `web-official/src/mascot.js` (warna di objek `C`, bentuk di `buildCat()`), lalu `bash web-official/build-mascot.sh`
 dan commit `assets/mascot.js`. Catatan keamanan: halaman memakai CSP `script-src 'self'`; jangan menambah skrip inline/CDN.
+
+## Animasi
+- **Maskot**: napas, kedip, ekor/bulu pipi bergoyang, kepala mengikuti kursor. Klik/ketuk memutar urutan *lompat → goyang → putar → mengangguk*;
+  sesekali ia mengangguk atau bergoyang sendiri, dan melompat menyapa saat pertama muncul. Aksi bekerja juga pada model `.glb`.
+- **Halaman** (`assets/site.js` + CSS): teks hero masuk bertahap, lencana mengambang dan muncul satu per satu, bagian di bawah layar
+  muncul halus saat digulir, hover kartu/harga/ikon/menu, tanda +/- pada FAQ, bayangan menu saat digulir.
+- Semua mati bila pengguna memilih "kurangi gerakan" di sistem operasi; tanpa JavaScript semua konten tetap terlihat.
