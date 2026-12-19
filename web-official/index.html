@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cat-Server Hosting — Shared Hosting Mahasiswa &amp; UMKM</title>
   <meta name="description" content="Cat-Server Hosting: shared hosting terisolasi untuk mahasiswa dan UMKM, dengan panel CatPanel, database MariaDB, FTP, dan Web Terminal.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self' blob:; base-uri 'self'; form-action 'none'">
   <link rel="stylesheet" href="assets/style.css">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%232563eb' d='M10 8l14 12h16L54 8v30c0 11-10 20-22 20S10 49 10 38z'/%3E%3C/svg%3E">
 </head>
@@ -45,6 +45,8 @@
         <li>Panel kontrol sendiri: CatPanel</li>
       </ul>
     </div>
+    <div class="hero-visual">
+    <div class="mascot" data-mascot role="img" aria-label="Maskot Cat-Server: kucing 3D yang mengikuti kursor. Klik untuk membuatnya melompat."><canvas></canvas></div>
     <div class="hero-card" aria-hidden="true">
       <div class="win"><i></i><i></i><i></i><span>panel.cat-server.my.id</span></div>
       <div class="stat"><b>Akun Hosting</b><em>Aktif</em></div>
@@ -53,6 +55,7 @@
       <div class="stat"><b>FTP</b><em>Kuota 1 GB</em></div>
       <div class="bar"><span></span></div>
       <p>Pemakaian disk 380 MB / 1 GB</p>
+    </div>
     </div>
   </div>
 </section>
@@ -169,5 +172,6 @@
   </div>
 </footer>
 
+<script src="assets/mascot.js" defer></script>
 </body>
 </html>

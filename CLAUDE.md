@@ -131,6 +131,7 @@ Komputasi-Awan/
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
 ├── server/host/                 # dijalankan di UBUNTU HOST: catpanel-backup, install-backup.sh, lxd-preseed.yaml
 ├── web-official/                # company profile + price list → public_html user1 (server/deploy-web-official.sh)
+│   ├── src/mascot.js, build-mascot.sh, assets/mascot.js (hasil build, di-commit), assets/mascot.glb (opsional) → maskot 3D Three.js, lihat docs/maskot-3d.md
 ├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
 │   └── assets/                  # app.css, app.js
@@ -340,7 +341,7 @@ composer install && vendor/bin/phpunit
 
 - Bahasa Indonesia untuk penjelasan/komentar; nama kode & endpoint bahasa Inggris.
 - Infrastruktur **mengikuti materi Pak Iman**; perubahan arsitektur harus dibicarakan dulu.
-- PHP native: jangan tambah framework/library selain PHPUnit; backend jalan tanpa `composer install`.
+- PHP native: jangan tambah framework/library selain PHPUnit; backend jalan tanpa `composer install`. Satu-satunya pustaka JS pihak ketiga: Three.js untuk maskot web-official (di-bundle lokal, bukan di panel).
 - Pola fitur: route → Controller (validasi) → Service (logika + log + batas paket) →
   `Provisioners/Contracts` → `Live/` + `DryRun/` → migrasi → test.
 - Operasi root = skrip `server/sbin/catpanel-*` baru (validasi di skrip + daftar di sudoers
