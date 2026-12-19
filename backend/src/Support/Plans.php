@@ -38,6 +38,23 @@ final class Plans
         return $months;
     }
 
+    /** Paket yang lebih mahal dari $from dan boleh dipilih pelanggan (untuk upgrade). @return list<string> */
+    public static function upgradeTargets(string $from): array
+    {
+        $price = self::get($from)['price_month'];
+        return array_values(array_filter(self::ORDERABLE, static fn (string $p): bool => self::ALL[$p]['price_month'] > $price));
+    }
+
+    /** Biaya upgrade: selisih harga per bulan × sisa hari / 30, dibulatkan ke atas ke Rp1.000. */
+    public static function upgradeAmount(string $from, string $to, int $daysLeft): int
+    {
+        $diff = self::get($to)['price_month'] - self::get($from)['price_month'];
+        if ($diff <= 0 || $daysLeft < 1) {
+            throw new HttpException(422, 'NOT_UPGRADABLE', 'Paket tujuan harus lebih tinggi dan masa aktif masih ada');
+        }
+        return (int) (ceil($diff * $daysLeft / 30 / 1000) * 1000);
+    }
+
     /** Total tagihan (rupiah) untuk paket dan lama berlangganan. */
     public static function amount(string $planKey, int $months): int
     {

@@ -42,6 +42,21 @@ final class BillingController
         return Response::json(['data' => BillingService::paymentInfo()]);
     }
 
+    /** GET /tenants/{id}/upgrade-quote — opsi & biaya upgrade paket. */
+    public function upgradeQuote(Request $request): Response
+    {
+        $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
+        return Response::json(['data' => $this->service()->upgradeQuote($tenant)]);
+    }
+
+    /** POST /tenants/{id}/upgrade {plan} → invoice upgrade. */
+    public function upgrade(Request $request): Response
+    {
+        $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
+        $plan = Validator::oneOf($request->input('plan'), 'plan', Plans::ORDERABLE);
+        return Response::json(['data' => $this->service()->upgrade($request->user, $tenant, $plan)], 201);
+    }
+
     /** GET /client/summary — ringkasan Area Klien. */
     public function summary(Request $request): Response
     {

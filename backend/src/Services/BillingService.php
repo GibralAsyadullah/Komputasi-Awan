@@ -81,6 +81,58 @@ final class BillingService
     }
 
     /**
+     * Opsi upgrade paket untuk layanan: biaya = selisih harga × sisa masa aktif.
+     * @return array{days_left: int, expires_at: string, options: list<array<string, mixed>>}
+     */
+    public function upgradeQuote(array $tenant): array
+    {
+        if ($tenant['status'] !== 'active' || $tenant['expires_at'] === null || !in_array($tenant['plan'], Plans::ORDERABLE, true)) {
+            throw new HttpException(422, 'NOT_UPGRADABLE', 'Layanan ini tidak bisa di-upgrade (harus aktif, berlangganan, dan bukan akun utama)');
+        }
+        $left = (int) (new \DateTimeImmutable('today'))->diff(new \DateTimeImmutable((string) $tenant['expires_at']))->format('%r%a');
+        if ($left < 1) {
+            throw new HttpException(422, 'NOT_UPGRADABLE', 'Masa aktif habis hari ini. Perpanjang dulu sebelum upgrade.');
+        }
+        $targets = Plans::upgradeTargets((string) $tenant['plan']);
+        if ($targets === []) {
+            throw new HttpException(422, 'NOT_UPGRADABLE', 'Layanan sudah di paket tertinggi');
+        }
+        return [
+            'days_left' => $left,
+            'expires_at' => (string) $tenant['expires_at'],
+            'options' => array_map(static fn (string $p): array => [
+                'plan' => $p, 'label' => Plans::ALL[$p]['label'], 'price_month' => Plans::ALL[$p]['price_month'],
+                'disk_mb' => Plans::ALL[$p]['disk_mb'], 'max_domains' => Plans::ALL[$p]['max_domains'],
+                'max_databases' => Plans::ALL[$p]['max_databases'], 'max_ftp' => Plans::ALL[$p]['max_ftp'],
+                'amount' => Plans::upgradeAmount((string) $tenant['plan'], $p, $left),
+            ], $targets),
+        ];
+    }
+
+    /** @return array<string, mixed> invoice upgrade; paket berubah setelah admin mengonfirmasi pembayaran */
+    public function upgrade(array $user, array $tenant, string $plan): array
+    {
+        $quote = $this->upgradeQuote($tenant);
+        $option = null;
+        foreach ($quote['options'] as $o) {
+            if ($o['plan'] === $plan) {
+                $option = $o;
+            }
+        }
+        if ($option === null) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Paket tujuan tidak tersedia untuk upgrade', ['field' => 'plan']);
+        }
+        $stmt = $this->pdo->prepare("SELECT 1 FROM invoices WHERE tenant_id = ? AND kind = 'upgrade' AND status IN ('unpaid', 'verifying')");
+        $stmt->execute([$tenant['id']]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new HttpException(409, 'INVOICE_OPEN', 'Masih ada tagihan upgrade yang belum selesai untuk layanan ini');
+        }
+        $this->assertOpenLimit((int) $user['id']);
+        return $this->createInvoice((int) $user['id'], null, (int) $tenant['id'], 'upgrade', $plan, 0, (int) $option['amount'],
+            sprintf('Upgrade %s ke %s · %s · sisa %d hari', Plans::ALL[$tenant['plan']]['label'], $option['label'], $tenant['slug'], $quote['days_left']));
+    }
+
+    /**
      * Kirim data pembayaran (dan bukti transfer) → status "verifying".
      * @param array{payer_name: string, payment_method: string, payment_note: ?string} $data
      * @param array<string, mixed>|null $file entri $_FILES (opsional)
@@ -256,6 +308,11 @@ final class BillingService
             $this->pdo->prepare("UPDATE orders SET status = 'approved', tenant_id = ?, handled_by = ?, handled_at = ? WHERE id = ?")
                 ->execute([$tenantId, $adminId, date('Y-m-d H:i:s'), $order['id']]);
             [$result['website'], $result['website_note']] = $this->createSubdomain($adminId, $tenantId, $order['slug']);
+        } elseif ($row['kind'] === 'upgrade') {
+            $current = $this->tenants->find((int) $tenantId);
+            if ($current['plan'] !== $row['plan']) {
+                $this->tenants->changePlan($adminId, (int) $tenantId, (string) $row['plan']);
+            }
         } else {
             $this->tenants->extend($adminId, (int) $tenantId, $months);
         }
@@ -303,7 +360,7 @@ final class BillingService
         $buckets = [];
         for ($i = 0; $i < $months; $i++) {
             $key = $first->modify("+$i months")->format('Y-m');
-            $buckets[$key] = ['month' => $key, 'paid_count' => 0, 'total' => 0, 'new' => 0, 'renewal' => 0];
+            $buckets[$key] = ['month' => $key, 'paid_count' => 0, 'total' => 0, 'new' => 0, 'renewal' => 0, 'upgrade' => 0];
         }
         $stmt = $this->pdo->prepare("SELECT paid_at, amount, kind FROM invoices WHERE status = 'paid' AND paid_at >= ?");
         $stmt->execute([$first->format('Y-m-d 00:00:00')]);
@@ -314,7 +371,7 @@ final class BillingService
             }
             $buckets[$key]['paid_count']++;
             $buckets[$key]['total'] += (int) $row['amount'];
-            $buckets[$key][$row['kind'] === 'renewal' ? 'renewal' : 'new'] += (int) $row['amount'];
+            $buckets[$key][in_array($row['kind'], ['renewal', 'upgrade'], true) ? $row['kind'] : 'new'] += (int) $row['amount'];
         }
         $list = array_values($buckets);
         $all = $this->pdo->query("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE status = 'paid'")->fetch(PDO::FETCH_NUM);
@@ -358,7 +415,7 @@ final class BillingService
         foreach ($stmt->fetchAll() as $r) {
             fputcsv($out, array_map($safe, [
                 $r['number'], $r['created_at'], $r['customer_name'] ?? '', $r['customer_username'], $r['customer_email'] ?? '', $r['customer_phone'] ?? '',
-                $r['description'], $r['kind'] === 'renewal' ? 'Perpanjangan' : 'Baru', $r['plan'], $r['period_months'],
+                $r['description'], ['renewal' => 'Perpanjangan', 'upgrade' => 'Upgrade'][$r['kind']] ?? 'Baru', $r['plan'], $r['period_months'],
                 $r['amount'], $labels[$r['status']] ?? $r['status'], $r['due_date'] ?? '', $r['paid_at'] ?? '', $r['payment_method'] ?? '', $r['payer_name'] ?? '',
             ]), ',', '"', '');
         }

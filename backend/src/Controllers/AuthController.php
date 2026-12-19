@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Config;
 use App\Database;
+use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountService;
@@ -55,6 +56,14 @@ final class AuthController
     }
 
     /** GET /auth/me */
+    /** POST /auth/forgot {username} — publik. Admin menerima permintaan lalu menghubungi pelanggan lewat WhatsApp. */
+    public function forgot(Request $request): Response
+    {
+        $identifier = Validator::string($request->input('username'), 'username', 1, 190);
+        (new AccountService(Database::connection()))->requestPasswordReset($identifier, $request->clientIp());
+        return Response::json(['message' => 'Permintaan diterima. Jika akun ditemukan, admin akan menghubungi Anda lewat WhatsApp untuk mengatur ulang password.'], 202);
+    }
+
     public function me(Request $request): Response
     {
         return Response::json(['user' => $request->user]);
@@ -63,6 +72,7 @@ final class AuthController
     /** PATCH /auth/me  {full_name, email, phone} */
     public function updateProfile(Request $request): Response
     {
+        self::refuseWhenImpersonating($request);
         $user = (new AccountService(Database::connection()))->updateProfile(
             (int) $request->user['id'],
             Validator::string($request->input('full_name'), 'full_name', 3, 100),
@@ -75,6 +85,7 @@ final class AuthController
     /** POST /auth/password  {current_password, new_password} */
     public function changePassword(Request $request): Response
     {
+        self::refuseWhenImpersonating($request);
         (new AccountService(Database::connection()))->changePassword(
             (int) $request->user['id'],
             Validator::string($request->input('current_password'), 'current_password', 1, 200),
@@ -82,5 +93,13 @@ final class AuthController
             hash('sha256', (string) $request->bearerToken()),
         );
         return Response::noContent();
+    }
+
+    /** Admin yang sedang "masuk sebagai" pelanggan tidak boleh mengubah profil / password pelanggan itu. */
+    private static function refuseWhenImpersonating(Request $request): void
+    {
+        if (($request->user['impersonated_by'] ?? null) !== null) {
+            throw new HttpException(403, 'IMPERSONATING', 'Tidak diizinkan saat masuk sebagai pelanggan. Kembali ke akun admin dulu.');
+        }
     }
 }

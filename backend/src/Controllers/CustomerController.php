@@ -20,6 +20,12 @@ final class CustomerController
         return Response::json(['data' => (new AccountService(Database::connection()))->customers()]);
     }
 
+    /** GET /password-resets — permintaan lupa password yang menunggu admin. */
+    public function resets(Request $request): Response
+    {
+        return Response::json(['data' => (new AccountService(Database::connection()))->pendingResets()]);
+    }
+
     /** PATCH /customers/{id}  {admin_note} — catatan internal (tidak terlihat pelanggan). */
     public function update(Request $request): Response
     {
@@ -40,6 +46,17 @@ final class CustomerController
         $logId = $logger->start((int) $request->user['id'], null, 'customer.reset_password', $result['username']);
         $logger->success($logId, 'password login CatPanel direset admin');
         return Response::json(['data' => $result]);
+    }
+
+    /** POST /customers/{id}/impersonate — admin masuk sebagai pelanggan (token 2 jam, dicatat di log). */
+    public function impersonate(Request $request): Response
+    {
+        $pdo = Database::connection();
+        $result = (new AccountService($pdo))->impersonate((int) $request->user['id'], $request->intParam('id'));
+        $logger = new ProvisioningLogger($pdo);
+        $logId = $logger->start((int) $request->user['id'], null, 'customer.impersonate', (string) $result['user']['username']);
+        $logger->success($logId, 'admin masuk sebagai pelanggan (token ' . AccountService::IMPERSONATE_MINUTES . ' menit)');
+        return Response::json($result);
     }
 
     /** DELETE /customers/{id} — hapus pelanggan yang sudah tidak punya akun hosting (beserta tagihan & bukti bayarnya). */

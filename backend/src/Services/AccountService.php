@@ -15,6 +15,7 @@ final class AccountService
 {
     public const MAX_REGISTER_PER_HOUR = 5;
     public const MAX_FAILED_LOGIN = 10;     // per IP per 15 menit
+    public const MAX_RESET_REQUESTS_PER_HOUR = 5;   // per IP
     public const PASSWORD_MIN = 8;
     public const PASSWORD_MAX = 72;         // batas bcrypt
 
@@ -100,6 +101,25 @@ final class AccountService
         return $user;
     }
 
+    public const IMPERSONATE_MINUTES = 120;
+
+    /**
+     * Admin "masuk sebagai" pelanggan: token sementara (2 jam) yang ditandai impersonated_by.
+     * @return array{token: string, expires_at: string, user: array<string, mixed>}
+     */
+    public function impersonate(int $adminId, int $customerId): array
+    {
+        $user = $this->findUser($customerId);
+        if ($user['role'] !== 'customer') {
+            throw new HttpException(422, 'NOT_A_CUSTOMER', 'Hanya akun pelanggan yang bisa dimasuki');
+        }
+        $token = bin2hex(random_bytes(32));
+        $expiresAt = date('Y-m-d H:i:s', time() + self::IMPERSONATE_MINUTES * 60);
+        $this->pdo->prepare('INSERT INTO api_tokens (user_id, token_hash, expires_at, impersonated_by) VALUES (?, ?, ?, ?)')
+            ->execute([$customerId, hash('sha256', $token), $expiresAt, $adminId]);
+        return ['token' => $token, 'expires_at' => $expiresAt, 'user' => $user + ['impersonated_by' => $adminId]];
+    }
+
     /** @return array<string, mixed> */
     public function updateProfile(int $userId, string $fullName, string $email, string $phone): array
     {
@@ -120,6 +140,42 @@ final class AccountService
     }
 
     /** Reset oleh admin: password acak, semua sesi login pelanggan dicabut. @return array{username: string, password: string} */
+    /**
+     * Pelanggan lupa password: catat permintaan untuk admin (tanpa email). Respons ke pengguna selalu sama
+     * agar username/email yang terdaftar tidak bisa ditebak. Dibatasi 5 permintaan/jam/IP.
+     */
+    public function requestPasswordReset(string $identifier, ?string $ip): void
+    {
+        if ($ip !== null) {
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM password_resets WHERE ip = ? AND created_at > ?');
+            $stmt->execute([$ip, date('Y-m-d H:i:s', time() - 3600)]);
+            if ((int) $stmt->fetchColumn() >= self::MAX_RESET_REQUESTS_PER_HOUR) {
+                throw new HttpException(429, 'TOO_MANY_REQUESTS', 'Terlalu banyak permintaan. Coba lagi nanti atau hubungi call center.');
+            }
+        }
+        $stmt = $this->pdo->prepare("SELECT id FROM users WHERE role = 'customer' AND (username = ? OR email = ?)");
+        $stmt->execute([$identifier, strtolower($identifier)]);
+        $userId = $stmt->fetchColumn();
+        $status = 'done';   // permintaan tak dikenal / dobel hanya dicatat untuk pembatas IP, tidak masuk antrean admin
+        if ($userId !== false) {
+            $pending = $this->pdo->prepare("SELECT 1 FROM password_resets WHERE user_id = ? AND status = 'pending'");
+            $pending->execute([$userId]);
+            $status = $pending->fetchColumn() === false ? 'pending' : 'done';
+        }
+        $this->pdo->prepare('INSERT INTO password_resets (user_id, ip, status, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$userId === false ? null : $userId, $ip, $status, date('Y-m-d H:i:s')]);
+    }
+
+    /** @return list<array<string, mixed>> permintaan reset yang menunggu admin */
+    public function pendingResets(): array
+    {
+        return $this->pdo->query(
+            "SELECT r.id, r.created_at, u.id AS user_id, u.username, u.full_name, u.phone
+               FROM password_resets r JOIN users u ON u.id = r.user_id
+              WHERE r.status = 'pending' ORDER BY r.id"
+        )->fetchAll();
+    }
+
     public function adminReset(int $userId): array
     {
         $user = $this->findUser($userId);
@@ -128,6 +184,8 @@ final class AccountService
         }
         $password = DatabaseService::generatePassword();
         $this->setPassword($userId, $password, null);
+        $this->pdo->prepare("UPDATE password_resets SET status = 'done', handled_at = ? WHERE user_id = ? AND status = 'pending'")
+            ->execute([date('Y-m-d H:i:s'), $userId]);
         return ['username' => $user['username'], 'password' => $password];
     }
 

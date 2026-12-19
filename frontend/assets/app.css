@@ -259,3 +259,11 @@ button.card.stat { text-align: left; font: inherit; color: inherit; cursor: poin
   .modal { box-shadow: none; max-width: none; padding: 0; margin: 0; }
   .modal-head button, .no-print { display: none !important; }
 }
+
+/* ---- kuota layanan, mode admin sebagai pelanggan ---- */
+.kv dd.quota { display: flex; align-items: center; gap: 10px; }
+.kv dd.quota .bar { flex: 1; margin: 0; height: 8px; }
+.bar.full > span { background: #dc2626; }
+.imp-bar { margin-bottom: 14px; position: sticky; top: 0; z-index: 5; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.btn.center { justify-self: center; }
