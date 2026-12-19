@@ -114,6 +114,9 @@ if [[ -d $WEB && ! -f $WEB/.catpanel ]] && [[ -n $(ls -A "$WEB" 2>/dev/null) ]];
 fi
 install -d "$WEB"
 rsync -a --delete --exclude api --exclude .catpanel "$REPO_DIR/frontend/" "$WEB/"
+# Penanda versi pada app.js/app.css agar browser & cache Cloudflare memuat file baru setelah pembaruan.
+ver=$(date +%s)
+sed -i -e "s|assets/app.css\"|assets/app.css?v=$ver\"|" -e "s|assets/app.js\"|assets/app.js?v=$ver\"|" "$WEB/index.html"
 install -d "$WEB/api"
 cat > "$WEB/api/index.php" <<'PHP'
 <?php
