@@ -103,7 +103,10 @@ rsync -a --delete --exclude vendor --exclude tests --exclude 'storage/*' --exclu
 install -d -o catpanel -g catpanel -m 770 "$APP/backend/storage"
 chown -R root:catpanel "$APP/backend"; chown catpanel:catpanel "$APP/backend/storage"
 find "$APP/backend" -type d -exec chmod 750 {} +; find "$APP/backend" -type f -exec chmod 640 {} +
-chmod 770 "$APP/backend/storage"
+# storage/ (bukti pembayaran, QRIS, dll.) harus tetap milik & bisa ditulis user catpanel, termasuk isinya:
+# chown/chmod rekursif di atas tadi menjadikannya root:catpanel 750 sehingga unggah bukti gagal.
+chown -R catpanel:catpanel "$APP/backend/storage"
+find "$APP/backend/storage" -type d -exec chmod 770 {} +; find "$APP/backend/storage" -type f -exec chmod 660 {} +
 
 # UI prototype lama (jika ada) disimpan dulu, lalu diganti frontend CatPanel.
 if [[ -d $WEB && ! -f $WEB/.catpanel ]] && [[ -n $(ls -A "$WEB" 2>/dev/null) ]]; then
