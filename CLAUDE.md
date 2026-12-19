@@ -176,6 +176,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
 | Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
+| QRIS | `GET /billing/qris` (gambar, semua user login), `POST /billing/qris` (multipart `qris`) dan `DELETE /billing/qris` (admin) | gambar disimpan di `backend/storage/proofs/qris.<ext>` (tidak di repo) |
 | Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password` (admin) | `users` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |

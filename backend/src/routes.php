@@ -92,6 +92,9 @@ $r->add('DELETE', "$t/dns-records/{item}", [DnsController::class, 'destroy'], $o
 
 // Area Klien: pesanan, tagihan, pembayaran manual
 $r->add('GET', "$v1/billing/info", [BillingController::class, 'info']);
+$r->add('GET', "$v1/billing/qris", [BillingController::class, 'qris']);
+$r->add('POST', "$v1/billing/qris", [BillingController::class, 'saveQris'], ['role' => 'admin']);
+$r->add('DELETE', "$v1/billing/qris", [BillingController::class, 'deleteQris'], ['role' => 'admin']);
 $r->add('GET', "$v1/subscriptions", [BillingController::class, 'subscriptions'], ['role' => 'admin']);
 $r->add('GET', "$v1/client/summary", [BillingController::class, 'summary'], ['role' => 'customer']);
 $r->add('POST', "$v1/orders", [BillingController::class, 'order'], ['role' => 'customer']);

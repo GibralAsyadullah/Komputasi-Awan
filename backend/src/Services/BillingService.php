@@ -156,7 +156,24 @@ final class BillingService
             'account_no' => $get('BILLING_ACCOUNT_NO'),
             'account_name' => $get('BILLING_ACCOUNT_NAME'),
             'note' => $get('BILLING_NOTE'),
+            'qris' => self::findQris(self::defaultProofDir()) !== null,
         ];
+    }
+
+    private static function defaultProofDir(): string
+    {
+        return dirname(__DIR__, 2) . '/storage/proofs';
+    }
+
+    /** @return string|null path gambar QRIS yang diunggah admin */
+    private static function findQris(string $dir): ?string
+    {
+        foreach (array_values(self::PROOF_TYPES) as $ext) {
+            if (is_file("$dir/qris.$ext")) {
+                return "$dir/qris.$ext";
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ daftar & detail
@@ -503,7 +520,7 @@ final class BillingService
 
     private function proofRoot(): string
     {
-        $dir = $this->proofDir ?? dirname(__DIR__, 2) . '/storage/proofs';
+        $dir = $this->proofDir ?? self::defaultProofDir();
         if (!is_dir($dir) && !mkdir($dir, 0770, true) && !is_dir($dir)) {
             throw new HttpException(500, 'STORAGE_ERROR', 'Folder penyimpanan bukti pembayaran tidak bisa dibuat');
         }
@@ -511,30 +528,84 @@ final class BillingService
     }
 
     /** @param array<string, mixed> $file @return string nama file tersimpan */
-    private function storeProof(int $invoiceId, array $file): string
+    /**
+     * Periksa unggahan gambar (JPG/PNG/WEBP, maks 2 MB, dicek dari isi file).
+     * @return array{0: string, 1: string} [path tmp, ekstensi]
+     */
+    private function checkImage(array $file, string $field): array
     {
         $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
         if ($error !== UPLOAD_ERR_OK) {
             $message = match ($error) {
-                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Foto bukti terlalu besar (maksimal 2 MB)',
-                default => 'Upload bukti gagal (kode ' . (string) $error . ')',
+                UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Gambar terlalu besar (maksimal 2 MB)',
+                default => 'Upload gagal (kode ' . (string) $error . ')',
             };
-            throw new HttpException(422, 'UPLOAD_FAILED', $message, ['field' => 'proof']);
+            throw new HttpException(422, 'UPLOAD_FAILED', $message, ['field' => $field]);
         }
         $tmp = (string) ($file['tmp_name'] ?? '');
         $size = (int) ($file['size'] ?? 0);
         if ($size < 1 || $size > self::PROOF_MAX_BYTES) {
-            throw new HttpException(422, 'UPLOAD_FAILED', 'Foto bukti harus berukuran maksimal 2 MB', ['field' => 'proof']);
+            throw new HttpException(422, 'UPLOAD_FAILED', 'Gambar harus berukuran maksimal 2 MB', ['field' => $field]);
         }
         $mime = (string) (new \finfo(FILEINFO_MIME_TYPE))->file($tmp);
         if (!isset(self::PROOF_TYPES[$mime])) {
-            throw new HttpException(422, 'UPLOAD_FAILED', 'Bukti harus berupa gambar JPG, PNG, atau WEBP', ['field' => 'proof']);
+            throw new HttpException(422, 'UPLOAD_FAILED', 'File harus berupa gambar JPG, PNG, atau WEBP', ['field' => $field]);
         }
-        $name = sprintf('inv%d_%s.%s', $invoiceId, bin2hex(random_bytes(8)), self::PROOF_TYPES[$mime]);
+        return [$tmp, self::PROOF_TYPES[$mime]];
+    }
+
+    private function storeProof(int $invoiceId, array $file): string
+    {
+        [$tmp, $ext] = $this->checkImage($file, 'proof');
+        $name = sprintf('inv%d_%s.%s', $invoiceId, bin2hex(random_bytes(8)), $ext);
         if (!copy($tmp, $this->proofRoot() . '/' . $name)) {
             throw new HttpException(500, 'STORAGE_ERROR', 'Bukti pembayaran gagal disimpan');
         }
         return $name;
+    }
+
+    // ------------------------------------------------------------------ QRIS (gambar dari admin)
+
+    /** Simpan / ganti gambar QRIS pembayaran (admin). */
+    public function saveQris(int $adminId, array $file): void
+    {
+        [$tmp, $ext] = $this->checkImage($file, 'qris');
+        $dir = $this->proofRoot();
+        $target = "$dir/qris.$ext";
+        if (!copy($tmp, $target)) {
+            throw new HttpException(500, 'STORAGE_ERROR', 'Gambar QRIS gagal disimpan');
+        }
+        @chmod($target, 0660);
+        $this->removeQrisExcept($dir, $target);
+        $logId = $this->logger->start($adminId, null, 'billing.qris', 'qris.' . $ext);
+        $this->logger->success($logId, 'gambar QRIS diperbarui');
+    }
+
+    public function deleteQris(int $adminId): void
+    {
+        $this->removeQrisExcept($this->proofRoot(), null);
+        $logId = $this->logger->start($adminId, null, 'billing.qris', 'hapus');
+        $this->logger->success($logId, 'gambar QRIS dihapus');
+    }
+
+    /** @return array{path: string, name: string} */
+    public function qris(): array
+    {
+        $path = self::findQris($this->proofRoot());
+        if ($path === null) {
+            throw new HttpException(404, 'QRIS_NOT_FOUND', 'QRIS belum diatur admin');
+        }
+        return ['path' => $path, 'name' => basename($path)];
+    }
+
+    private function removeQrisExcept(string $dir, ?string $keep): void
+    {
+        foreach (array_values(self::PROOF_TYPES) as $ext) {
+            $f = "$dir/qris.$ext";
+            if ($f !== $keep && is_file($f)) {
+                unlink($f);
+            }
+        }
     }
 
     private function deleteProof(string $file): void

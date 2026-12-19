@@ -763,11 +763,54 @@ async function renderOrder() {
   return h('div', { class: 'narrow-page' }, form);
 }
 
-const PAY_METHODS = ['Transfer bank', 'QRIS', 'DANA', 'OVO', 'GoPay', 'ShopeePay', 'Lainnya'];
+/** Ambil gambar QRIS (butuh header Authorization) → blob URL, atau null bila belum diatur. */
+async function fetchQrisUrl() {
+  const res = await fetch(`${API_BASE}/billing/qris`, { headers: { Authorization: `Bearer ${store.token}` } });
+  return res.ok ? URL.createObjectURL(await res.blob()) : null;
+}
 
 function openPayment(invoice, info, onDone) {
   const hasBank = info.account_no && info.bank;
+  const methods = [['Transfer', 'Transfer / e-wallet'], ...(info.qris ? [['QRIS', 'QRIS']] : [])];
+  let method = info.qris && invoice.payment_method === 'QRIS' ? 'QRIS' : 'Transfer';
+  let qrUrl = null;
   const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const panel = h('div', { class: 'pay-panel' });
+  const segs = h('div', { class: 'seg', role: 'tablist', 'aria-label': 'Metode pembayaran' });
+
+  const showTransfer = () => (hasBank
+    ? h('div', { class: 'bank' }, h('div', { class: 'small muted' }, 'Kirim ke'), h('div', { class: 'bank-name' }, `${info.bank} · a.n. ${info.account_name}`),
+      h('div', { class: 'bank-no mono' }, info.account_no, h('button', { type: 'button', class: 'btn sm', onclick: () => copyText(info.account_no) }, 'Salin')),
+      info.note ? h('div', { class: 'small muted' }, info.note) : null)
+    : h('div', { class: 'alert' }, 'Rekening pembayaran belum diatur admin. Hubungi call center untuk instruksi pembayaran.'));
+  const showQris = () => {
+    const box = h('div', { class: 'qris-box' });
+    if (qrUrl) {
+      box.append(h('img', { src: qrUrl, alt: 'Kode QRIS pembayaran', class: 'qris-img' }),
+        h('a', { class: 'btn sm', href: qrUrl, download: 'qris-catpanel.png' }, 'Simpan gambar QRIS'));
+    } else {
+      box.append(h('div', { class: 'small muted' }, 'Memuat QRIS…'));
+      fetchQrisUrl().then((url) => {
+        qrUrl = url;
+        if (method === 'QRIS') draw();
+        if (!url) toast('QRIS belum tersedia', 'fail');
+      }).catch(() => {});
+    }
+    box.append(h('ol', { class: 'small muted qris-steps' },
+      h('li', {}, 'Buka m-banking atau e-wallet (DANA, OVO, GoPay, ShopeePay, dll.) lalu pilih Scan / Bayar.'),
+      h('li', {}, `Scan kode di atas, masukkan nominal persis ${idr(invoice.amount)}.`),
+      h('li', {}, 'Screenshot bukti berhasil, lalu unggah di bawah.')));
+    return box;
+  };
+  const draw = () => {
+    segs.replaceChildren(...methods.map(([key, label]) => h('button', {
+      type: 'button', role: 'tab', class: `seg-btn${key === method ? ' on' : ''}`, 'aria-selected': String(key === method),
+      onclick: () => { method = key; draw(); },
+    }, label)));
+    panel.replaceChildren(method === 'QRIS' ? showQris() : showTransfer());
+  };
+  draw();
+
   const form = h('form', {
     class: 'stack',
     onsubmit: (e) => {
@@ -775,9 +818,10 @@ function openPayment(invoice, info, onDone) {
       error.hidden = true;
       const file = form.elements.proof.files[0];
       if (file && file.size > 2 * 1024 * 1024) { error.textContent = 'Foto bukti maksimal 2 MB'; error.hidden = false; return; }
+      const fd = new FormData(form); fd.set('payment_method', method);
       busy(form.querySelector('button[type=submit]'), async () => {
         try {
-          await api('POST', `/invoices/${invoice.id}/payment`, new FormData(form));
+          await api('POST', `/invoices/${invoice.id}/payment`, fd);
           modal.close(); toast('Bukti pembayaran terkirim. Menunggu verifikasi admin.'); onDone();
         } catch (err) { error.textContent = err.message; error.hidden = false; }
       });
@@ -785,22 +829,52 @@ function openPayment(invoice, info, onDone) {
   },
   h('div', { class: 'pay-amount' }, h('div', { class: 'small muted' }, 'Total yang harus dibayar'),
     h('div', { class: 'big' }, idr(invoice.amount), h('button', { type: 'button', class: 'btn sm', onclick: () => copyText(String(invoice.amount)) }, 'Salin')),
-    h('div', { class: 'small muted' }, invoice.description)),
-  hasBank
-    ? h('div', { class: 'bank' }, h('div', { class: 'small muted' }, 'Transfer ke'), h('div', { class: 'bank-name' }, `${info.bank} · a.n. ${info.account_name}`),
-      h('div', { class: 'bank-no mono' }, info.account_no, h('button', { type: 'button', class: 'btn sm', onclick: () => copyText(info.account_no) }, 'Salin')),
-      info.note ? h('div', { class: 'small muted' }, info.note) : null)
-    : h('div', { class: 'alert' }, 'Rekening pembayaran belum diatur admin. Hubungi call center untuk instruksi pembayaran.'),
+    h('div', { class: 'small muted' }, invoice.description),
+    invoice.due_date ? h('div', { class: 'small muted' }, `Jatuh tempo ${fmtDay(invoice.due_date)}`) : null),
+  h('div', { class: 'step' }, h('span', { class: 'step-no' }, '1'), 'Bayar'),
+  methods.length > 1 ? segs : null,
+  panel,
   invoice.admin_note ? h('div', { class: 'alert' }, `Pembayaran sebelumnya ditolak: ${invoice.admin_note}`) : null,
-  h('div', { class: 'two' },
-    h('label', {}, 'Nama pengirim', h('input', { name: 'payer_name', required: true, minlength: 3, maxlength: 100, value: invoice.payer_name || store.user.full_name || '' })),
-    h('label', {}, 'Metode', h('select', { name: 'payment_method' }, PAY_METHODS.map((m) => h('option', { value: m, selected: m === invoice.payment_method }, m))))),
-  h('label', {}, 'Foto bukti transfer (JPG/PNG/WEBP, maks 2 MB)', h('input', { name: 'proof', type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
+  h('div', { class: 'step' }, h('span', { class: 'step-no' }, '2'), 'Kirim bukti pembayaran'),
+  h('label', {}, 'Nama pengirim / pemilik akun', h('input', { name: 'payer_name', required: true, minlength: 3, maxlength: 100, value: invoice.payer_name || store.user.full_name || '' })),
+  h('label', {}, 'Foto bukti (JPG/PNG/WEBP, maks 2 MB)', h('input', { name: 'proof', type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
     invoice.has_proof ? h('span', { class: 'hint' }, 'Bukti sebelumnya sudah ada; unggah lagi untuk menggantinya.') : null),
   h('label', {}, 'Catatan (opsional)', h('input', { name: 'payment_note', maxlength: 300, placeholder: 'mis. transfer jam 10.15' })),
   error,
-  h('button', { class: 'btn primary block', type: 'submit' }, 'Kirim bukti pembayaran'));
-  const modal = openModal(`Pembayaran ${invoice.number}`, form);
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Kirim bukti pembayaran'),
+  h('p', { class: 'small muted' }, 'Layanan aktif setelah admin memeriksa pembayaran Anda (maks. 1×24 jam).'));
+  const modal = openModal(`Pembayaran ${invoice.number}`, form, { onClose: () => { if (qrUrl) URL.revokeObjectURL(qrUrl); } });
+}
+
+/** Pengaturan QRIS (admin): unggah / ganti / hapus gambar yang ditampilkan di halaman bayar pelanggan. */
+function qrisSettingsCard(hasQris) {
+  const img = h('img', { class: 'qris-img sm', alt: 'QRIS saat ini', hidden: true });
+  let objectUrl = null;
+  if (hasQris) {
+    fetchQrisUrl().then((url) => { objectUrl = url; if (url) { img.src = url; img.hidden = false; } }).catch(() => {});
+  }
+  const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true,
+    onchange: async () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { toast('Gambar QRIS maksimal 2 MB', 'fail'); return; }
+      const fd = new FormData(); fd.append('qris', file);
+      try { await api('POST', '/billing/qris', fd); toast('QRIS diperbarui'); if (objectUrl) URL.revokeObjectURL(objectUrl); refresh(); } catch (e) { toast(e.message, 'fail'); }
+    } });
+  return h('section', { class: 'card' },
+    h('div', { class: 'qris-admin' }, img,
+      h('div', { class: 'stack' },
+        h('h2', {}, 'QRIS pembayaran'),
+        h('p', { class: 'muted small' }, hasQris
+          ? 'QRIS ini tampil di halaman bayar pelanggan sebagai pilihan "QRIS".'
+          : 'Belum ada QRIS. Unggah gambar QRIS Anda (dari aplikasi DANA/GoPay/m-banking, JPG/PNG/WEBP maks 2 MB) agar pelanggan bisa membayar dengan scan.'),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn primary', onclick: () => input.click() }, hasQris ? 'Ganti QRIS' : 'Unggah QRIS'), input,
+          hasQris ? h('button', { class: 'btn danger', onclick: async (e) => {
+            const btn = e.currentTarget;
+            if (!await confirmDialog({ title: 'Hapus QRIS?', danger: true, confirmText: 'Hapus', message: 'Pilihan QRIS hilang dari halaman bayar pelanggan.' })) return;
+            busy(btn, async () => { await api('DELETE', '/billing/qris'); toast('QRIS dihapus'); refresh(); });
+          } }, 'Hapus') : null))));
 }
 
 async function renderBilling() {
@@ -842,7 +916,10 @@ async function renderBillingClient() {
 
 async function renderBillingAdmin() {
   const status = sessionStorage.getItem('mh_inv_status') ?? 'verifying';
-  const list = (await api('GET', `/invoices${status ? `?status=${status}` : ''}`)).data;
+  const [list, payInfo] = await Promise.all([
+    api('GET', `/invoices${status ? `?status=${status}` : ''}`).then((r) => r.data),
+    api('GET', '/billing/info').then((r) => r.data),
+  ]);
   const filter = h('select', { 'aria-label': 'Filter status tagihan',
     onchange: (e) => { sessionStorage.setItem('mh_inv_status', e.target.value); refresh(); } },
   [['verifying', 'Perlu diverifikasi'], ['unpaid', 'Belum dibayar'], ['paid', 'Lunas'], ['cancelled', 'Dibatalkan'], ['', 'Semua']].map(([v, t]) => h('option', { value: v, selected: v === status }, t)));
@@ -879,6 +956,7 @@ async function renderBillingAdmin() {
   };
 
   return h('div', { class: 'stack' },
+    qrisSettingsCard(!!payInfo.qris),
     h('section', { class: 'card' }, h('div', { class: 'topbar' },
       h('p', { class: 'muted' }, 'Periksa mutasi rekening, lalu konfirmasi. Layanan baru dibuat otomatis saat dikonfirmasi.'),
       h('label', { class: 'check' }, 'Status', filter))),
