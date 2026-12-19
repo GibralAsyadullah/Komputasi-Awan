@@ -23,6 +23,11 @@ final class BillingController
 {
     private function service(): BillingService
     {
+        return self::makeService();
+    }
+
+    public static function makeService(): BillingService
+    {
         $pdo = Database::connection();
         $logger = new ProvisioningLogger($pdo);
         $tenants = new TenantService($pdo, ProvisionerFactory::tenants(), $logger, ProvisionerFactory::databases(), ProvisionerFactory::dns());

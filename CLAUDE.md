@@ -177,7 +177,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
 | QRIS | `GET /billing/qris` (gambar, semua user login), `POST /billing/qris` (multipart `qris`) dan `DELETE /billing/qris` (admin) | gambar disimpan di `backend/storage/proofs/qris.<ext>` (tidak di repo) |
-| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password` (admin) | `users` |
+| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
 | Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |

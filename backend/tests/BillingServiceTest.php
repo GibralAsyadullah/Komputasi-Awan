@@ -347,4 +347,37 @@ final class BillingServiceTest extends TestCase
         $this->expectException(HttpException::class);
         $this->billing->qris();
     }
+
+    public function testDeleteCustomerOnlyWithoutServicesAndPurgesBilling(): void
+    {
+        $accounts = new \App\Services\AccountService($this->pdo);
+        $invoice = $this->order('tokobudi', 'starter', 1);
+        $this->pay($invoice['id']);
+        $this->billing->confirm(1, $invoice['id'], null);          // akun tokobudi dibuat untuk user 2
+
+        try {
+            $accounts->assertDeletableCustomer(2);
+            self::fail('masih punya akun hosting');
+        } catch (HttpException $e) {
+            self::assertSame(409, $e->status);
+        }
+        try {
+            $accounts->assertDeletableCustomer(1);
+            self::fail('admin tidak boleh dihapus');
+        } catch (HttpException $e) {
+            self::assertSame(422, $e->status);
+        }
+
+        $this->tenants->delete(1, (int) $this->tenants->forUser(2)[0]['id']);
+        $proofFiles = glob($this->proofDir . '/inv*') ?: [];
+        self::assertNotEmpty($proofFiles);
+
+        $this->billing->purgeCustomer(2);
+        $accounts->deleteCustomer(2);
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM users WHERE id = 2')->fetchColumn());
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM invoices WHERE user_id = 2')->fetchColumn());
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM orders WHERE user_id = 2')->fetchColumn());
+        self::assertSame([], glob($this->proofDir . '/inv*') ?: [], 'bukti pembayaran ikut terhapus');
+        self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM users WHERE id = 3')->fetchColumn(), 'pelanggan lain aman');
+    }
 }

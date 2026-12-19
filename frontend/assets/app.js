@@ -989,12 +989,25 @@ async function renderCustomers() {
       showSecret('Password login baru', [['Username', r.username], ['Password', r.password]], 'Kirim ke pelanggan lewat WhatsApp. Mereka bisa menggantinya di menu Profil.');
     });
   };
+  const remove = (c) => async (e) => {
+    const btn = e.currentTarget;
+    if (!await confirmDialog({ title: `Hapus pelanggan ${c.username}?`, danger: true, confirmText: 'Hapus pelanggan',
+      message: `Login "${c.full_name || c.username}" dihapus, termasuk riwayat tagihan dan bukti pembayarannya`
+        + `${Number(c.open_invoices) ? ` (${c.open_invoices} tagihan masih terbuka)` : ''}. Tidak bisa dibatalkan.` })) return;
+    busy(btn, async () => { await api('DELETE', `/customers/${c.id}`); toast(`Pelanggan ${c.username} dihapus`); refresh(); });
+  };
   return h('section', { class: 'card flush' },
     table(['Pelanggan', 'Kontak', 'Layanan', 'Tagihan terbuka', 'Terdaftar', 'Aksi'], list.map((c) => [
       h('div', {}, h('b', {}, c.full_name || c.username), h('div', { class: 'mono muted' }, c.username)),
       h('div', {}, h('div', { class: 'small' }, c.email || '—'), c.phone ? h('a', { class: 'small', href: waLink(c.phone), target: '_blank', rel: 'noopener' }, `WA ${c.phone}`) : null),
       String(c.services), String(c.open_invoices), fmtDate(c.created_at),
-      h('button', { class: 'btn sm', onclick: reset(c) }, 'Reset password')]), 'Belum ada pelanggan terdaftar.'));
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn sm', onclick: reset(c) }, 'Reset password'),
+        Number(c.services) === 0
+          ? h('button', { class: 'btn sm danger', onclick: remove(c) }, 'Hapus')
+          : h('span', { class: 'small muted', title: 'Hapus akun hostingnya dulu di menu Akun Hosting' }, 'punya layanan'))]),
+    'Belum ada pelanggan terdaftar.'),
+    h('p', { class: 'note' }, 'Pelanggan yang akun hostingnya sudah dihapus bisa dihapus dari sini. Pelanggan yang masih punya layanan tidak bisa dihapus.'));
 }
 
 // ---------------------------------------------------------------- Profil
