@@ -140,6 +140,16 @@ final class TenantService
     }
 
     /** @return array{slug: string, password: string} password Linux baru (login Web Terminal) */
+    /** Ubah nama tampilan layanan (slug/username Linux tidak berubah). */
+    public function rename(int $userId, int $tenantId, string $name): array
+    {
+        $tenant = $this->find($tenantId);
+        $this->pdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute([$name, $tenantId]);
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.rename', $tenant['slug']);
+        $this->logger->success($logId, "nama \"{$tenant['name']}\" → \"$name\"");
+        return $this->find($tenantId);
+    }
+
     public function resetPassword(int $userId, int $tenantId): array
     {
         $tenant = $this->find($tenantId);

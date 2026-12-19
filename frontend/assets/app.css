@@ -227,3 +227,35 @@ button.card.stat { text-align: left; font: inherit; color: inherit; cursor: poin
 .svc-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .svc-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 13px; }
 @media (max-width: 700px) { .svc-list li { grid-template-columns: 1fr auto; } .svc-meta { grid-column: 1 / -1; order: 3; } }
+
+/* ---- onboarding, grafik pendapatan, kwitansi, catatan pelanggan ---- */
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.steps li > div { flex: 1; }
+.steps li.now { border-color: var(--accent); background: #eff6ff; }
+.steps li.done { opacity: .65; }
+.steps li.done .step-no { background: #16a34a; }
+.grid.pad0 { margin: 8px 0 14px; }
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 56px 1fr 110px; gap: 10px; align-items: center; font-size: 13px; }
+.bar-label { color: var(--muted); }
+.bar-track { background: #eef2f7; border-radius: 6px; height: 14px; overflow: hidden; }
+.bar-track span { display: block; height: 100%; background: var(--accent); border-radius: 6px; min-width: 0; }
+.bar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.note-chip { margin-top: 2px; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 1px 8px; display: inline-block; max-width: 260px; overflow-wrap: anywhere; }
+.receipt { display: grid; gap: 10px; }
+.rc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 2px solid var(--text); padding-bottom: 10px; }
+.rc-brand { font-size: 20px; font-weight: 800; }
+.rc-stamp { border: 3px solid #16a34a; color: #16a34a; font-weight: 800; letter-spacing: 2px; padding: 2px 12px; border-radius: 6px; transform: rotate(-6deg); }
+.receipt h3 { margin: 4px 0 0; }
+.rc-row { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.rc-row b { text-align: right; overflow-wrap: anywhere; }
+.rc-total { display: flex; justify-content: space-between; align-items: center; font-size: 18px; padding: 10px 12px; background: #f3f4f6; border-radius: 8px; }
+.rc-total b { font-size: 22px; }
+@media (max-width: 700px) { .bar-row { grid-template-columns: 48px 1fr 92px; } }
+@media print {
+  body > *:not(.modal-bg) { display: none !important; }
+  .modal-bg { position: static; background: none; padding: 0; overflow: visible; display: block; }
+  .modal { box-shadow: none; max-width: none; padding: 0; margin: 0; }
+  .modal-head button, .no-print { display: none !important; }
+}

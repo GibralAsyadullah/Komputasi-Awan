@@ -11,6 +11,7 @@ final class Response
     private ?string $downloadPath = null;
     private string $downloadName = '';
     private bool $inline = false;
+    private ?string $csv = null;
 
     public function __construct(
         private readonly mixed $data,
@@ -25,6 +26,15 @@ final class Response
         $response->downloadPath = $absolutePath;
         $response->downloadName = $name;
         $response->inline = $inline;
+        return $response;
+    }
+
+    /** Kirim teks CSV sebagai unduhan (laporan admin). */
+    public static function csv(string $content, string $name): self
+    {
+        $response = new self(null, 200);
+        $response->csv = $content;
+        $response->downloadName = $name;
         return $response;
     }
 
@@ -71,6 +81,15 @@ final class Response
             header('Vary: Origin');
             header('Access-Control-Allow-Headers: Authorization, Content-Type');
             header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        }
+
+        if ($this->csv !== null) {
+            $ascii = preg_replace('/[^A-Za-z0-9._-]/', '_', $this->downloadName) ?: 'laporan.csv';
+            header('Content-Type: text/csv; charset=utf-8');
+            header("Content-Disposition: attachment; filename=\"$ascii\"");
+            header('Access-Control-Expose-Headers: Content-Disposition');
+            echo "\xEF\xBB\xBF" . $this->csv;   // BOM agar Excel membaca UTF-8
+            return;
         }
 
         if ($this->downloadPath !== null) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Database;
+use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountService;
@@ -17,6 +18,17 @@ final class CustomerController
     public function index(Request $request): Response
     {
         return Response::json(['data' => (new AccountService(Database::connection()))->customers()]);
+    }
+
+    /** PATCH /customers/{id}  {admin_note} — catatan internal (tidak terlihat pelanggan). */
+    public function update(Request $request): Response
+    {
+        $note = $request->input('admin_note');
+        if ($note !== null && (!is_string($note) || mb_strlen($note) > 500)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Catatan maksimal 500 karakter', ['field' => 'admin_note']);
+        }
+        (new AccountService(Database::connection()))->setAdminNote($request->intParam('id'), $note);
+        return Response::json(['data' => ['saved' => true]]);
     }
 
     /** POST /customers/{id}/reset-password — password acak tampil sekali; semua sesi login pelanggan dicabut. */

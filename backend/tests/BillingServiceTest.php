@@ -380,4 +380,61 @@ final class BillingServiceTest extends TestCase
         self::assertSame([], glob($this->proofDir . '/inv*') ?: [], 'bukti pembayaran ikut terhapus');
         self::assertSame(1, (int) $this->pdo->query('SELECT COUNT(*) FROM users WHERE id = 3')->fetchColumn(), 'pelanggan lain aman');
     }
+
+    public function testRevenueReportGroupsPaidInvoicesByMonth(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(40)]);
+        $new = $this->order('webbudi', 'bisnis', 1);        // 45.000, kind new
+        $this->pay($new['id']);
+        $this->billing->confirm(1, $new['id'], null);
+        $ren = $this->billing->renew($this->user(), $this->tenants->find((int) $this->tenants->forUser(2)[0]['id']), 1);   // 20.000 atau 45.000 (tenant pertama)
+        $this->pay($ren['id']);
+        $this->billing->confirm(1, $ren['id'], null);
+        $open = $this->order('tokosari', 'starter', 1);      // belum dibayar: tidak dihitung
+        // satu tagihan lunas 2 bulan lalu
+        $this->pdo->exec("INSERT INTO invoices (number, user_id, kind, description, plan, period_months, amount, status, paid_at, created_at)
+            VALUES ('INV-LAMA', 2, 'new', 'lama', 'starter', 1, 20000, 'paid', '" . date('Y-m-15 10:00:00', strtotime('first day of -2 months')) . "', '2020-01-01 00:00:00')");
+
+        $report = $this->billing->revenueReport(6);
+        self::assertCount(6, $report['months']);
+        $thisMonth = $report['months'][5];
+        self::assertSame(date('Y-m'), $thisMonth['month']);
+        self::assertSame(2, $thisMonth['paid_count']);
+        self::assertSame($thisMonth['new'] + $thisMonth['renewal'], $thisMonth['total']);
+        self::assertSame(45000, $thisMonth['new']);
+        self::assertSame(20000, $report['months'][3]['total'], 'tagihan 2 bulan lalu');
+        self::assertSame(0, $report['summary']['last_month']);
+        self::assertSame($thisMonth['total'] + 20000, $report['summary']['all_time_total']);
+        self::assertGreaterThan(0, $open['id']);
+    }
+
+    public function testCsvExportEscapesFormulaCells(): void
+    {
+        $this->pdo->exec("UPDATE users SET full_name = '=HYPERLINK(\"http://x\")' WHERE id = 2");
+        $this->order('tokobudi', 'starter', 1);
+        $csv = $this->billing->exportCsv(null, null, null);
+        $rows = array_map('str_getcsv', array_filter(explode("\n", trim($csv))));
+        self::assertSame('Nomor', $rows[0][0]);
+        self::assertCount(2, $rows);
+        self::assertSame("'=HYPERLINK(\"http://x\")", $rows[1][2], 'rumus dinetralkan');
+        self::assertSame('20000', $rows[1][10]);
+        self::assertSame('Belum dibayar', $rows[1][11]);
+        self::assertCount(1, array_filter(explode("\n", trim($this->billing->exportCsv('paid', null, null)))), 'hanya header');
+    }
+
+    public function testRenameTenantAndCustomerNote(): void
+    {
+        $tenant = $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2]);
+        $renamed = $this->tenants->rename(2, (int) $tenant['id'], 'Toko Budi Jaya');
+        self::assertSame('Toko Budi Jaya', $renamed['name']);
+        self::assertSame('tokobudi', $renamed['slug'], 'username Linux tidak berubah');
+
+        $accounts = new \App\Services\AccountService($this->pdo);
+        $accounts->setAdminNote(2, '  langganan 1 tahun, bayar tunai  ');
+        self::assertSame('langganan 1 tahun, bayar tunai', array_column($accounts->customers(), 'admin_note', 'username')['budi']);
+        $accounts->setAdminNote(2, '   ');
+        self::assertNull(array_column($accounts->customers(), 'admin_note', 'username')['budi']);
+        $this->expectException(HttpException::class);
+        $accounts->setAdminNote(1, 'admin tidak punya catatan');
+    }
 }

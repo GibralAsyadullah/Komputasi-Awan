@@ -19,7 +19,7 @@ final class TestDatabase
         $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'), 0);
         $now = "DEFAULT (datetime('now'))";
         $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE, phone TEXT,
-            password_hash TEXT, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, created_at TEXT $now)");
+            password_hash TEXT, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT)");
         $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
             max_domains INT, max_databases INT, max_ftp INT, status TEXT, expires_at TEXT, created_at TEXT $now)");
