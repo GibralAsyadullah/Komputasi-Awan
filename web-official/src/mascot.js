@@ -190,8 +190,16 @@ export async function startMascot(container) {
     }
   } catch { /* pakai kucing bawaan */ }
 
+  // Tahan terhadap CSS usang (cache): kanvas tidak boleh memengaruhi ukuran kontainernya, kalau tidak
+  // setSize -> kontainer membesar -> ResizeObserver -> setSize ... tanpa henti dan halaman memanjang.
+  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
+  if (container.clientHeight < 80) container.style.height = '300px';
+  let lastW = 0; let lastH = 0;
   const size = () => {
-    const w = container.clientWidth || 300; const h = container.clientHeight || 300;
+    const w = Math.min(Math.round(container.clientWidth) || 300, 800); const h = Math.min(Math.round(container.clientHeight) || 300, 800);
+    if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
+    lastW = w; lastH = h;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   size();
