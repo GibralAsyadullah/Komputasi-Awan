@@ -108,6 +108,7 @@ $r->add('POST', "$v1/invoices/{id}/void", [BillingController::class, 'void'], ['
 
 // Pelanggan (admin)
 $r->add('GET', "$v1/customers", [CustomerController::class, 'index'], ['role' => 'admin']);
+$r->add('DELETE', "$v1/customers/{id}", [CustomerController::class, 'destroy'], ['role' => 'admin']);
 $r->add('POST', "$v1/customers/{id}/reset-password", [CustomerController::class, 'resetPassword'], ['role' => 'admin']);
 
 // Provisioning Logs

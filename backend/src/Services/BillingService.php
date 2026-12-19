@@ -564,6 +564,18 @@ final class BillingService
         return $name;
     }
 
+    /** Hapus semua tagihan, pesanan, dan bukti pembayaran milik pelanggan (saat pelanggan dihapus admin). */
+    public function purgeCustomer(int $userId): void
+    {
+        $stmt = $this->pdo->prepare('SELECT proof_file FROM invoices WHERE user_id = ? AND proof_file IS NOT NULL');
+        $stmt->execute([$userId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $file) {
+            $this->deleteProof((string) $file);
+        }
+        $this->pdo->prepare('DELETE FROM invoices WHERE user_id = ?')->execute([$userId]);
+        $this->pdo->prepare('DELETE FROM orders WHERE user_id = ?')->execute([$userId]);
+    }
+
     // ------------------------------------------------------------------ QRIS (gambar dari admin)
 
     /** Simpan / ganti gambar QRIS pembayaran (admin). */

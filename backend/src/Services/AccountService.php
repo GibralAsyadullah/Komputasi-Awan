@@ -142,6 +142,32 @@ final class AccountService
         )->fetchAll();
     }
 
+    /**
+     * Pastikan pelanggan boleh dihapus: hanya role customer dan tidak lagi memiliki akun hosting.
+     * @return array<string, mixed> data pelanggan
+     */
+    public function assertDeletableCustomer(int $userId): array
+    {
+        $user = $this->findUser($userId);
+        if ($user['role'] !== 'customer') {
+            throw new HttpException(422, 'NOT_A_CUSTOMER', 'Hanya akun pelanggan yang bisa dihapus');
+        }
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM tenants WHERE owner_id = ? OR id = ?');
+        $stmt->execute([$userId, $user['tenant_id'] ?? 0]);
+        $services = (int) $stmt->fetchColumn();
+        if ($services > 0) {
+            throw new HttpException(409, 'HAS_SERVICES', "Pelanggan masih memiliki $services akun hosting. Hapus akun hostingnya dulu di menu Akun Hosting.");
+        }
+        return $user;
+    }
+
+    /** Hapus login pelanggan (token ikut terhapus). Panggil setelah assertDeletableCustomer. */
+    public function deleteCustomer(int $userId): void
+    {
+        $this->assertDeletableCustomer($userId);
+        $this->pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'customer'")->execute([$userId]);
+    }
+
     /** @return array<string, mixed> */
     public function findUser(int $userId): array
     {
