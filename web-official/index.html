@@ -3,26 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cat-Server Hosting — Shared Hosting Mahasiswa &amp; UMKM</title>
-  <meta name="description" content="Cat-Server Hosting: shared hosting terisolasi untuk mahasiswa dan UMKM, dengan panel CatPanel, database MariaDB, FTP, dan Web Terminal.">
+  <title>Cat-Server Hosting — Shared Hosting Aman untuk Website Anda</title>
+  <meta name="description" content="Cat-Server Hosting: shared hosting terisolasi dengan panel CatPanel, SSL gratis, database MariaDB, FTP, backup harian, dan Web Terminal. Mulai Rp20.000/bulan.">
+  <meta name="theme-color" content="#0b1220">
+  <meta property="og:title" content="Cat-Server Hosting">
+  <meta property="og:description" content="Shared hosting terisolasi, panel sendiri, mulai Rp20.000/bulan.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self' blob:; base-uri 'self'; form-action 'none'">
   <link rel="stylesheet" href="assets/style.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%232563eb' d='M10 8l14 12h16L54 8v30c0 11-10 20-22 20S10 49 10 38z'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 </head>
 <body>
 
 <header class="nav">
   <div class="wrap nav-in">
     <a class="brand" href="#">
-      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 8l14 12h16L54 8v30c0 11-10 20-22 20S10 49 10 38z"/><circle cx="24" cy="36" r="3" class="eye"/><circle cx="40" cy="36" r="3" class="eye"/></svg>
+      <img src="assets/logo.svg" alt="" width="38" height="38">
       <span>Cat-Server<small>Hosting</small></span>
     </a>
-    <nav>
+    <nav aria-label="Menu utama">
       <a href="#layanan">Layanan</a>
       <a href="#harga">Harga</a>
-      <a href="#teknologi">Teknologi</a>
+      <a href="#teknologi">Keamanan</a>
       <a href="#faq">FAQ</a>
-      <a href="https://panel.cat-server.my.id/#login">Masuk</a>
+      <a href="#kontak">Kontak</a>
+      <a class="btn btn-ghost btn-sm" href="https://panel.cat-server.my.id/#login">Masuk</a>
       <a class="btn btn-sm" href="https://panel.cat-server.my.id/#register">Daftar</a>
     </nav>
   </div>
@@ -31,17 +35,17 @@
 <section class="hero">
   <div class="wrap hero-in">
     <div>
-      <p class="tag">Final Project Komputasi Awan · UBP Karawang</p>
+      <p class="tag"><span class="dot"></span>Shared hosting dengan panel sendiri</p>
       <h1>Hosting website yang <span>aman, terisolasi,</span> dan ramah kantong.</h1>
-      <p class="lead">Cat-Server menyediakan shared hosting untuk mahasiswa dan UMKM. Setiap akun berjalan
-        terpisah — website, database, dan file Anda tidak bisa diintip akun lain.</p>
+      <p class="lead">Cat-Server menyediakan shared hosting untuk pelajar, profesional, dan UMKM. Setiap akun berjalan
+        terpisah: website, database, dan file Anda tidak bisa diintip akun lain.</p>
       <div class="cta">
-        <a class="btn" href="#harga">Lihat Paket</a>
-        <a class="btn btn-ghost" href="https://panel.cat-server.my.id/#login">Masuk ke Area Klien</a>
+        <a class="btn btn-lg" href="#harga">Lihat Paket</a>
+        <a class="btn btn-lg btn-ghost" href="https://panel.cat-server.my.id/#login">Masuk ke Area Klien</a>
       </div>
       <ul class="hero-points">
         <li>Subdomain gratis <code>namaanda.cat-server.my.id</code></li>
-        <li>SSL HTTPS otomatis</li>
+        <li>SSL HTTPS otomatis, backup harian</li>
         <li>Panel kontrol sendiri: CatPanel</li>
       </ul>
     </div>
@@ -60,30 +64,41 @@
   </div>
 </section>
 
+<section class="trust" aria-label="Keunggulan utama">
+  <div class="wrap trust-in">
+    <div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><b>Terisolasi per akun</b><span>Lima lapis pemisah</span></div>
+    <div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></svg><b>SSL HTTPS gratis</b><span>Aktif otomatis</span></div>
+    <div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 7v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7M4 7l2-3h12l2 3M10 12h4"/></svg><b>Backup harian</b><span>Disimpan 7 hari</span></div>
+    <div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M9 9v11"/></svg><b>Panel CatPanel</b><span>Kelola semuanya sendiri</span></div>
+  </div>
+</section>
+
 <section id="layanan" class="sec">
   <div class="wrap">
+    <p class="eyebrow">Layanan</p>
     <h2>Semua yang dibutuhkan website Anda</h2>
     <p class="sub">Dikelola lewat <b>CatPanel</b>, panel buatan tim kami sendiri.</p>
     <div class="grid g3">
-      <article class="card"><h3>File Manager</h3><p>Upload, buat folder, ubah nama, dan unduh file website langsung dari browser.</p></article>
-      <article class="card"><h3>Domain &amp; Subdomain</h3><p>Tambah domain atau subdomain dalam hitungan detik, langsung online lewat HTTPS.</p></article>
-      <article class="card"><h3>Database MariaDB</h3><p>Buat database dan user sendiri, kelola lewat phpMyAdmin.</p></article>
-      <article class="card"><h3>Akun FTP</h3><p>Unggah file dengan FileZilla. Akun terkunci di folder Anda, dengan kuota dan batas kecepatan.</p></article>
-      <article class="card"><h3>Web Terminal</h3><p>Akses terminal Linux dari browser untuk pengguna yang ingin lebih leluasa.</p></article>
-      <article class="card"><h3>Riwayat Aktivitas</h3><p>Setiap perubahan tercatat: siapa, apa, kapan, dan berhasil atau tidak.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><h3>File Manager</h3><p>Upload, buat folder, ubah nama, dan unduh file website langsung dari browser. File yang terhapus masuk Tempat Sampah dan bisa dipulihkan.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg><h3>Domain &amp; Subdomain</h3><p>Tambah domain atau subdomain dalam hitungan detik, langsung online lewat HTTPS.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><h3>Database MariaDB</h3><p>Buat database dan user sendiri, kelola lewat phpMyAdmin.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><h3>Akun FTP</h3><p>Unggah file dengan FileZilla. Akun terkunci di folder Anda, dengan kuota dan batas kecepatan.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 10l3 2-3 2M12 15h5"/></svg><h3>Web Terminal</h3><p>Akses terminal Linux dari browser untuk pengguna yang ingin lebih leluasa.</p></article>
+      <article class="card feature"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg><h3>Riwayat Aktivitas</h3><p>Setiap perubahan tercatat: siapa, apa, kapan, dan berhasil atau tidak.</p></article>
     </div>
   </div>
 </section>
 
 <section id="harga" class="sec alt">
   <div class="wrap">
+    <p class="eyebrow">Harga</p>
     <h2>Pilih paket hosting</h2>
     <p class="sub">Harga per bulan. Tanpa biaya tersembunyi.</p>
     <div class="grid g2 prices">
       <article class="price">
         <h3>Starter Mahasiswa</h3>
         <p class="amount">Rp20.000<small>/bulan</small></p>
-        <p class="for">Cocok untuk tugas kuliah, portofolio, dan blog pribadi.</p>
+        <p class="for">Cocok untuk portofolio, blog pribadi, dan website sederhana.</p>
         <ul>
           <li>Disk 1 GB</li>
           <li>1 domain / subdomain</li>
@@ -110,11 +125,13 @@
         <a class="btn" href="https://panel.cat-server.my.id/#register?paket=bisnis">Pesan Bisnis</a>
       </article>
     </div>
+    <p class="note">Langganan 12 bulan cukup membayar 10 bulan. Pembayaran lewat transfer, QRIS, atau e-wallet; layanan aktif setelah pembayaran dikonfirmasi.</p>
   </div>
 </section>
 
 <section id="teknologi" class="sec">
   <div class="wrap">
+    <p class="eyebrow">Keamanan</p>
     <h2>Keamanan berlapis untuk setiap akun</h2>
     <p class="sub">Satu server dipakai bersama, tetapi setiap pelanggan tetap terpisah.</p>
     <ol class="layers">
@@ -133,10 +150,12 @@
 
 <section class="sec alt">
   <div class="wrap">
-    <h2>Cara mulai</h2>
+    <p class="eyebrow">Cara mulai</p>
+    <h2>Online dalam tiga langkah</h2>
+    <p class="sub">Dari daftar sampai website aktif, semuanya dari satu tempat.</p>
     <div class="grid g3 steps">
       <article class="card"><b>1</b><h3>Daftar akun</h3><p>Buat akun di Area Klien, gratis. Pilih paket Starter atau Bisnis.</p></article>
-      <article class="card"><b>2</b><h3>Pesan &amp; bayar</h3><p>Pilih lama berlangganan, transfer sesuai tagihan, lalu unggah bukti pembayaran.</p></article>
+      <article class="card"><b>2</b><h3>Pesan &amp; bayar</h3><p>Pilih lama berlangganan, bayar lewat transfer atau QRIS, lalu unggah bukti pembayaran.</p></article>
       <article class="card"><b>3</b><h3>Website online</h3><p>Setelah pembayaran dikonfirmasi, layanan aktif otomatis. Kelola website dari Area Klien.</p></article>
     </div>
   </div>
@@ -144,11 +163,16 @@
 
 <section id="faq" class="sec">
   <div class="wrap narrow">
+    <p class="eyebrow">FAQ</p>
     <h2>Pertanyaan umum</h2>
+    <p class="sub">Belum menemukan jawabannya? Hubungi kami lewat WhatsApp.</p>
     <details><summary>Apakah saya bisa memakai domain sendiri?</summary><p>Bisa. Domain milik Anda dapat diarahkan ke Cat-Server, atau gunakan subdomain gratis <code>namaanda.cat-server.my.id</code>.</p></details>
     <details><summary>Apakah website saya aman dari pengguna lain?</summary><p>Ya. Setiap akun memiliki user Linux, PHP, database, dan FTP sendiri, sehingga tidak bisa saling membaca file.</p></details>
+    <details><summary>Apakah ada backup?</summary><p>Ada. Database dan file seluruh akun dicadangkan otomatis setiap hari dan disimpan 7 hari terakhir. File yang terhapus lewat File Manager juga bisa dipulihkan dari Tempat Sampah selama 30 hari.</p></details>
     <details><summary>Bahasa pemrograman apa yang didukung?</summary><p>HTML, CSS, JavaScript, dan PHP 8.3 dengan database MariaDB (kompatibel MySQL).</p></details>
     <details><summary>Bagaimana cara upload website?</summary><p>Lewat File Manager di CatPanel, FileZilla (FTP), atau Web Terminal.</p></details>
+    <details><summary>Bagaimana cara membayar dan memperpanjang?</summary><p>Tagihan muncul di Area Klien. Bayar lewat transfer, QRIS, atau e-wallet, lalu unggah bukti pembayaran. Tagihan perpanjangan dibuat otomatis 7 hari sebelum masa aktif berakhir.</p></details>
+    <details><summary>Bagaimana jika terlambat membayar?</summary><p>Layanan ditangguhkan setelah masa tenggang 3 hari. Data Anda tetap aman dan layanan aktif kembali begitu pembayaran dikonfirmasi.</p></details>
     <details><summary>Apakah ada layanan bantuan?</summary><p>Ada. Hubungi tim kami lewat kontak di bawah, kami bantu dari pemesanan sampai website online.</p></details>
   </div>
 </section>
@@ -158,18 +182,33 @@
     <h2>Siap online bersama Cat-Server?</h2>
     <p class="sub">Konsultasi gratis, kami bantu pilih paket yang pas.</p>
     <div class="cta center">
-      <a class="btn" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20bertanya%20tentang%20hosting.">WhatsApp 0812-8520-1568</a>
-      <a class="btn btn-ghost" href="https://panel.cat-server.my.id/#register">Daftar Sekarang</a>
+      <a class="btn btn-lg" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20bertanya%20tentang%20hosting.">WhatsApp 0812-8520-1568</a>
+      <a class="btn btn-lg btn-ghost" href="https://panel.cat-server.my.id/#register">Daftar Sekarang</a>
     </div>
     <p class="hours">Layanan: Senin–Sabtu, 08.00–21.00 WIB</p>
   </div>
 </section>
 
 <footer class="foot">
-  <div class="wrap foot-in">
-    <p><b>Cat-Server Hosting</b> — Final Project Komputasi Awan, Universitas Buana Perjuangan Karawang.</p>
-    <p><a href="https://wa.me/6281285201568">WhatsApp 0812-8520-1568</a> · <a href="https://panel.cat-server.my.id/#login">Area Klien</a> · <a href="#harga">Harga</a> · <a href="#faq">FAQ</a></p>
+  <div class="wrap foot-grid">
+    <div>
+      <a class="brand brand-foot" href="#"><img src="assets/logo.svg" alt="" width="34" height="34"><span>Cat-Server<small>Hosting</small></span></a>
+      <p>Shared hosting terisolasi dengan panel sendiri untuk pelajar, profesional, dan UMKM.</p>
+    </div>
+    <div>
+      <h4>Layanan</h4>
+      <a href="#layanan">Fitur</a><a href="#harga">Harga</a><a href="#teknologi">Keamanan</a><a href="#faq">FAQ</a>
+    </div>
+    <div>
+      <h4>Akun</h4>
+      <a href="https://panel.cat-server.my.id/#login">Masuk Area Klien</a><a href="https://panel.cat-server.my.id/#register">Daftar</a>
+    </div>
+    <div>
+      <h4>Kontak</h4>
+      <a href="https://wa.me/6281285201568">WhatsApp 0812-8520-1568</a><span>Senin–Sabtu, 08.00–21.00 WIB</span>
+    </div>
   </div>
+  <div class="wrap foot-bottom"><p>© 2026 Cat-Server Hosting. Seluruh hak cipta dilindungi.</p></div>
 </footer>
 
 <script src="assets/mascot.js" defer></script>
