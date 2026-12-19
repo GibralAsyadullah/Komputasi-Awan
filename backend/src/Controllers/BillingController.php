@@ -114,6 +114,31 @@ final class BillingController
     }
 
     /** GET /invoices/{id}/proof — foto bukti (pemilik atau admin). */
+    /** GET /billing/qris — gambar QRIS (pengguna yang login). */
+    public function qris(Request $request): Response
+    {
+        $file = $this->service()->qris();
+        return Response::download($file['path'], $file['name'], true);
+    }
+
+    /** POST /billing/qris (admin, multipart: qris) */
+    public function saveQris(Request $request): Response
+    {
+        $file = $request->files['qris'] ?? null;
+        if (!is_array($file) || is_array($file['name'] ?? null)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim satu gambar dengan nama field "qris"', ['field' => 'qris']);
+        }
+        $this->service()->saveQris((int) $request->user['id'], $file);
+        return Response::json(['data' => ['qris' => true]], 201);
+    }
+
+    /** DELETE /billing/qris (admin) */
+    public function deleteQris(Request $request): Response
+    {
+        $this->service()->deleteQris((int) $request->user['id']);
+        return Response::noContent();
+    }
+
     public function proof(Request $request): Response
     {
         $file = $this->service()->proof($request->user, $request->intParam('id'));

@@ -314,4 +314,37 @@ final class BillingServiceTest extends TestCase
         }
         return $sum;
     }
+
+    public function testQrisUploadReplaceAndDelete(): void
+    {
+        $png = TestDatabase::pngFile();
+        $file = ['error' => UPLOAD_ERR_OK, 'tmp_name' => $png, 'size' => filesize($png), 'name' => 'qris.png'];
+        try {
+            $this->billing->qris();
+            self::fail('belum ada QRIS');
+        } catch (HttpException $e) {
+            self::assertSame(404, $e->status);
+        }
+
+        $this->billing->saveQris(1, $file);
+        $qris = $this->billing->qris();
+        self::assertSame('qris.png', $qris['name']);
+        self::assertFileExists($qris['path']);
+
+        $txt = sys_get_temp_dir() . '/bukan-gambar-' . bin2hex(random_bytes(3));
+        file_put_contents($txt, 'bukan gambar');
+        try {
+            $this->billing->saveQris(1, ['error' => UPLOAD_ERR_OK, 'tmp_name' => $txt, 'size' => filesize($txt), 'name' => 'x.png']);
+            self::fail('harus ditolak');
+        } catch (HttpException $e) {
+            self::assertSame(422, $e->status);
+        } finally {
+            unlink($txt);
+        }
+        self::assertFileExists($qris['path'], 'QRIS lama tetap ada bila unggahan baru ditolak');
+
+        $this->billing->deleteQris(1);
+        $this->expectException(HttpException::class);
+        $this->billing->qris();
+    }
 }
