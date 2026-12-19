@@ -341,6 +341,27 @@ async function startRenew(t) {
 
 // ---------------------------------------------------------------- sesi
 
+/** Admin "masuk sebagai" pelanggan: sesi admin disimpan sementara, token pelanggan berlaku 2 jam. */
+async function impersonate(customer) {
+  const r = await api('POST', `/customers/${customer.id}/impersonate`);
+  sessionStorage.setItem('mh_admin_token', store.token);
+  sessionStorage.setItem('mh_admin_user', JSON.stringify(store.user));
+  store.token = r.token; store.user = r.user; store.tenants = []; store.tenantId = null;
+  saveSession();
+  location.hash = 'home'; store.section = 'home'; render();
+}
+
+function exitImpersonation() {
+  if (store.token) api('POST', '/auth/logout').catch(() => {});   // cabut token pelanggan
+  const token = sessionStorage.getItem('mh_admin_token');
+  const user = sessionStorage.getItem('mh_admin_user');
+  sessionStorage.removeItem('mh_admin_token'); sessionStorage.removeItem('mh_admin_user');
+  if (!token || !user) { logout(); return; }
+  store.token = token; store.user = JSON.parse(user); store.tenants = []; store.tenantId = null;
+  saveSession();
+  location.hash = 'customers'; store.section = 'customers'; render();
+}
+
 function saveSession() {
   if (store.token) {
     sessionStorage.setItem('mh_token', store.token);
@@ -354,6 +375,7 @@ function saveSession() {
 function logout() {
   if (store.token) api('POST', '/auth/logout').catch(() => {});
   store.token = null; store.user = null; store.tenants = []; store.tenantId = null; store.section = '';
+  sessionStorage.removeItem('mh_admin_token'); sessionStorage.removeItem('mh_admin_user');
   saveSession(); history.replaceState(null, '', location.pathname); render();
 }
 
@@ -452,9 +474,19 @@ function renderLoginForm() {
   error,
   h('label', {}, 'Username atau email', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: true })),
   passwordField('password', 'current-password'),
-  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'));
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'),
+  h('button', { class: 'btn link center', type: 'button', onclick: forgotPassword }, 'Lupa password?'));
   return authShell(form, h('p', { class: 'small muted center' }, 'Belum punya akun? ', h('a', { href: '#register' }, 'Daftar sekarang')),
     location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
+}
+
+/** Lupa password: permintaan dikirim ke admin (tanpa email); admin menghubungi lewat WhatsApp. */
+async function forgotPassword() {
+  const id = await promptDialog({ title: 'Lupa password', confirmText: 'Kirim permintaan',
+    message: 'Masukkan username atau email akun Anda. Admin akan menghubungi Anda lewat WhatsApp untuk mengatur ulang password.',
+    input: { label: 'Username atau email', placeholder: 'mis. budi123' } });
+  if (!id) return;
+  try { const r = await api('POST', '/auth/forgot', { username: id }); toast(r.message); } catch (e) { toast(e.message, 'fail'); }
 }
 
 function renderRegister(params) {
@@ -541,6 +573,9 @@ function renderLayout() {
       h('div', { class: 'mobilebar' },
         h('button', { class: 'icon-btn', 'aria-label': 'Buka menu', 'aria-controls': 'sidebar', onclick: () => layout.classList.add('menu-open') }, icon('menu')),
         h('b', {}, 'CatPanel')),
+      store.user.impersonated_by ? h('div', { class: 'banner warn imp-bar', role: 'status' },
+        h('span', {}, `Mode admin: Anda melihat panel sebagai ${store.user.full_name || store.user.username}. Perubahan profil dan password dinonaktifkan.`),
+        h('button', { class: 'btn sm', onclick: exitImpersonation }, 'Kembali ke admin')) : null,
       h('header', { class: 'topbar' },
         h('div', {}, h('h1', {}, (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
         tenantBox),
@@ -590,6 +625,20 @@ function refresh() { render(); }
 
 // ---------------------------------------------------------------- Dashboard
 
+/** Tautan WhatsApp berisi pesan pengingat perpanjangan (tanpa API: admin tinggal menekan Kirim). */
+function reminderLink(i) {
+  if (!i.owner_phone || !['expiring', 'overdue', 'suspended'].includes(i.state)) return h('span', { class: 'muted' }, '—');
+  const panel = `https://${location.hostname.startsWith('panel.') ? location.hostname : 'panel.cat-server.my.id'}/#billing`;
+  const who = `Halo ${i.owner_name ?? 'Kak'}, `;
+  const what = {
+    expiring: `layanan hosting ${i.name} (${i.slug}) akan berakhir pada ${fmtDay(i.expires_at)}${i.days_left !== null ? ` (${i.days_left} hari lagi)` : ''}.`,
+    overdue: `layanan hosting ${i.name} (${i.slug}) sudah melewati jatuh tempo (${fmtDay(i.expires_at)}) dan akan ditangguhkan pada ${fmtDay(i.suspend_on)} jika belum diperpanjang.`,
+    suspended: `layanan hosting ${i.name} (${i.slug}) sedang ditangguhkan karena masa aktif habis.`,
+  }[i.state];
+  const text = `${who}${what} Perpanjang lewat ${panel}. Terima kasih - Cat-Server Hosting.`;
+  return h('a', { class: 'btn sm', href: `${waLink(i.owner_phone)}?text=${encodeURIComponent(text)}`, target: '_blank', rel: 'noopener' }, 'Ingatkan via WA');
+}
+
 /** Langganan bulanan semua layanan (admin): pendapatan, status masa aktif, tagihan terbuka. */
 function subscriptionsCard(data) {
   const { summary: sm, items } = data;
@@ -602,7 +651,8 @@ function subscriptionsCard(data) {
     i.expires_at ? h('div', {}, fmtDay(i.expires_at),
       i.state === 'overdue' ? h('div', { class: 'small muted' }, `ditangguhkan ${fmtDay(i.suspend_on)}`) : null) : '—',
     state(i),
-    i.open_invoice ? h('button', { class: 'btn sm', onclick: () => { location.hash = 'billing'; } }, `${i.open_invoice.number} · ${STATUS_LABEL[i.open_invoice.status]}`) : h('span', { class: 'muted' }, '—')]);
+    i.open_invoice ? h('button', { class: 'btn sm', onclick: () => { location.hash = 'billing'; } }, `${i.open_invoice.number} · ${STATUS_LABEL[i.open_invoice.status]}`) : h('span', { class: 'muted' }, '—'),
+    reminderLink(i)]);
   return h('section', { class: 'card flush' },
     h('div', { class: 'toolbar' }, h('h2', {}, 'Langganan bulanan'),
       h('span', { class: 'small muted' }, sm.auto_invoice
@@ -613,7 +663,7 @@ function subscriptionsCard(data) {
       statCard('Langganan aktif', `${sm.active + sm.expiring + sm.no_expiry}`, `${sm.expiring} segera berakhir · ${sm.no_expiry} tanpa batas`),
       statCard('Lewat jatuh tempo', `${sm.overdue}`, sm.overdue ? 'masa tenggang, belum ditangguhkan' : 'tidak ada'),
       statCard('Ditangguhkan', `${sm.suspended}`, sm.unpaid_count ? `${sm.unpaid_count} tagihan belum dibayar (${idr(sm.unpaid_total)})` : 'tidak ada tagihan tertunggak')),
-    table(['Layanan', 'Pelanggan', 'Paket', 'Berakhir', 'Status', 'Tagihan terbuka'], rows, 'Belum ada langganan.'));
+    table(['Layanan', 'Pelanggan', 'Paket', 'Berakhir', 'Status', 'Tagihan terbuka', 'Pengingat'], rows, 'Belum ada langganan.'));
 }
 
 /** Grafik batang pendapatan per bulan (tagihan lunas) + ringkasan. */
@@ -746,20 +796,47 @@ async function renderClientHome() {
         : h('div', { class: 'empty' }, 'Belum ada layanan. Klik "Pesan layanan" untuk memulai.')));
 }
 
+/** Kuota paket sebagai batang (merah bila hampir penuh). */
+function quota(label, used, max) {
+  const pct = max ? Math.min(100, (Number(used) / Number(max)) * 100) : 0;
+  const fill = h('span'); fill.style.width = `${pct}%`;
+  return [h('dt', {}, label), h('dd', { class: 'quota' }, h('div', { class: `bar${pct >= 90 ? ' full' : ''}` }, fill), h('span', { class: 'small' }, `${used} / ${max}`))];
+}
+
+/** Upgrade paket: tampilkan biaya (selisih harga × sisa masa aktif), buat tagihan, lalu ke halaman Tagihan. */
+async function startUpgrade(t) {
+  let quote;
+  try { quote = (await api('GET', `/tenants/${t.id}/upgrade-quote`)).data; } catch (e) { toast(e.message, 'fail'); return; }
+  const plan = await promptDialog({ title: `Upgrade ${t.slug}`, confirmText: 'Buat tagihan upgrade',
+    message: `Sisa masa aktif ${quote.days_left} hari (sampai ${fmtDay(quote.expires_at)}). Biaya = selisih harga paket × sisa masa aktif. Paket baru aktif setelah pembayaran dikonfirmasi; masa aktif tidak berubah.`,
+    select: { label: 'Paket tujuan', value: quote.options[0].plan,
+      options: quote.options.map((o) => ({ value: o.plan, label: `${o.label} — ${idr(o.amount)} (${fmtBytes(o.disk_mb * 1048576)}, ${o.max_domains} domain, ${o.max_databases} DB)` })) } });
+  if (!plan) return;
+  try {
+    const inv = (await api('POST', `/tenants/${t.id}/upgrade`, { plan })).data;
+    store.payInvoice = inv.id; toast(`Tagihan ${inv.number} dibuat`); location.hash = 'billing';
+  } catch (e) {
+    toast(e.message, 'fail');
+    if (e.code === 'INVOICE_OPEN') location.hash = 'billing';
+  }
+}
+
 function serviceCard(t) {
   const detail = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
+  const canUpgrade = t.status === 'active' && t.expires_at && store.plans.some((p) => p.price_month > (store.plans.find((x) => x.key === t.plan)?.price_month ?? 0) && p.key !== 'utama');
   return h('article', { class: `card svc${t.status === 'suspended' ? ' off' : ''}` },
     h('div', { class: 'svc-head' },
       h('div', {}, h('h3', {}, t.name), h('div', { class: 'mono muted' }, t.slug)), badge(t.status)),
     h('dl', { class: 'kv' },
       detail('Paket', planLabel(t.plan)),
       detail('Masa aktif', expiryText(t)),
-      detail('Domain', `${t.used_domains} / ${t.max_domains}`),
-      detail('Database', `${t.used_databases} / ${t.max_databases}`),
-      detail('FTP', `${t.used_ftp} / ${t.max_ftp}`)),
+      quota('Domain', t.used_domains, t.max_domains),
+      quota('Database', t.used_databases, t.max_databases),
+      quota('FTP', t.used_ftp, t.max_ftp)),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary', onclick: () => { store.tenantId = t.id; saveSession(); location.hash = 'files'; } }, 'Kelola'),
       t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startRenew(t) }, 'Perpanjang') : null,
+      canUpgrade ? h('button', { class: 'btn', onclick: () => startUpgrade(t) }, 'Upgrade paket') : null,
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: () => renameService(t) }, 'Ubah nama'),
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: async (e) => {
         const btn = e.currentTarget;
@@ -1057,7 +1134,7 @@ async function renderBillingAdmin() {
 }
 
 async function renderCustomers() {
-  const list = (await api('GET', '/customers')).data;
+  const [list, resets] = await Promise.all([api('GET', '/customers').then((r) => r.data), api('GET', '/password-resets').then((r) => r.data)]);
   const reset = (c) => async (e) => {
     const btn = e.currentTarget;
     if (!await confirmDialog({ title: `Reset password ${c.username}?`, confirmText: 'Reset password',
@@ -1065,6 +1142,7 @@ async function renderCustomers() {
     busy(btn, async () => {
       const r = (await api('POST', `/customers/${c.id}/reset-password`)).data;
       showSecret('Password login baru', [['Username', r.username], ['Password', r.password]], 'Kirim ke pelanggan lewat WhatsApp. Mereka bisa menggantinya di menu Profil.');
+      refresh();   // permintaan reset yang terkait otomatis selesai
     });
   };
   const editNote = (c) => async () => {
@@ -1081,20 +1159,34 @@ async function renderCustomers() {
         + `${Number(c.open_invoices) ? ` (${c.open_invoices} tagihan masih terbuka)` : ''}. Tidak bisa dibatalkan.` })) return;
     busy(btn, async () => { await api('DELETE', `/customers/${c.id}`); toast(`Pelanggan ${c.username} dihapus`); refresh(); });
   };
-  return h('section', { class: 'card flush' },
+  const resetCard = resets.length ? h('section', { class: 'card' },
+    h('h2', {}, `Permintaan reset password (${resets.length})`),
+    h('p', { class: 'small muted' }, 'Pelanggan ini lupa password. Hubungi lewat WhatsApp untuk memastikan itu benar dia, lalu reset dan kirim password barunya.'),
+    h('div', { class: 'stack tight' }, resets.map((r) => h('div', { class: 'row-between' },
+      h('div', {}, h('b', {}, r.full_name || r.username), h('span', { class: 'mono muted' }, ` ${r.username}`), h('div', { class: 'small muted' }, `diminta ${fmtDate(r.created_at)}`)),
+      h('div', { class: 'actions' },
+        r.phone ? h('a', { class: 'btn sm', href: waLink(r.phone), target: '_blank', rel: 'noopener' }, 'Hubungi via WA') : null,
+        h('button', { class: 'btn sm primary', onclick: reset({ id: r.user_id, username: r.username }) }, 'Reset password')))))) : null;
+  return h('div', { class: 'stack' }, resetCard, h('section', { class: 'card flush' },
     table(['Pelanggan', 'Kontak', 'Layanan', 'Tagihan terbuka', 'Terdaftar', 'Aksi'], list.map((c) => [
       h('div', {}, h('b', {}, c.full_name || c.username), h('div', { class: 'mono muted' }, c.username),
         c.admin_note ? h('div', { class: 'small note-chip' }, `📝 ${c.admin_note}`) : null),
       h('div', {}, h('div', { class: 'small' }, c.email || '—'), c.phone ? h('a', { class: 'small', href: waLink(c.phone), target: '_blank', rel: 'noopener' }, `WA ${c.phone}`) : null),
       String(c.services), String(c.open_invoices), fmtDate(c.created_at),
       h('div', { class: 'actions' },
+        h('button', { class: 'btn sm', onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (!await confirmDialog({ title: `Masuk sebagai ${c.username}?`, confirmText: 'Masuk sebagai pelanggan',
+            message: 'Anda akan melihat panel persis seperti yang dilihat pelanggan ini (2 jam). Aksi ini dicatat di Provisioning Logs. Profil dan password tidak bisa diubah dalam mode ini.' })) return;
+          busy(btn, () => impersonate(c));
+        } }, 'Masuk sebagai'),
         h('button', { class: 'btn sm', onclick: editNote(c) }, c.admin_note ? 'Ubah catatan' : 'Catatan'),
         h('button', { class: 'btn sm', onclick: reset(c) }, 'Reset password'),
         Number(c.services) === 0
           ? h('button', { class: 'btn sm danger', onclick: remove(c) }, 'Hapus')
           : h('span', { class: 'small muted', title: 'Hapus akun hostingnya dulu di menu Akun Hosting' }, 'punya layanan'))]),
     'Belum ada pelanggan terdaftar.'),
-    h('p', { class: 'note' }, 'Pelanggan yang akun hostingnya sudah dihapus bisa dihapus dari sini. Pelanggan yang masih punya layanan tidak bisa dihapus.'));
+    h('p', { class: 'note' }, 'Pelanggan yang akun hostingnya sudah dihapus bisa dihapus dari sini. Pelanggan yang masih punya layanan tidak bisa dihapus.')));
 }
 
 // ---------------------------------------------------------------- Profil

@@ -111,4 +111,43 @@ final class AccountServiceTest extends TestCase
         $this->expectException(HttpException::class);
         $this->accounts->updateProfile(2, 'Budi Santoso', 'rina@example.com', '081234567890');
     }
+
+    public function testAdminImpersonationTokenIsMarkedAndLimited(): void
+    {
+        $accounts = new AccountService($this->pdo);
+        $result = $accounts->impersonate(1, 2);
+        self::assertSame('budi', $result['user']['username']);
+        self::assertSame(1, $result['user']['impersonated_by']);
+        $row = $this->pdo->query('SELECT user_id, impersonated_by, expires_at FROM api_tokens')->fetch();
+        self::assertSame([2, 1], [(int) $row['user_id'], (int) $row['impersonated_by']]);
+        self::assertSame(hash('sha256', $result['token']), $this->pdo->query('SELECT token_hash FROM api_tokens')->fetchColumn(), 'token disimpan sebagai hash');
+        self::assertLessThanOrEqual(time() + AccountService::IMPERSONATE_MINUTES * 60 + 5, strtotime($row['expires_at']));
+
+        $this->expectException(\App\Http\HttpException::class);
+        $accounts->impersonate(1, 1);   // admin tidak bisa dimasuki
+    }
+
+    public function testForgotPasswordQueuesRequestWithoutRevealingAccounts(): void
+    {
+        $this->accounts->requestPasswordReset('budi', '203.0.113.5');
+        $this->accounts->requestPasswordReset('BUDI@example.com', '203.0.113.5');   // dobel: tidak digandakan
+        $this->accounts->requestPasswordReset('tidak-ada', '203.0.113.5');          // tidak ada: diam-diam diabaikan
+        $this->accounts->requestPasswordReset('admin', '203.0.113.5');              // admin: bukan pelanggan
+        $pending = $this->accounts->pendingResets();
+        self::assertCount(1, $pending);
+        self::assertSame('budi', $pending[0]['username']);
+
+        $this->accounts->adminReset(2);
+        self::assertSame([], $this->accounts->pendingResets(), 'reset oleh admin menutup permintaan');
+    }
+
+    public function testForgotPasswordIsRateLimitedPerIp(): void
+    {
+        $this->pdo->exec("INSERT INTO users (id, username, email, password_hash, role) VALUES (9, 'u9', 'u9@example.com', 'x', 'customer')");
+        for ($i = 0; $i < AccountService::MAX_RESET_REQUESTS_PER_HOUR; $i++) {
+            $this->pdo->exec("INSERT INTO password_resets (user_id, ip, status) VALUES (9, '198.51.100.7', 'done')");
+        }
+        $this->expectException(HttpException::class);
+        $this->accounts->requestPasswordReset('budi', '198.51.100.7');
+    }
 }

@@ -19,7 +19,7 @@ final class Auth
         }
 
         $stmt = Database::connection()->prepare(
-            'SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.tenant_id
+            'SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.tenant_id, t.impersonated_by
              FROM api_tokens t JOIN users u ON u.id = t.user_id
              WHERE t.token_hash = ? AND t.expires_at > NOW()'
         );

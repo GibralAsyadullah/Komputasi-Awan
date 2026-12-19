@@ -437,4 +437,56 @@ final class BillingServiceTest extends TestCase
         $this->expectException(HttpException::class);
         $accounts->setAdminNote(1, 'admin tidak punya catatan');
     }
+
+    public function testUpgradeQuoteChargesDifferenceForRemainingDays(): void
+    {
+        $tenant = $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(30)]);
+        $quote = $this->billing->upgradeQuote($this->tenants->find((int) $tenant['id']));
+        self::assertSame(30, $quote['days_left']);
+        self::assertCount(1, $quote['options'], 'hanya paket yang lebih tinggi');
+        self::assertSame('bisnis', $quote['options'][0]['plan']);
+        self::assertSame(25000, $quote['options'][0]['amount'], 'selisih 25.000 × 30/30 hari');
+
+        // 10 hari: 25.000 × 10/30 = 8.333 → dibulatkan ke atas 9.000
+        $this->pdo->exec("UPDATE tenants SET expires_at = '" . $this->dayOffset(10) . "'");
+        self::assertSame(9000, $this->billing->upgradeQuote($this->tenants->find((int) $tenant['id']))['options'][0]['amount']);
+    }
+
+    public function testUpgradeInvoiceChangesPlanWhenConfirmed(): void
+    {
+        $tenant = $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(30)]);
+        $invoice = $this->billing->upgrade($this->user(), $this->tenants->find((int) $tenant['id']), 'bisnis');
+        self::assertSame(['upgrade', 25000, 'bisnis'], [$invoice['kind'], $invoice['amount'], $invoice['plan']]);
+        self::assertSame('starter', $this->tenants->find((int) $tenant['id'])['plan'], 'paket belum berubah sebelum dibayar');
+
+        try {
+            $this->billing->upgrade($this->user(), $this->tenants->find((int) $tenant['id']), 'bisnis');
+            self::fail('tagihan upgrade ganda');
+        } catch (HttpException $e) {
+            self::assertSame(409, $e->status);
+        }
+
+        $this->pay($invoice['id']);
+        $this->billing->confirm(1, $invoice['id'], null);
+        $after = $this->tenants->find((int) $tenant['id']);
+        self::assertSame(['bisnis', 5120, 3], [$after['plan'], (int) $after['disk_mb'], (int) $after['max_domains']]);
+        self::assertSame($this->dayOffset(30), $after['expires_at'], 'masa aktif tidak berubah');
+        self::assertSame(25000, $this->billing->revenueReport(1)['months'][0]['upgrade']);
+    }
+
+    public function testUpgradeRejectedWhenNotEligible(): void
+    {
+        $bisnis = $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'bisnis', 'owner_id' => 2, 'expires_at' => $this->dayOffset(30)]);
+        $suspended = $this->tenants->create(1, ['name' => 'Toko Sari', 'slug' => 'tokosari', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(30)]);
+        $this->tenants->suspend(1, (int) $suspended['id']);
+        $expired = $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(0)]);
+        foreach ([$bisnis, $suspended, $expired] as $t) {
+            try {
+                $this->billing->upgradeQuote($this->tenants->find((int) $t['id']));
+                self::fail('seharusnya tidak bisa upgrade: ' . $t['slug']);
+            } catch (HttpException $e) {
+                self::assertSame('NOT_UPGRADABLE', $e->errorCode);
+            }
+        }
+    }
 }

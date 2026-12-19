@@ -151,7 +151,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -169,16 +169,17 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 |-------|---------------|----------------|
 | Publik | `GET /health` (status + tautan terminal/phpMyAdmin), `GET /plans` | — |
 | Server | `GET /server` (admin) | CPU, RAM, disk, jumlah data |
-| Auth | `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
+| Auth | `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/forgot` (publik: antre permintaan reset ke admin, tanpa email; 5/jam/IP), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
 | | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan) atau `{plan}` (admin) | `tenants` |
+| | `GET {t}/upgrade-quote`, `POST {t}/upgrade` `{plan}` (pemilik: upgrade paket, biaya = selisih harga × sisa hari ÷ 30, dibulatkan ke Rp1.000; paket berubah saat admin mengonfirmasi) | invoice `kind=upgrade` |
 | | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
 | Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
 | Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
 | QRIS | `GET /billing/qris` (gambar, semua user login), `POST /billing/qris` (multipart `qris`) dan `DELETE /billing/qris` (admin) | gambar disimpan di `backend/storage/proofs/qris.<ext>` (tidak di repo) |
-| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `PATCH /customers/{id}` `{admin_note}` (catatan internal), `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
+| Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `PATCH /customers/{id}` `{admin_note}` (catatan internal), `POST /customers/{id}/impersonate` (admin "masuk sebagai" pelanggan, token 2 jam, dicatat di log; profil/password diblokir), `GET /password-resets` (antrean lupa password), `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
 | Laporan | `GET /reports/revenue?months=` (pendapatan per bulan), `GET /invoices/export?status=&from=&to=` (CSV Excel; sel berawalan `= + - @` dinetralkan) — admin | `invoices` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
@@ -201,7 +202,7 @@ terlampaui → `409 PLAN_LIMIT`. Layanan ditangguhkan: hanya `GET` dan `renew` �
 | `bisnis` Bisnis UMKM | Rp45.000/bln | 5 GB | 3 | 5 | 3 |
 | `utama` Akun Utama (base domain) | — | 20 GB | 10 | 10 | 10 |
 
-Lama berlangganan 1/3/6/12 bulan (`Plans::PERIODS`); **12 bulan bayar 10 bulan**. Hanya `starter` dan `bisnis`
+Lama berlangganan 1/3/6/12 bulan (`Plans::PERIODS`); **12 bulan bayar 10 bulan**; upgrade paket (starter → bisnis) ditagih prorata untuk sisa masa aktif. Hanya `starter` dan `bisnis`
 yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) tidak pernah kedaluwarsa.
 
 ---
@@ -210,7 +211,8 @@ yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) 
 
 ```
 users             (id, username, full_name, email, phone, admin_note NULL, password_hash, role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
-api_tokens        (id, user_id, token_hash, expires_at, created_at)
+api_tokens        (id, user_id, token_hash, expires_at, impersonated_by NULL [admin yang "masuk sebagai"], created_at)
+password_resets   (id, user_id NULL, ip, status [pending|done], created_at, handled_at)   # antrean lupa password
 tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases, max_ftp, status [provisioning|active|suspended|failed], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases  (id, tenant_id, db_name UNIQUE, db_user UNIQUE, created_at)
@@ -218,7 +220,7 @@ ftp_accounts      (id, tenant_id, username UNIQUE, home_dir, created_at)
 dns_records       (id, tenant_id, domain_id NULL, cf_record_id, type, name, content, ttl, proxied, priority, source, created_at)
 provisioning_logs (id, user_id, tenant_id, action, target, status [pending|success|failed], message, created_at, updated_at)
 orders            (id, user_id, name, email, phone, plan, period_months, slug, note, status [pending|approved|rejected|cancelled], tenant_id, handled_by, created_at)
-invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|renewal], description, plan, period_months, amount, status [unpaid|verifying|paid|cancelled],
+invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|renewal|upgrade], description, plan, period_months, amount, status [unpaid|verifying|paid|cancelled],
                    due_date, payer_name, payment_method, payment_note, proof_file, admin_note, paid_at, handled_by, created_at)
 login_attempts    (id, ip, created_at)         # pembatas percobaan login gagal (10 / 15 menit / IP)
 migrations        (id, filename UNIQUE, applied_at)
@@ -261,7 +263,9 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 15. **Tempat sampah**: folder `/home/<akun>/.trash` (di luar public_html, dibuat `ensure_trash` di `common.sh`); id item divalidasi regex, `meta.json` divalidasi ulang saat pulihkan (bisa diubah pemilik akun), symlink `.trash`/`public_html` ditolak.
 16. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
     `backend/storage/proofs/` (di luar document root), diunduh lewat endpoint ber-otorisasi.
-17. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
+17. **Impersonate**: hanya admin → role `customer`, token 2 jam berpenanda `impersonated_by`, ubah profil/password diblokir (`403 IMPERSONATING`), tercatat di Provisioning Logs; sesi admin hanya disimpan di `sessionStorage`.
+18. **Lupa password**: respons selalu sama (tidak membocorkan akun terdaftar), tiap permintaan dicatat untuk pembatas 5/jam/IP; password baru hanya diberikan admin setelah memastikan identitas lewat WhatsApp.
+19. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
     reset password admin mencabut semua sesi login pelanggan.
 
 ---

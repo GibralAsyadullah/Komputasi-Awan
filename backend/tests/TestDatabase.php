@@ -20,7 +20,7 @@ final class TestDatabase
         $now = "DEFAULT (datetime('now'))";
         $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE, phone TEXT,
             password_hash TEXT, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
-        $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT)");
+        $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT, impersonated_by INT)");
         $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
             max_domains INT, max_databases INT, max_ftp INT, status TEXT, expires_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE domains (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, name TEXT UNIQUE, document_root TEXT, ssl_enabled INT DEFAULT 0, created_at TEXT $now)");
@@ -35,6 +35,7 @@ final class TestDatabase
         $pdo->exec("CREATE TABLE invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT UNIQUE, user_id INT, order_id INT, tenant_id INT, kind TEXT,
             description TEXT, plan TEXT, period_months INT, amount INT, status TEXT DEFAULT 'unpaid', due_date TEXT, payer_name TEXT, payment_method TEXT,
             payment_note TEXT, proof_file TEXT, admin_note TEXT, paid_at TEXT, handled_by INT, created_at TEXT $now)");
+        $pdo->exec("CREATE TABLE password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, ip TEXT, status TEXT DEFAULT 'pending', created_at TEXT $now, handled_at TEXT)");
         $pdo->exec("CREATE TABLE login_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, created_at TEXT $now)");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (1, 'admin', 'Admin', 'admin@example.com', '081200000000', 'x', 'admin')");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (2, 'budi', 'Budi Santoso', 'budi@example.com', '081234567890', 'x', 'customer')");

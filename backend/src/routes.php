@@ -34,6 +34,7 @@ $r->add('GET', "$v1/plans", [PlanController::class, 'index'], ['auth' => false])
 
 // Auth
 $r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
+$r->add('POST', "$v1/auth/forgot", [AuthController::class, 'forgot'], ['auth' => false]);
 $r->add('POST', "$v1/auth/register", [AuthController::class, 'register'], ['auth' => false]);
 $r->add('PATCH', "$v1/auth/me", [AuthController::class, 'updateProfile']);
 $r->add('POST', "$v1/auth/password", [AuthController::class, 'changePassword']);
@@ -50,6 +51,8 @@ $r->add('POST', "$t/reset-password", [TenantController::class, 'resetPassword'],
 $r->add('POST', "$t/suspend", [TenantController::class, 'suspend'], ['role' => 'admin']);
 $r->add('POST', "$t/unsuspend", [TenantController::class, 'unsuspend'], ['role' => 'admin']);
 $r->add('POST', "$t/renew", [BillingController::class, 'renew'], $own);
+$r->add('GET', "$t/upgrade-quote", [BillingController::class, 'upgradeQuote'], $own);
+$r->add('POST', "$t/upgrade", [BillingController::class, 'upgrade'], $own);
 $r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 
 // Files
@@ -110,7 +113,9 @@ $r->add('POST', "$v1/invoices/{id}/void", [BillingController::class, 'void'], ['
 
 // Pelanggan (admin)
 $r->add('GET', "$v1/customers", [CustomerController::class, 'index'], ['role' => 'admin']);
+$r->add('GET', "$v1/password-resets", [CustomerController::class, 'resets'], ['role' => 'admin']);
 $r->add('PATCH', "$v1/customers/{id}", [CustomerController::class, 'update'], ['role' => 'admin']);
+$r->add('POST', "$v1/customers/{id}/impersonate", [CustomerController::class, 'impersonate'], ['role' => 'admin']);
 $r->add('DELETE', "$v1/customers/{id}", [CustomerController::class, 'destroy'], ['role' => 'admin']);
 $r->add('POST', "$v1/customers/{id}/reset-password", [CustomerController::class, 'resetPassword'], ['role' => 'admin']);
 
