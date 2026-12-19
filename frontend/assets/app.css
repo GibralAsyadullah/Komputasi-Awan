@@ -21,23 +21,24 @@ h1 { margin: 0; font-size: 24px; } h2 { margin: 0 0 12px; font-size: 16px; }
   background: radial-gradient(circle at 80% 85%, rgba(59, 130, 246, .45), transparent 55%), linear-gradient(160deg, #0b1220 0%, #12234d 60%, #1e3a8a 100%); }
 .login-side .brand-name { color: #fff; font-size: 20px; }
 .login-side .small { color: #93a4c3; }
-.side-copy { max-width: 440px; position: relative; z-index: 2; margin-top: 6vh; }
+.side-copy { max-width: 360px; position: relative; z-index: 2; margin-top: 6vh; }
 .side-copy h2 { color: #fff; font-size: 32px; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 12px; }
 .side-copy p { color: #b6c4de; font-size: 16px; margin: 0 0 22px; }
 .side-copy ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .side-copy li { display: flex; align-items: center; gap: 12px; color: #dbe5f7; }
 .side-copy li .ico { width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: rgba(34, 197, 94, .2); color: #4ade80; stroke-width: 3; }
-.side-art { position: absolute; right: 24px; bottom: 0; z-index: 1; }
-.side-art::before { content: ""; position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; transform: translate(-50%, -48%); border-radius: 50%; background: radial-gradient(circle, rgba(147, 197, 253, .35), transparent 70%); animation: glow 6s ease-in-out infinite; }
-.side-art img { position: relative; display: block; width: 300px; height: auto; animation: bob 4.5s ease-in-out infinite; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .35)); }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes glow { 0%, 100% { opacity: .75; scale: .95; } 50% { opacity: 1; scale: 1.06; } }
+.side-art { position: absolute; right: 36px; bottom: 0; z-index: 1; }
+.side-art::before { content: ""; position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; transform: translate(-50%, -48%); border-radius: 50%; background: radial-gradient(circle, rgba(147, 197, 253, .3), transparent 70%); }
+.side-art::after { content: ""; position: absolute; left: 14%; right: 14%; bottom: -4px; height: 16px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .4), transparent); }
+.side-art img { position: relative; z-index: 1; display: block; width: 270px; height: auto; will-change: transform; animation: bob 4.5s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .login-main { display: grid; place-items: center; padding: 32px 24px; }
 .login-card { width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 34px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 20px 50px rgba(15, 23, 42, .08); animation: rise .6s cubic-bezier(.2, .7, .2, 1) both; }
 .login-card .brand { display: none; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-img { width: 36px; height: 36px; display: block; flex: 0 0 auto; }
 .brand-name { font-weight: 700; font-size: 16px; }
+@media (max-width: 1150px) { .login-side .side-art { display: none; } }
 @media (max-width: 900px) {
   .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .login-side { padding: 20px 22px; gap: 0; }
@@ -306,7 +307,7 @@ button.card.stat { text-align: left; font: inherit; color: inherit; cursor: poin
 .welcome-body { align-self: center; max-width: 560px; position: relative; z-index: 2; }
 .welcome-body h2 { color: #fff; font-size: 24px; letter-spacing: -.02em; margin: 0 0 6px; }
 .welcome-body p { margin: 0 0 16px; color: #c3d2ee; }
-.welcome-art { position: absolute; right: 30px; bottom: -4px; width: 124px; height: auto; z-index: 1; filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .3)); animation: bob 4.5s ease-in-out infinite; }
+.welcome-art { position: absolute; right: 30px; bottom: -4px; width: 124px; height: auto; z-index: 1; will-change: transform; animation: bob 4.5s ease-in-out infinite; }
 .btn.light { background: #fff; color: #1e3a8a; border-color: #fff; }
 .btn.light:hover { background: #eaf1ff; }
 .btn.ghost-light { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .45); }
@@ -334,5 +335,5 @@ table tbody tr:hover td { background: #f8faff; }
   .welcome-body h2 { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .content > *, .content .stack > *, .login-card, .side-art img, .side-art::before, .welcome-art { animation: none !important; }
+  .content > *, .content .stack > *, .login-card, .side-art img, .welcome-art { animation: none !important; }
 }
