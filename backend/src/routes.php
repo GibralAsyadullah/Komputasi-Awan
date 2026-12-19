@@ -59,6 +59,10 @@ $r->add('POST', "$t/files/upload", [FileController::class, 'upload'], $own);
 $r->add('POST', "$t/files/mkdir", [FileController::class, 'mkdir'], $own);
 $r->add('POST', "$t/files/rename", [FileController::class, 'rename'], $own);
 $r->add('DELETE', "$t/files", [FileController::class, 'destroy'], $own);
+$r->add('GET', "$t/trash", [FileController::class, 'trash'], $own);
+$r->add('POST', "$t/trash/{item}/restore", [FileController::class, 'restore'], $own);
+$r->add('DELETE', "$t/trash/{item}", [FileController::class, 'purge'], $own);
+$r->add('DELETE', "$t/trash", [FileController::class, 'emptyTrash'], $own);
 
 // Domain
 $r->add('GET', "$t/domains", [DomainController::class, 'index'], $own);
@@ -88,6 +92,7 @@ $r->add('DELETE', "$t/dns-records/{item}", [DnsController::class, 'destroy'], $o
 
 // Area Klien: pesanan, tagihan, pembayaran manual
 $r->add('GET', "$v1/billing/info", [BillingController::class, 'info']);
+$r->add('GET', "$v1/subscriptions", [BillingController::class, 'subscriptions'], ['role' => 'admin']);
 $r->add('GET', "$v1/client/summary", [BillingController::class, 'summary'], ['role' => 'customer']);
 $r->add('POST', "$v1/orders", [BillingController::class, 'order'], ['role' => 'customer']);
 $r->add('GET', "$v1/invoices", [BillingController::class, 'index']);

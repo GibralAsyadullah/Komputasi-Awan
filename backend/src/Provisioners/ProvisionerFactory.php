@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioners;
 
 use App\Config;
+use App\Http\HttpException;
 use App\Provisioners\Contracts\DatabaseProvisioner;
 use App\Provisioners\Contracts\DnsProvisioner;
 use App\Provisioners\Contracts\DomainProvisioner;
@@ -76,7 +77,14 @@ final class ProvisionerFactory
     public static function files(string $slug): TenantFilesystem
     {
         if (self::isLive()) {
-            return new TenantFilesystem(rtrim((string) Config::get('TENANTS_ROOT', '/home'), '/') . "/$slug/public_html");
+            $base = (string) realpath(rtrim((string) Config::get('TENANTS_ROOT', '/home'), '/'));
+            $root = "$base/$slug/public_html";
+            // Akun tidak boleh mengganti public_html menjadi symlink ke folder akun lain.
+            $real = realpath($root);
+            if ($real !== false && $real !== $root) {
+                throw new HttpException(409, 'TENANT_FILES_INVALID', 'Folder website akun ini tidak valid (symlink?). Hubungi admin.');
+            }
+            return new TenantFilesystem($root);
         }
         $root = DryRunTenantProvisioner::root($slug);
         if (!is_dir($root)) {

@@ -164,10 +164,12 @@ for u in $(getent group hostingusers | cut -d: -f4 | tr ',' ' '); do
   fi
 done
 
-say "10. Jadwal harian: tangguhkan layanan yang lewat masa aktif"
+say "10. Jadwal harian: tagihan perpanjangan otomatis, penangguhan layanan lewat jatuh tempo, bersihkan tempat sampah"
 cat > /etc/cron.d/catpanel <<CRON
-# Setiap hari 02:15: layanan lewat jatuh tempo + masa tenggang ditangguhkan otomatis.
+# Setiap hari 02:15: tagihan perpanjangan dibuat otomatis; layanan lewat jatuh tempo + masa tenggang ditangguhkan.
 15 2 * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/check-expiry.php >> /var/log/catpanel-expiry.log 2>&1
+# Setiap hari 02:45: isi tempat sampah file manager yang melewati masa simpan dihapus permanen.
+45 2 * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/purge-trash.php >> /var/log/catpanel-expiry.log 2>&1
 CRON
 chmod 644 /etc/cron.d/catpanel
 systemctl enable --now cron >/dev/null 2>&1 || true

@@ -43,6 +43,15 @@ final class BillingController
         return Response::json(['data' => $this->service()->summary((int) $request->user['id'], $request->user['tenant_id'] !== null ? (int) $request->user['tenant_id'] : null)]);
     }
 
+    /** GET /subscriptions (admin) — langganan bulanan semua layanan untuk Dashboard. */
+    public function subscriptions(Request $request): Response
+    {
+        return Response::json(['data' => $this->service()->subscriptions(
+            max(1, Config::int('BILLING_REMIND_DAYS', 7)),
+            max(0, Config::int('BILLING_GRACE_DAYS', 3)),
+        )]);
+    }
+
     /** GET /invoices?status= — admin: semua, pelanggan: miliknya. */
     public function index(Request $request): Response
     {

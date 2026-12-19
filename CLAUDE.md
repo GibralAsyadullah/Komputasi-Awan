@@ -16,7 +16,7 @@ Fitur panel (Tahap 2.0):
 | # | Fitur | Penjelasan singkat |
 |---|-------|--------------------|
 | 1 | **Akun Hosting** | Admin membuat akun Linux pelanggan (grup `hostingusers`) + paket hosting |
-| 2 | **Files** | File manager di `/home/<akun>/public_html` (anti path traversal) |
+| 2 | **Files** | File manager di `/home/<akun>/public_html` (anti path traversal); file yang dihapus masuk **Tempat sampah** (`/home/<akun>/.trash`, bisa dipulihkan, dibersihkan otomatis setelah 30 hari) |
 | 3 | **Domain** | Tambah/hapus domain & subdomain → vhost **OpenLiteSpeed** otomatis |
 | 4 | **Database** | Database MariaDB `<akun>_<nama>` + user DB dengan batas koneksi |
 | 5 | **Service Stack** | Status/restart `lshttpd`, `mariadb`, `pure-ftpd`, `catpanel-terminal` + pemakaian akun |
@@ -24,7 +24,7 @@ Fitur panel (Tahap 2.0):
 | 7 | **Provisioning Logs** | Riwayat semua aktivitas (siapa, apa, kapan, berhasil/gagal) |
 | 8 | **DNS (opsional)** | Record Cloudflare via API (dengan rute wildcard `*` di tunnel, subdomain sudah otomatis) |
 | 9 | **Area Klien** | Pelanggan daftar sendiri, pesan paket, bayar (transfer manual + unggah bukti), perpanjang, kelola banyak layanan; admin memverifikasi pembayaran |
-| 10 | **Tagihan & masa aktif** | Invoice, konfirmasi pembayaran oleh admin → akun dibuat/diperpanjang otomatis; layanan lewat jatuh tempo ditangguhkan (cron harian) |
+| 10 | **Tagihan & masa aktif** | Invoice, konfirmasi pembayaran oleh admin → akun dibuat/diperpanjang otomatis; **tagihan bulanan dibuat otomatis** 7 hari sebelum berakhir; belum dibayar → ditangguhkan setelah masa tenggang (cron harian). Dashboard admin menampilkan tabel **Langganan bulanan** (pendapatan, sisa hari, status, tagihan terbuka) |
 
 Alur pelanggan (mirip IDCloudHost/Hostinger): **Web Official** (`cat-server.my.id`) → Daftar/Masuk di
 `panel.cat-server.my.id` → **Area Klien** (Ringkasan, Layanan Saya, Pesan Layanan, Tagihan, Profil)
@@ -152,7 +152,7 @@ Komputasi-Awan/
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
     ├── migrations/              # 001 … 011_client_area.sql
-    ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron harian)
+    ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
 
@@ -177,7 +177,9 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Tagihan | `GET /invoices?status=`, `POST /invoices/{id}/payment` (multipart: payer_name, payment_method, payment_note?, proof?), `…/cancel`, `GET …/proof`, `GET /billing/info` | `invoices` |
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
 | Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password` (admin) | `users` |
-| Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` | `TenantFilesystem` |
+| Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
+| Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
+| Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |
 | Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `catpanel-vhost-*` (+ DNS opsional) |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
 | Database | `GET/POST {t}/databases` `{name}`, `POST {t}/databases/{item}/reset-password`, `DELETE …` | PDO `catpanel_admin@127.0.0.1` |
@@ -253,9 +255,10 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 13. Jangan longgarkan `open_basedir`/`disable_functions` di `server/templates/vhconf.conf`.
 14. **Kepemilikan layanan** dicek di `TenantAccess` lewat `tenants.owner_id` (tautan lama `users.tenant_id` tetap berlaku);
     tagihan hanya bisa dibuka pemiliknya atau admin (selain itu `404`). Layanan `suspended` read-only.
-15. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
+15. **Tempat sampah**: folder `/home/<akun>/.trash` (di luar public_html, dibuat `ensure_trash` di `common.sh`); id item divalidasi regex, `meta.json` divalidasi ulang saat pulihkan (bisa diubah pemilik akun), symlink `.trash`/`public_html` ditolak.
+16. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
     `backend/storage/proofs/` (di luar document root), diunduh lewat endpoint ber-otorisasi.
-16. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
+17. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
     reset password admin mencabut semua sesi login pelanggan.
 
 ---
@@ -284,6 +287,7 @@ bash -n server/sbin/* server/lib/common.sh server/install-panel.sh
 # Isi rekening pembayaran di /var/www/CatPanel-app/.env: BILLING_BANK, BILLING_ACCOUNT_NO, BILLING_ACCOUNT_NAME
 # Backup (di host, bukan container): sudo bash server/host/install-backup.sh --run   (lihat docs/backup.md)
 # Uji jadwal masa aktif manual: runuser -u catpanel -- php /var/www/CatPanel-app/backend/scripts/check-expiry.php
+# Opsi .env langganan: BILLING_AUTO_INVOICE (1/0), BILLING_REMIND_DAYS (7), BILLING_GRACE_DAYS (3), TRASH_RETENTION_DAYS (30)
 
 # Di laptop (docs/menjalankan-backend-lokal.md)
 cd backend && php scripts/migrate.php && php scripts/create-user.php admin admin

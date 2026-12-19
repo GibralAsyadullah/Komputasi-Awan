@@ -14,7 +14,7 @@ use App\Services\TenantService;
 use App\Support\ProvisioningLogger;
 use App\Support\Validator;
 
-/** File manager public_html tenant. */
+/** File manager public_html tenant + tempat sampah. */
 final class FileController
 {
     private function service(Request $request): FileService
@@ -85,11 +85,37 @@ final class FileController
         return Response::json(['data' => ['path' => $newPath]]);
     }
 
-    /** DELETE /tenants/{id}/files?path= */
+    /** DELETE /tenants/{id}/files?path=  → dipindah ke tempat sampah */
     public function destroy(Request $request): Response
     {
         $path = Validator::filePath($request->query['path'] ?? '');
         $this->service($request)->delete($path);
         return Response::noContent();
+    }
+
+    /** GET /tenants/{id}/trash */
+    public function trash(Request $request): Response
+    {
+        return Response::json(['data' => $this->service($request)->trash()]);
+    }
+
+    /** POST /tenants/{id}/trash/{item}/restore */
+    public function restore(Request $request): Response
+    {
+        $path = $this->service($request)->restore($request->param('item'));
+        return Response::json(['data' => ['path' => $path]]);
+    }
+
+    /** DELETE /tenants/{id}/trash/{item}  (permanen) */
+    public function purge(Request $request): Response
+    {
+        $this->service($request)->purge($request->param('item'));
+        return Response::noContent();
+    }
+
+    /** DELETE /tenants/{id}/trash  (kosongkan) */
+    public function emptyTrash(Request $request): Response
+    {
+        return Response::json(['data' => ['removed' => $this->service($request)->emptyTrash()]]);
     }
 }

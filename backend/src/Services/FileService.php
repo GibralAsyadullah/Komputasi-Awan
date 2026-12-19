@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config;
 use App\Provisioners\TenantFilesystem;
 use App\Support\ProvisioningLogger;
 
-/** File manager + pencatatan aksi yang mengubah file ke provisioning log. */
+/** File manager (+ tempat sampah) + pencatatan aksi yang mengubah file ke provisioning log. */
 final class FileService
 {
     public function __construct(
@@ -54,12 +55,49 @@ final class FileService
         });
     }
 
+    /** Hapus = pindah ke tempat sampah (bisa dipulihkan sampai dihapus permanen / lewat masa simpan). */
     public function delete(string $path): void
     {
         $this->logged('file.delete', $path, function () use ($path): array {
-            $this->fs->delete($path);
-            return [null, "$path dihapus"];
+            $this->fs->trash($path);
+            return [null, "$path dipindahkan ke tempat sampah"];
         });
+    }
+
+    /** @return array{retention_days: int, entries: list<array<string, mixed>>} */
+    public function trash(): array
+    {
+        return ['retention_days' => self::retentionDays(), 'entries' => $this->fs->trashList()];
+    }
+
+    public function restore(string $id): string
+    {
+        return $this->logged('file.restore', $id, function () use ($id): array {
+            $path = $this->fs->restore($id);
+            return [$path, "dipulihkan ke $path"];
+        });
+    }
+
+    public function purge(string $id): void
+    {
+        $this->logged('file.purge', $id, function () use ($id): array {
+            $this->fs->purge($id);
+            return [null, 'dihapus permanen dari tempat sampah'];
+        });
+    }
+
+    public function emptyTrash(): int
+    {
+        return $this->logged('file.trash-empty', 'tempat sampah', function (): array {
+            $n = $this->fs->emptyTrash();
+            return [$n, "$n item dihapus permanen"];
+        });
+    }
+
+    /** Lama item disimpan di tempat sampah (hari), BILLING di .env: TRASH_RETENTION_DAYS. */
+    public static function retentionDays(): int
+    {
+        return max(1, Config::int('TRASH_RETENTION_DAYS', 30));
     }
 
     /**
