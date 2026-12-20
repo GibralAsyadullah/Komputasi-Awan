@@ -337,3 +337,20 @@ table tbody tr:hover td { background: #f8faff; }
 @media (prefers-reduced-motion: reduce) {
   .content > *, .content .stack > *, .login-card, .side-art img, .welcome-art { animation: none !important; }
 }
+
+/* ---- bantuan & penjelasan ---- */
+.hint { line-height: 1.55; }
+.codebox { margin: 6px 0 0; padding: 12px 14px; background: #0f172a; color: #e2e8f0; border-radius: 8px; font: 12.5px/1.5 var(--mono); overflow-x: auto; white-space: pre; }
+.inline-help { margin-top: 10px; font-size: 13px; }
+.inline-help summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.faq details { border-top: 1px solid var(--line); padding: 14px 18px; }
+.faq summary { cursor: pointer; font-weight: 600; list-style: none; position: relative; padding-right: 28px; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 2px; top: -3px; font-size: 22px; font-weight: 400; color: var(--accent); transition: transform .2s; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.help-body { display: grid; gap: 10px; margin-top: 10px; color: #374151; }
+.help-body p { margin: 0; }
+.contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; background: linear-gradient(135deg, #eff6ff, #fff); }
+.contact h2 { margin: 0 0 4px; } .contact p { margin: 0; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }

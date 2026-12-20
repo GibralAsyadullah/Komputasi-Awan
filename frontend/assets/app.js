@@ -114,6 +114,7 @@ const promptDialog = (opts) => dialog(opts);
 
 /** Ikon garis sederhana (SVG dibuat lewat DOM, bukan innerHTML). */
 const ICONS = {
+  help: 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20',
   check: 'M20 6 9 17l-5-5',
   cpu: 'M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M6 6h12v12H6zM10 10h4v4h-4z',
   memory: 'M2 8h20v8H2zM6 8v8M10 8v8M14 8v8M18 8v8M4 16v3M20 16v3',
@@ -214,7 +215,9 @@ async function api(method, path, body) {
 
   let res;
   try { res = await fetch(API_BASE + path, options); } catch {
-    throw new ApiError(0, 'NETWORK', `Tidak bisa menghubungi API (${API_BASE}). Apakah backend sudah dijalankan?`);
+    throw new ApiError(0, 'NETWORK', location.port === '5500'
+      ? `Tidak bisa menghubungi API (${API_BASE}). Apakah backend sudah dijalankan?`
+      : 'Tidak bisa terhubung ke server. Periksa koneksi internet Anda, lalu coba lagi beberapa saat.');
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
@@ -419,6 +422,7 @@ const SECTIONS = [
   { id: 'ftp', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', render: renderFtp },
   { id: 'stack', roles: ['admin', 'customer'], manage: true, group: 'Sistem', label: 'Service Stack', clabel: 'Pemakaian', desc: 'Status layanan server dan pemakaian sumber daya akun.', render: renderServices },
   { id: 'logs', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Provisioning Logs', clabel: 'Riwayat Aktivitas', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
+  { id: 'help', roles: ['customer'], cgroup: 'Area Klien', label: 'Bantuan', desc: 'Panduan singkat dan kontak bantuan.', render: renderHelp },
   { id: 'profile', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Akun Saya', clabel: 'Profil', desc: 'Data diri dan keamanan akun login.', render: renderProfile },
 ];
 const defaultSection = () => (isAdmin() ? 'dashboard' : 'home');
@@ -526,7 +530,8 @@ function renderRegister(params) {
   error,
   h('label', {}, 'Nama lengkap', h('input', { name: 'full_name', required: true, minlength: 3, maxlength: 100, autocomplete: 'name', autofocus: true })),
   h('div', { class: 'two' },
-    h('label', {}, 'Username', h('input', { name: 'username', required: true, pattern: '[a-z][a-z0-9_]{2,20}', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' })),
+    h('label', {}, 'Username', h('input', { name: 'username', required: true, pattern: '[a-z][a-z0-9_]{2,20}', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' }),
+      h('span', { class: 'small muted' }, 'Huruf kecil, angka, _ (3–21 karakter), diawali huruf.')),
     h('label', {}, 'WhatsApp', h('input', { name: 'phone', type: 'tel', required: true, autocomplete: 'tel', placeholder: '081234567890' }))),
   h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
   passwordField('password', 'new-password'),
@@ -581,6 +586,7 @@ function renderLayout() {
       h('div', { class: 'side-info' },
         h('div', { class: 'user-chip' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, (store.user.full_name || store.user.username).slice(0, 1).toUpperCase()),
           h('div', {}, h('b', {}, store.user.full_name || store.user.username), h('div', { class: 'small' }, isAdmin() ? 'Administrator' : 'Pelanggan'))),
+        isAdmin() ? null : h('a', { class: 'btn sm ghost-dark', href: waHelp('Halo Cat-Server, saya butuh bantuan.'), target: '_blank', rel: 'noopener' }, 'Butuh bantuan? WhatsApp'),
         h('button', { class: 'btn sm ghost-dark', onclick: logout }, icon('logout'), 'Keluar'))),
     h('div', { class: 'scrim', onclick: closeMenu }),
     h('main', { class: 'main' },
@@ -767,6 +773,11 @@ function welcome(title, text, ...actions) {
     h('div', { class: 'welcome-body' }, h('h2', {}, title), h('p', {}, text), actions.length ? h('div', { class: 'actions' }, actions) : null),
     h('img', { class: 'welcome-art', src: 'assets/mascot.webp', alt: '', width: 124, height: 168, 'aria-hidden': 'true' }));
 }
+
+const CS_WA = '6281285201568';   // WhatsApp Call Center (sama dengan company profile)
+const waHelp = (text) => `https://wa.me/${CS_WA}?text=${encodeURIComponent(text)}`;
+/** Kotak penjelasan singkat di atas halaman agar pengguna baru tidak bingung. */
+const hint = (...children) => h('div', { class: 'info hint' }, ...children);
 
 const copyText = (text) => navigator.clipboard?.writeText(text).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin', 'fail'));
 const statCard = (label, value, note, onclick, ico) => h(onclick ? 'button' : 'div', { class: `card stat stat-card${onclick ? ' clickable' : ''}`, onclick },
@@ -1088,7 +1099,10 @@ async function renderBillingClient() {
           i.status === 'paid' ? h('button', { class: 'btn sm', onclick: () => openReceipt(i) }, 'Kwitansi') : null,
           i.has_proof ? h('button', { class: 'btn sm', onclick: () => viewProof(i) }, 'Lihat bukti') : null,
           i.status === 'unpaid' ? h('button', { class: 'btn sm danger', onclick: cancel(i) }, 'Batalkan') : null)]),
-      'Belum ada tagihan. Tagihan dibuat saat Anda memesan atau memperpanjang layanan.')));
+      'Belum ada tagihan. Tagihan dibuat saat Anda memesan atau memperpanjang layanan.'),
+      h('div', { class: 'note legend' }, h('b', {}, 'Arti status: '),
+        badge('unpaid'), ' belum dibayar, bayar lewat tombol Bayar · ', badge('verifying'), ' bukti diterima, menunggu admin (maks. 1×24 jam) · ',
+        badge('paid'), ' lunas, layanan aktif · ', badge('cancelled'), ' dibatalkan.')));
   if (store.payInvoice) {
     const target = list.find((i) => i.id === store.payInvoice);
     store.payInvoice = null;
@@ -1219,6 +1233,55 @@ async function renderCustomers() {
           : h('span', { class: 'small muted', title: 'Hapus akun hostingnya dulu di menu Akun Hosting' }, 'punya layanan'))]),
     'Belum ada pelanggan terdaftar.'),
     h('p', { class: 'note' }, 'Pelanggan yang akun hostingnya sudah dihapus bisa dihapus dari sini. Pelanggan yang masih punya layanan tidak bisa dihapus.')));
+}
+
+// ---------------------------------------------------------------- Bantuan
+
+async function renderHelp() {
+  const go = (hash) => () => { location.hash = hash; };
+  const topic = (title, ...body) => h('details', {}, h('summary', {}, title), h('div', { class: 'help-body' }, ...body));
+  const step = (n, title, text, action, label) => h('li', {}, h('span', { class: 'step-no' }, String(n)),
+    h('div', {}, h('b', {}, title), h('div', { class: 'small muted' }, text)),
+    action ? h('button', { class: 'btn sm', onclick: action }, label) : null);
+
+  return h('div', { class: 'stack' },
+    h('section', { class: 'card' }, h('h2', {}, 'Mulai cepat'),
+      h('ol', { class: 'steps' },
+        step(1, 'Pesan layanan', 'Pilih paket Starter atau Bisnis dan nama subdomain Anda.', go('order'), 'Pesan'),
+        step(2, 'Bayar tagihan', 'Bayar lewat QRIS atau transfer, lalu unggah foto bukti.', go('billing'), 'Tagihan'),
+        step(3, 'Tunggu konfirmasi', 'Admin memeriksa pembayaran maksimal 1×24 jam. Layanan aktif otomatis.', null, null),
+        step(4, 'Unggah website', 'Buka Layanan Saya → Kelola → Files, lalu unggah index.html.', go('services'), 'Layanan Saya'))),
+    h('section', { class: 'card flush' }, h('h2', {}, 'Pertanyaan yang sering diajukan'),
+      h('div', { class: 'faq' },
+        topic('Bagaimana cara mengunggah website saya?',
+          h('p', {}, h('b', {}, 'Cara termudah: File Manager. '), 'Layanan Saya → Kelola → Files → Upload file. Letakkan ', h('span', { class: 'mono' }, 'index.html'), ' atau ', h('span', { class: 'mono' }, 'index.php'), ' langsung di folder ', h('span', { class: 'mono' }, 'public_html'), '.'),
+          h('p', {}, h('b', {}, 'Web Terminal: '), 'untuk pengguna lanjutan. Buat password di Layanan Saya → Password terminal, lalu login di halaman Web Terminal.'),
+          h('p', {}, h('b', {}, 'FTP (FileZilla): '), 'hanya dari jaringan yang sama dengan server. Dari internet gunakan File Manager.')),
+        topic('Apa alamat website saya?',
+          h('p', {}, 'Alamat gratis Anda: ', h('b', { class: 'mono' }, `username.${baseDomain()}`), ' (username = yang Anda pilih saat memesan). Aktif setelah pembayaran dikonfirmasi. Subdomain lain bisa ditambah di menu Domain sesuai batas paket.')),
+        topic('Bisakah memakai domain sendiri (mis. tokoku.com)?',
+          h('p', {}, 'Belum tersambung otomatis. Hubungi kami lewat WhatsApp agar dibantu.')),
+        topic('Bagaimana membuat database dan menyambungkannya?',
+          h('p', {}, 'Kelola → Database → Buat database. Catat password yang tampil sekali. Lalu di PHP:'),
+          h('pre', { class: 'codebox' }, "<?php\n$db = new PDO(\n  'mysql:host=127.0.0.1;dbname=USERNAME_toko;charset=utf8mb4',\n  'USERNAME_toko', 'PASSWORD'\n);"),
+          h('p', {}, 'Kelola isinya lewat tombol phpMyAdmin di halaman Database.')),
+        topic('Bagaimana cara membayar? Apa arti status tagihan?',
+          h('p', {}, 'Buka Tagihan → Bayar, pilih Transfer atau QRIS, bayar sesuai nominal, lalu unggah foto bukti (JPG/PNG/WEBP, maks 2 MB).'),
+          h('p', {}, badge('unpaid'), ' belum dibayar · ', badge('verifying'), ' menunggu pemeriksaan admin · ', badge('paid'), ' lunas · ', badge('cancelled'), ' dibatalkan. Bila bukti ditolak, alasannya tampil di tagihan dan Anda bisa mengunggah ulang.')),
+        topic('Bagaimana memperpanjang? Bagaimana jika terlambat?',
+          h('p', {}, 'Tagihan perpanjangan 1 bulan dibuat otomatis 7 hari sebelum masa aktif habis. Anda juga bisa memilih lama lain lewat tombol Perpanjang di Layanan Saya.'),
+          h('p', {}, 'Setelah jatuh tempo ada masa tenggang 3 hari. Lewat itu layanan ', badge('suspended'), ' (website tidak bisa dibuka) tetapi ', h('b', {}, 'data tetap aman'), ' dan aktif kembali setelah pembayaran dikonfirmasi.')),
+        topic('Bagaimana upgrade paket?',
+          h('p', {}, 'Layanan Saya → Upgrade paket. Biaya hanya selisih harga untuk sisa masa aktif. Paket baru aktif setelah pembayaran dikonfirmasi; masa aktif tidak berubah.')),
+        topic('File terhapus tidak sengaja, bisakah dipulihkan?',
+          h('p', {}, 'Bisa. Files → Tempat sampah → Pulihkan. File disimpan di sana 30 hari sebelum dihapus permanen.')),
+        topic('Saya lupa password.',
+          h('p', {}, 'Di halaman masuk pilih "Lupa password?". Admin akan menghubungi Anda lewat WhatsApp untuk memastikan identitas, lalu memberi password sementara. Segera gantilah di menu Profil.')),
+        topic('Bagaimana menghentikan atau menghapus layanan?',
+          h('p', {}, 'Hubungi kami lewat WhatsApp. Demi keamanan, penghapusan dilakukan admin setelah identitas Anda diverifikasi dan bersifat permanen.')))),
+    h('section', { class: 'card contact' },
+      h('div', {}, h('h2', {}, 'Masih butuh bantuan?'), h('p', { class: 'muted' }, 'Tim kami siap membantu Senin–Sabtu, 08.00–21.00 WIB.')),
+      h('a', { class: 'btn primary', href: waHelp('Halo Cat-Server, saya butuh bantuan.'), target: '_blank', rel: 'noopener' }, 'Chat WhatsApp 0812-8520-1568')));
 }
 
 // ---------------------------------------------------------------- Profil
@@ -1431,7 +1494,9 @@ async function renderFiles() {
   ]);
   if (path) rows.unshift([h('button', { class: 'btn link mono', onclick: go(parts.slice(0, -1).join('/')) }, '../'), '', '', '', '']);
 
-  return h('section', { class: 'card flush' },
+  return h('div', { class: 'stack' }, hint('Website Anda dibuka dari folder ', h('b', { class: 'mono' }, 'public_html'),
+    '. Unggah ', h('span', { class: 'mono' }, 'index.html'), ' atau ', h('span', { class: 'mono' }, 'index.php'),
+    ' di sini lalu buka alamat website Anda. File yang dihapus masuk Tempat sampah dan bisa dipulihkan.'), h('section', { class: 'card flush' },
     h('div', { class: 'toolbar' },
       h('div', { class: 'topbar' }, crumbs,
         h('div', { class: 'actions' },
@@ -1444,7 +1509,7 @@ async function renderFiles() {
           h('button', { class: 'btn', onclick: () => { store.filesView = 'trash'; refresh(); } }, trashCount ? `Tempat sampah (${trashCount})` : 'Tempat sampah'),
           h('button', { class: 'btn primary', onclick: () => upload.click() }, 'Upload file'), upload))),
     table(['Nama', 'Ukuran', 'Diubah', 'Izin', 'Aksi'], rows, 'Folder kosong. Upload file website Anda di sini atau lewat FTP.'),
-    h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini.'));
+    h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini.')));
 }
 
 // ---------------------------------------------------------------- Domain
@@ -1454,8 +1519,12 @@ async function renderDomains() {
   const list = (await api('GET', `/tenants/${tid}/domains`)).data;
   const form = h('form', {
     class: 'inline',
-    onsubmit: (e) => {
+    onsubmit: async (e) => {
       e.preventDefault();
+      const dom = String(form.elements.domain.value).trim().toLowerCase(); const base = baseDomain();
+      if (dom !== base && !dom.endsWith(`.${base}`)
+        && !await confirmDialog({ title: 'Domain di luar cat-server.my.id', confirmText: 'Tetap tambahkan',
+          message: `Domain ${dom} belum tersambung ke internet secara otomatis, karena DNS-nya bukan milik Cat-Server. Website tetap disiapkan di server, tapi baru bisa dibuka setelah DNS diarahkan. Hubungi kami lewat WhatsApp (menu Bantuan) untuk dibantu.` })) return;
       busy(form.querySelector('button'), async () => {
         const res = await api('POST', `/tenants/${tid}/domains`, formData(form));
         toast(`Domain ${res.data.name} aktif. DNS: ${res.dns.message}`, res.dns.status === 'created' ? 'ok' : undefined);
@@ -1468,6 +1537,9 @@ async function renderDomains() {
   h('button', { class: 'btn primary', type: 'submit' }, 'Tambah domain'));
 
   return h('div', { class: 'stack' },
+    hint('Setiap layanan mendapat alamat gratis ', h('b', { class: 'mono' }, `${currentTenant()?.slug ?? 'namaanda'}.${baseDomain()}`),
+      ' (aktif otomatis setelah pembayaran dikonfirmasi). Gunakan menu ini untuk menambah ', h('b', {}, 'subdomain lain'),
+      ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) belum tersambung otomatis; hubungi kami lewat menu Bantuan.'),
     h('section', { class: 'card' }, form),
     h('section', { class: 'card flush' },
       table(['Domain', 'Document root', 'DNS otomatis', 'Ditambahkan', 'Aksi'], list.map((d) => [
@@ -1511,9 +1583,10 @@ async function renderDns() {
 
   const m = res.meta;
   return h('div', { class: 'stack' },
-    h('div', { class: 'info' },
+    isAdmin() ? h('div', { class: 'info' },
       `Mode: ${m.mode} · Zona: ${m.zone ?? '(tidak dibatasi)'} · Cloudflare: ${m.configured ? 'terhubung' : 'belum dikonfigurasi'} · Target tunnel: `,
-      h('span', { class: 'mono' }, m.tunnel_target)),
+      h('span', { class: 'mono' }, m.tunnel_target))
+      : hint(h('b', {}, 'Halaman lanjutan.'), ' Anda biasanya tidak perlu membukanya: DNS untuk alamat gratis dan subdomain dibuat otomatis saat menambah domain. Ubah hanya bila Anda memahami DNS; salah mengisi bisa membuat website tidak bisa dibuka.'),
     h('section', { class: 'card' }, form),
     h('section', { class: 'card flush' },
       table(['Tipe', 'Nama', 'Isi', 'Proxy', 'TTL', 'Sumber', 'Aksi'], res.data.map((r) => [
@@ -1552,6 +1625,8 @@ async function renderDatabases() {
   return h('div', { class: 'stack' },
     h('section', { class: 'card' }, form,
       h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1, password acak ditampilkan sekali. Dibatasi 15 koneksi & 5000 query/jam.`),
+      h('details', { class: 'inline-help' }, h('summary', {}, 'Contoh menyambungkan dari PHP'),
+        h('pre', { class: 'codebox' }, `<?php\n$db = new PDO(\n  'mysql:host=127.0.0.1;dbname=${t.slug}_toko;charset=utf8mb4',\n  '${t.slug}_toko',      // user = nama database\n  'PASSWORD_DARI_SAAT_DIBUAT'\n);`)),
       h('div', { class: 'actions' }, linkButton('phpmyadmin', 'Buka phpMyAdmin'))),
     h('section', { class: 'card flush' },
       table(['Database', 'User', 'Ukuran', 'Dibuat', 'Aksi'], list.map((d) => [
@@ -1630,7 +1705,10 @@ async function renderFtp() {
   return h('div', { class: 'stack' },
     h('div', { class: 'row' },
       h('section', { class: 'card' }, h('h2', {}, 'Info koneksi (FileZilla)'),
-        h('div', {}, 'Host: ', h('span', { class: 'mono' }, 'IP LAN Ubuntu Host'), ' (proxy LXD port 21, Tahap 1.2 Langkah 7.3 — FTP tidak lewat Cloudflare Tunnel)'),
+        isAdmin() ? h('div', {}, 'Host: ', h('span', { class: 'mono' }, 'IP LAN Ubuntu Host'), ' (proxy LXD port 21; FTP tidak lewat Cloudflare Tunnel)')
+          : hint(h('b', {}, 'FTP hanya bisa dipakai dari jaringan yang sama dengan server.'), ' Dari internet, unggah file lewat menu ', h('b', {}, 'Files'),
+            ' atau Web Terminal. Butuh akses FTP dari luar? Hubungi kami lewat menu Bantuan.'),
+        h('div', {}, 'Host: ', h('span', { class: 'mono' }, 'alamat server di jaringan lokal (tanya admin)')),
         h('div', {}, 'Port: ', h('span', { class: 'mono' }, '21'), ' · Enkripsi: ', h('span', { class: 'mono' }, 'Use explicit FTP over TLS if available')),
         h('div', {}, 'Mode pasif: port ', h('span', { class: 'mono' }, '30000–30050')),
         h('div', {}, 'Kuota: ', h('span', { class: 'mono' }, fmtBytes(t.disk_mb * 1048576)), ' · Kecepatan maks ', h('span', { class: 'mono' }, '5 MB/s'))),
