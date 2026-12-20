@@ -1,0 +1,74 @@
+# Pemeriksaan otomatis untuk setiap Pull Request dan push ke main:
+#  - backend: sintaks PHP + PHPUnit (SQLite in-memory, tanpa MariaDB)
+#  - skrip server: sintaks bash
+#  - frontend: sintaks JavaScript
+#  - repo: tidak ada .env / kunci / kredensial yang ikut ter-commit
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (PHP 8.3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_sqlite, mbstring, fileinfo
+          tools: composer
+      - name: Pasang PHPUnit
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Sintaks PHP
+        run: find backend -name '*.php' -not -path 'backend/vendor/*' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: PHPUnit
+        working-directory: backend
+        run: vendor/bin/phpunit
+
+  server-scripts:
+    name: Skrip server (bash)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaks bash
+        run: |
+          set -e
+          for f in server/sbin/* server/lib/common.sh server/*.sh server/host/*; do
+            [ -f "$f" ] || continue
+            head -n1 "$f" | grep -q 'bash' || [ "${f##*.}" = "sh" ] || continue
+            bash -n "$f" && echo "ok  $f"
+          done
+
+  frontend:
+    name: Frontend (JavaScript)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sintaks JavaScript
+        run: |
+          node --check frontend/assets/app.js
+          node --check web-official/assets/site.js
+
+  hygiene:
+    name: Rahasia tidak ter-commit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cari .env, kunci, kredensial
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.pem$|id_(rsa|ed25519)$|kredensial-.*\.txt$|(^|/)token\.txt$'; then
+            echo "Ada berkas rahasia di repo (daftar di atas)." >&2
+            exit 1
+          fi
+          echo "bersih"
