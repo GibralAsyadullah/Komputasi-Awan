@@ -1439,46 +1439,70 @@ async function renderTrash() {
     h('p', { class: 'note' }, `File yang dihapus dari Files disimpan di sini ${days} hari, lalu dihapus permanen otomatis. Folder ini tidak bisa dibuka lewat website.`));
 }
 
+const FILE_KIND = { html: 'html', htm: 'html', php: 'php', css: 'css', js: 'js', json: 'js', png: 'img', jpg: 'img', jpeg: 'img', gif: 'img', webp: 'img', svg: 'img', ico: 'img', zip: 'zip', gz: 'zip', rar: 'zip', sql: 'sql', txt: 'txt', md: 'txt' };
+const fileKind = (name) => FILE_KIND[(name.split('.').pop() || '').toLowerCase()] || 'other';
+const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Unggah beberapa file; bila nama sudah ada, tanya dulu sebelum menimpa. */
+async function uploadFiles(files, dir, tid) {
+  let done = 0;
+  for (const file of files) {
+    const send = (overwrite) => {
+      const fd = new FormData(); fd.append('path', dir); fd.append('file', file); if (overwrite) fd.append('overwrite', '1');
+      return api('POST', `/tenants/${tid}/files/upload`, fd);
+    };
+    try { await send(false); done++; } catch (e) {
+      if (e.code !== 'FILE_EXISTS') { toast(`${file.name}: ${e.message}`, 'fail'); continue; }
+      if (!await confirmDialog({ title: `Timpa ${file.name}?`, confirmText: 'Timpa',
+        message: 'File dengan nama ini sudah ada. Isinya akan diganti dengan file yang baru dipilih.' })) continue;
+      try { await send(true); done++; } catch (e2) { toast(`${file.name}: ${e2.message}`, 'fail'); }
+    }
+  }
+  if (done) toast(done === 1 ? 'File diunggah' : `${done} file diunggah`);
+  refresh();
+}
+
 async function renderFiles() {
   if (store.filesView === 'trash') return renderTrash();
   const tid = store.tenantId;
   const path = store.filePath;
+  const t = currentTenant();
   let listing;
   let trashCount = null;
+  let siteDomain = null;
   try {
-    [listing, trashCount] = await Promise.all([
+    [listing, trashCount, siteDomain] = await Promise.all([
       api('GET', `/tenants/${tid}/files?path=${encodeURIComponent(path)}`).then((r) => r.data),
       api('GET', `/tenants/${tid}/trash`).then((r) => r.data.entries.length).catch(() => null),
+      api('GET', `/tenants/${tid}/domains`).then((r) => r.data[0]?.name ?? null).catch(() => null),
     ]);
   } catch (e) {
     if (e.code === 'FILE_NOT_FOUND' && path) { store.filePath = ''; return renderFiles(); }
     throw e;
   }
   const go = (p) => () => { store.filePath = p; refresh(); };
-
   const parts = path ? path.split('/') : [];
-  const crumbs = h('div', { class: 'crumbs' },
-    h('button', { class: 'btn link mono', onclick: go('') }, 'public_html'),
-    parts.map((p, i) => ['/', h('button', { class: 'btn link mono', onclick: go(parts.slice(0, i + 1).join('/')) }, p)]));
+  const hasIndex = listing.entries.some((f) => ['index.html', 'index.php'].includes(f.name));
 
-  const upload = h('input', {
-    type: 'file', multiple: true, hidden: true,
-    onchange: async () => {
-      for (const file of upload.files) {
-        const fd = new FormData(); fd.append('path', path); fd.append('file', file);
-        try { await api('POST', `/tenants/${tid}/files/upload`, fd); toast(`${file.name} diunggah`); } catch (e) { toast(`${file.name}: ${e.message}`, 'fail'); }
-      }
-      refresh();
-    },
-  });
+  const pathbar = h('nav', { class: 'pathbar', 'aria-label': 'Lokasi folder' },
+    h('button', { class: 'crumb root', onclick: go('') }, icon('files', 'ico'), 'Website', h('small', {}, 'public_html')),
+    parts.map((p, i) => [h('span', { class: 'sep', 'aria-hidden': 'true' }, '›'), h('button', { class: 'crumb', onclick: go(parts.slice(0, i + 1).join('/')) }, p)]));
 
+  const picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => uploadFiles(Array.from(picker.files), path, tid) });
+  const makeSample = async (e) => {
+    const html = `<!doctype html>\n<html lang="id">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>${escHtml(t?.name ?? 'Website saya')}</title>\n  <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:15vh auto;padding:0 20px;text-align:center}h1{margin-bottom:.2em}p{color:#555}</style>\n</head>\n<body>\n  <h1>Halo dari ${escHtml(t?.name ?? 'website saya')}!</h1>\n  <p>Website ini berjalan di Cat-Server Hosting. Ganti isi file index.html lewat menu Files.</p>\n</body>\n</html>\n`;
+    busy(e.currentTarget, () => uploadFiles([new File([html], 'index.html', { type: 'text/html' })], '', tid));
+  };
+
+  const showPerm = isAdmin();
   const rows = listing.entries.map((f) => [
     f.type === 'dir'
-      ? h('button', { class: 'btn link file-name', onclick: go(f.path) }, icon('folder', 'ico folder'), `${f.name}/`)
-      : h('span', { class: 'file-name' }, icon('file', 'ico'), f.name),
-    f.type === 'dir' ? 'folder' : fmtBytes(f.size), fmtDate(f.modified), h('span', { class: 'mono' }, f.permissions),
+      ? h('button', { class: 'btn link file-name', onclick: go(f.path) }, icon('folder', 'ico folder'), f.name)
+      : h('span', { class: 'file-name' }, icon('file', `ico ft-${fileKind(f.name)}`), f.name),
+    f.type === 'dir' ? 'folder' : fmtBytes(f.size), fmtDate(f.modified),
+    ...(showPerm ? [h('span', { class: 'mono' }, f.permissions)] : []),
     h('div', { class: 'actions' },
-      f.type === 'file' ? h('button', { class: 'btn sm', onclick: (e) => busy(e.target, () => downloadFile(f.path)) }, 'Unduh') : null,
+      f.type === 'file' ? h('button', { class: 'btn sm', onclick: (e) => busy(e.currentTarget, () => downloadFile(f.path)) }, 'Unduh') : null,
       h('button', { class: 'btn sm', onclick: async (e) => {
         const btn = e.currentTarget;
         const name = await promptDialog({ title: 'Ganti nama', confirmText: 'Simpan', input: { label: 'Nama baru', value: f.name } });
@@ -1492,14 +1516,13 @@ async function renderFiles() {
         busy(btn, async () => { await api('DELETE', `/tenants/${tid}/files?path=${encodeURIComponent(f.path)}`); toast(`${f.name} dipindahkan ke Tempat sampah`); refresh(); });
       } }, 'Hapus')),
   ]);
-  if (path) rows.unshift([h('button', { class: 'btn link mono', onclick: go(parts.slice(0, -1).join('/')) }, '../'), '', '', '', '']);
+  if (path) rows.unshift([h('button', { class: 'btn link file-name', onclick: go(parts.slice(0, -1).join('/')) }, icon('back', 'ico'), 'Naik satu folder'), '', '', ...(showPerm ? [''] : []), '']);
 
-  return h('div', { class: 'stack' }, hint('Website Anda dibuka dari folder ', h('b', { class: 'mono' }, 'public_html'),
-    '. Unggah ', h('span', { class: 'mono' }, 'index.html'), ' atau ', h('span', { class: 'mono' }, 'index.php'),
-    ' di sini lalu buka alamat website Anda. File yang dihapus masuk Tempat sampah dan bisa dipulihkan.'), h('section', { class: 'card flush' },
+  const card = h('section', { class: 'card flush files-card' },
     h('div', { class: 'toolbar' },
-      h('div', { class: 'topbar' }, crumbs,
+      h('div', { class: 'topbar' }, pathbar,
         h('div', { class: 'actions' },
+          siteDomain ? h('a', { class: 'btn', href: `https://${siteDomain}`, target: '_blank', rel: 'noopener' }, 'Buka website ↗') : null,
           h('button', { class: 'btn', onclick: async (e) => {
             const btn = e.currentTarget;
             const name = await promptDialog({ title: 'Folder baru', confirmText: 'Buat folder', input: { label: 'Nama folder', placeholder: 'mis. gambar' } });
@@ -1507,9 +1530,32 @@ async function renderFiles() {
             busy(btn, async () => { await api('POST', `/tenants/${tid}/files/mkdir`, { path, name }); toast('Folder dibuat'); refresh(); });
           } }, 'Folder baru'),
           h('button', { class: 'btn', onclick: () => { store.filesView = 'trash'; refresh(); } }, trashCount ? `Tempat sampah (${trashCount})` : 'Tempat sampah'),
-          h('button', { class: 'btn primary', onclick: () => upload.click() }, 'Upload file'), upload))),
-    table(['Nama', 'Ukuran', 'Diubah', 'Izin', 'Aksi'], rows, 'Folder kosong. Upload file website Anda di sini atau lewat FTP.'),
-    h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini.')));
+          h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), picker))),
+    listing.entries.length === 0 && !path
+      ? h('div', { class: 'drop-empty' }, icon('files', 'ico big'), h('h3', {}, 'Website Anda masih kosong'),
+        h('p', {}, 'Seret file ke sini, atau klik Upload file. Letakkan index.html atau index.php sebagai halaman utama.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), h('button', { class: 'btn', onclick: makeSample }, 'Buat halaman contoh')))
+      : (rows.length ? table(['Nama', 'Ukuran', 'Diubah', ...(showPerm ? ['Izin'] : []), 'Aksi'], rows, '')
+        : h('div', { class: 'drop-empty small' }, h('p', {}, 'Folder ini kosong. Seret file ke sini atau klik Upload file.'))),
+    h('p', { class: 'note' }, 'Anda hanya dapat mengelola file di dalam folder website (public_html) akun ini. Tip: seret file dari komputer ke kotak ini untuk mengunggah.'));
+
+  // seret & lepas
+  let depth = 0;
+  card.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; card.classList.add('drag'); });
+  card.addEventListener('dragover', (e) => e.preventDefault());
+  card.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) card.classList.remove('drag'); });
+  card.addEventListener('drop', (e) => {
+    e.preventDefault(); depth = 0; card.classList.remove('drag');
+    const files = Array.from(e.dataTransfer?.files ?? []).filter((f) => f.size > 0 || f.type);
+    if (files.length) uploadFiles(files, path, tid); else toast('Folder tidak bisa diseret; unggah file satu per satu.', 'fail');
+  });
+
+  return h('div', { class: 'stack' },
+    hint('Website Anda dibuka dari folder ', h('b', { class: 'mono' }, 'public_html'),
+      '. Halaman utamanya ', h('span', { class: 'mono' }, 'index.php'), ' atau ', h('span', { class: 'mono' }, 'index.html'),
+      ' (bila keduanya ada, index.php dibuka lebih dulu). File yang dihapus masuk Tempat sampah dan bisa dipulihkan.'),
+    !hasIndex && !path && listing.entries.length ? banner('warn', 'Belum ada halaman utama (index.html atau index.php), jadi website Anda belum menampilkan apa pun.', { label: 'Buat halaman contoh', onclick: makeSample }) : null,
+    card);
 }
 
 // ---------------------------------------------------------------- Domain
@@ -1613,18 +1659,20 @@ async function renderDatabases() {
       e.preventDefault();
       busy(form.querySelector('button'), async () => {
         const res = (await api('POST', `/tenants/${tid}/databases`, formData(form))).data;
-        showSecret('Database dibuat', [['Host', res.host], ['Database', res.db_name], ['User', res.db_user], ['Password', res.password]]);
+        showSecret('Database dibuat', [['Host', res.host], ['Database', res.db_name], ['User', res.db_user], ['Password', res.password ?? '(password pilihan Anda)']],
+          res.password ? 'Catat password ini sekarang; tidak bisa dilihat lagi. Lupa? Gunakan Reset password.' : 'Password sesuai yang Anda ketik. Lupa? Gunakan Reset password.');
         refresh();
       });
     },
   },
   h('label', {}, 'Nama database', h('div', { class: 'prefix' }, h('span', {}, `${t.slug}_`),
     h('input', { name: 'name', required: true, pattern: '[a-z0-9][a-z0-9_]{0,15}', placeholder: 'toko', title: 'huruf kecil/angka/_, maks 16' }))),
+  h('label', {}, 'Password (opsional)', h('input', { name: 'password', type: 'password', minlength: 8, maxlength: 72, autocomplete: 'new-password', placeholder: 'kosong = dibuat acak' })),
   h('button', { class: 'btn primary', type: 'submit' }, 'Buat database'));
 
   return h('div', { class: 'stack' },
     h('section', { class: 'card' }, form,
-      h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1, password acak ditampilkan sekali. Dibatasi 15 koneksi & 5000 query/jam.`),
+      h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1. Password boleh Anda pilih sendiri (min. 8 karakter) atau dibuat acak; password tidak bisa dilihat lagi setelah dibuat, tapi bisa diganti kapan saja lewat Reset password. Dibatasi 15 koneksi & 5000 query/jam.`),
       h('details', { class: 'inline-help' }, h('summary', {}, 'Contoh menyambungkan dari PHP'),
         h('pre', { class: 'codebox' }, `<?php\n$db = new PDO(\n  'mysql:host=127.0.0.1;dbname=${t.slug}_toko;charset=utf8mb4',\n  '${t.slug}_toko',      // user = nama database\n  'PASSWORD_DARI_SAAT_DIBUAT'\n);`)),
       h('div', { class: 'actions' }, linkButton('phpmyadmin', 'Buka phpMyAdmin'))),
@@ -1634,11 +1682,13 @@ async function renderDatabases() {
         h('div', { class: 'actions' },
           h('button', { class: 'btn sm', onclick: async (e) => {
             const btn = e.currentTarget;
-            if (!await confirmDialog({ title: 'Buat password database baru?', confirmText: 'Buat password baru',
-              message: `Website yang memakai user ${d.db_user} harus diperbarui dengan password baru.` })) return;
+            const pw = await promptDialog({ title: `Ganti password ${d.db_user}`, confirmText: 'Simpan password',
+              message: `Website yang memakai user ${d.db_user} harus diperbarui dengan password baru (file config).`,
+              input: { label: 'Password baru (min. 8 karakter)', type: 'password', minlength: 8, optional: true, placeholder: 'kosong = dibuat acak' } });
+            if (pw === null) return;
             busy(btn, async () => {
-              const r = (await api('POST', `/tenants/${tid}/databases/${d.id}/reset-password`)).data;
-              showSecret('Password database baru', [['User', r.db_user], ['Password', r.password]]);
+              const r = (await api('POST', `/tenants/${tid}/databases/${d.id}/reset-password`, pw ? { password: pw } : {})).data;
+              if (r.password) showSecret('Password database baru', [['User', r.db_user], ['Password', r.password]]); else toast('Password database diganti');
             });
           } }, 'Reset password'),
           h('button', { class: 'btn sm danger', onclick: async (e) => {
@@ -1711,7 +1761,14 @@ async function renderFtp() {
         h('div', {}, 'Host: ', h('span', { class: 'mono' }, 'alamat server di jaringan lokal (tanya admin)')),
         h('div', {}, 'Port: ', h('span', { class: 'mono' }, '21'), ' · Enkripsi: ', h('span', { class: 'mono' }, 'Use explicit FTP over TLS if available')),
         h('div', {}, 'Mode pasif: port ', h('span', { class: 'mono' }, '30000–30050')),
-        h('div', {}, 'Kuota: ', h('span', { class: 'mono' }, fmtBytes(t.disk_mb * 1048576)), ' · Kecepatan maks ', h('span', { class: 'mono' }, '5 MB/s'))),
+        h('div', {}, 'Kuota: ', h('span', { class: 'mono' }, fmtBytes(t.disk_mb * 1048576)), ' · Kecepatan maks ', h('span', { class: 'mono' }, '5 MB/s')),
+        h('details', { class: 'inline-help' }, h('summary', {}, 'Cara memakai FileZilla'),
+          h('ol', { class: 'help-steps' },
+            h('li', {}, 'Buat akun FTP di formulir sebelah, lalu catat username dan password-nya.'),
+            h('li', {}, 'Pasang FileZilla Client (gratis, filezilla-project.org) di komputer yang satu jaringan dengan server.'),
+            h('li', {}, 'File → Site Manager → New site. Protocol: FTP. Host: alamat server lokal. Port: 21. Encryption: "Use explicit FTP over TLS if available". Logon Type: Normal, isi username dan password.'),
+            h('li', {}, 'Klik Connect. Panel kanan adalah folder website Anda: seret file dari panel kiri (komputer) ke kanan.'),
+            h('li', {}, 'Dari luar jaringan server, FTP tidak bisa tersambung. Pakai menu Files (unggah dan seret file di browser).')))),
       h('section', { class: 'card' }, form)),
     h('section', { class: 'card flush' },
       table(['Username', 'Folder', 'Dibuat', 'Aksi'], list.map((a) => [

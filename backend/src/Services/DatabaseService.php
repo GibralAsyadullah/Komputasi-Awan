@@ -15,7 +15,7 @@ use PDO;
  * Database MariaDB milik akun hosting (Tahap 2.0 modul 5).
  * Nama database & user : <akun>_<nama>, mis. u234421_webapp (maks 32 karakter)
  * Setiap user DB dibatasi MAX_USER_CONNECTIONS 15 dll. (lihat LiveDatabaseProvisioner).
- * Password dibuat acak dan hanya ditampilkan sekali.
+ * Password dibuat acak (tampil sekali) atau dipilih sendiri oleh pemilik (8-72 karakter ASCII; tidak ditampilkan ulang).
  */
 final class DatabaseService
 {
@@ -46,8 +46,9 @@ final class DatabaseService
      * @param array<string, mixed> $tenant
      * @return array<string, mixed> termasuk password (sekali saja)
      */
-    public function create(int $userId, array $tenant, string $name): array
+    public function create(int $userId, array $tenant, string $name, ?string $chosenPassword = null): array
     {
+        $chosen = self::chosenPassword($chosenPassword);
         if (preg_match('/^[a-z0-9][a-z0-9_]{0,15}$/', $name) !== 1) {
             throw new HttpException(422, 'VALIDATION_ERROR', 'Nama database: huruf kecil/angka/underscore, maks 16 karakter', ['field' => 'name']);
         }
@@ -63,7 +64,7 @@ final class DatabaseService
             throw new HttpException(409, 'DATABASE_EXISTS', 'Database dengan nama itu sudah ada', ['field' => 'name']);
         }
 
-        $password = self::generatePassword();
+        $password = $chosen ?? self::generatePassword();
         $logId = $this->logger->start($userId, (int) $tenant['id'], 'db.create', $dbName);
         try {
             $output = $this->provisioner->createDatabase($dbName, $dbUser, $password);
@@ -77,7 +78,7 @@ final class DatabaseService
         $this->logger->success($logId, $output);
 
         $row = $this->find((int) $tenant['id'], $id);
-        return $row + ['password' => $password, 'host' => '127.0.0.1'];
+        return $row + ['password' => $chosen === null ? $password : null, 'host' => '127.0.0.1'];
     }
 
     /** @param array<string, mixed> $tenant */
@@ -97,12 +98,13 @@ final class DatabaseService
 
     /**
      * @param array<string, mixed> $tenant
-     * @return array{db_user: string, password: string}
+     * @return array{db_user: string, password: ?string} password hanya diisi bila dibuat acak
      */
-    public function resetPassword(int $userId, array $tenant, int $id): array
+    public function resetPassword(int $userId, array $tenant, int $id, ?string $chosenPassword = null): array
     {
+        $chosen = self::chosenPassword($chosenPassword);
         $db = $this->find((int) $tenant['id'], $id);
-        $password = self::generatePassword();
+        $password = $chosen ?? self::generatePassword();
         $logId = $this->logger->start($userId, (int) $tenant['id'], 'db.reset_password', $db['db_user']);
         try {
             $output = $this->provisioner->resetPassword($db['db_user'], $password);
@@ -111,7 +113,7 @@ final class DatabaseService
             throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output);
-        return ['db_user' => $db['db_user'], 'password' => $password];
+        return ['db_user' => $db['db_user'], 'password' => $chosen === null ? $password : null];
     }
 
     /** @return array<string, mixed> */
@@ -129,5 +131,17 @@ final class DatabaseService
     public static function generatePassword(): string
     {
         return rtrim(strtr(base64_encode(random_bytes(15)), '+/', 'Kx'), '=');
+    }
+
+    /** Password pilihan pemilik: kosong = dibuat acak (null); selain itu 8-72 karakter ASCII yang bisa diketik. */
+    private static function chosenPassword(?string $password): ?string
+    {
+        if ($password === null || $password === '') {
+            return null;
+        }
+        if (preg_match('/^[\x21-\x7E][\x20-\x7E]{6,70}[\x21-\x7E]$/', $password) !== 1) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Password 8-72 karakter (huruf, angka, simbol), tanpa spasi di awal/akhir', ['field' => 'password']);
+        }
+        return $password;
     }
 }

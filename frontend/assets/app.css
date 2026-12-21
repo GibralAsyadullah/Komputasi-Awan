@@ -354,3 +354,24 @@ table tbody tr:hover td { background: #f8faff; }
 .contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; background: linear-gradient(135deg, #eff6ff, #fff); }
 .contact h2 { margin: 0 0 4px; } .contact p { margin: 0; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---- File Manager ---- */
+.pathbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 14px; }
+.crumb { font: inherit; border: 0; background: none; padding: 5px 9px; border-radius: 8px; color: var(--accent); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.crumb:hover { background: #eef3ff; }
+.crumb small { color: var(--muted); font: 12px var(--mono); font-weight: 400; }
+.pathbar .sep { color: #9ca3af; }
+.pathbar .crumb:last-child { color: var(--text); }
+.files-card { transition: box-shadow .2s, border-color .2s; }
+.files-card.drag { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(29, 78, 216, .18); position: relative; }
+.files-card.drag::after { content: "Lepas file di sini untuk mengunggah"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(239, 246, 255, .92); color: var(--accent); font-weight: 700; font-size: 18px; border-radius: var(--radius); }
+.drop-empty { text-align: center; padding: 44px 18px; display: grid; justify-items: center; gap: 8px; border: 2px dashed #cbd5e1; margin: 18px; border-radius: 14px; color: var(--muted); background: #fafbff; }
+.drop-empty.small { padding: 22px; }
+.drop-empty h3 { margin: 4px 0 0; color: var(--text); }
+.drop-empty p { margin: 0; max-width: 420px; }
+.ico.big { width: 44px; height: 44px; color: var(--accent); stroke-width: 1.5; }
+.ico.ft-html { color: #e34f26; } .ico.ft-php { color: #6366f1; } .ico.ft-css { color: #2563eb; } .ico.ft-js { color: #ca8a04; }
+.ico.ft-img { color: #16a34a; } .ico.ft-zip { color: #92400e; } .ico.ft-sql { color: #0891b2; } .ico.ft-txt { color: #6b7280; } .ico.ft-other { color: #9ca3af; }
+.file-name { font-family: inherit; font-size: 14px; }
+.file-name.btn.link { font-weight: 600; color: var(--text); }
+.help-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; color: #374151; }
