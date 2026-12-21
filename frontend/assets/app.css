@@ -594,3 +594,14 @@ dl.kv { display: grid; grid-template-columns: minmax(0, 14rem) 1fr; gap: 8px 16p
 dl.kv dt { color: var(--muted); font-size: 13px; }
 dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 @media (max-width: 560px) { dl.kv { grid-template-columns: 1fr; gap: 2px; } dl.kv dd { margin-bottom: 8px; } }
+
+/* ---- Masuk dengan Google ---- */
+.btn.google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f2937; border: 1px solid #d1d5db; text-decoration: none; font-weight: 600; }
+.btn.google:hover { background: #f8fafc; border-color: #9ca3af; color: #111827; }
+.g-mark { width: 20px; height: 20px; flex: 0 0 auto; }
+.google-slot { display: grid; gap: 14px; }
+.google-slot[hidden] { display: none; }
+.or-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+.or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+[data-theme="dark"] .btn.google { background: #fff; color: #1f2937; border-color: #fff; }
+[data-theme="dark"] .btn.google:hover { background: #eef2f7; color: #111827; }
