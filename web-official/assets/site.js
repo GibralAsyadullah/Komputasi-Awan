@@ -51,7 +51,7 @@
 
   // pratinjau panel (tab + keterangan)
   const tabs = Array.from(document.querySelectorAll('.tab'));
-  const shots = Array.from(document.querySelectorAll('.browser img'));
+  const shots = Array.from(document.querySelectorAll('.browser .shot'));
   const cap = document.querySelector('.shot-cap');
   const caps = cap ? (cap.dataset.caps || '').split('|') : [];
   const show = (i) => {
