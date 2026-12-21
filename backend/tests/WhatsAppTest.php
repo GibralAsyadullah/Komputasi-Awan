@@ -11,6 +11,13 @@ use RuntimeException;
 
 final class WhatsAppTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        foreach (['WA_NOTIFY', 'WA_NOTIFY_CUSTOMERS'] as $k) {
+            Config::set($k, '0');
+        }
+    }
+
     protected function setUp(): void
     {
         foreach (['WA_NOTIFY' => '1', 'WA_PROVIDER' => 'fonnte', 'WA_TOKEN' => 'rahasia-token', 'WA_ADMIN_NUMBER' => '081234567890'] as $k => $v) {

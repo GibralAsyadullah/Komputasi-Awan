@@ -605,3 +605,14 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 [data-theme="dark"] .btn.google { background: #fff; color: #1f2937; border-color: #fff; }
 [data-theme="dark"] .btn.google:hover { background: #eef2f7; color: #111827; }
+
+/* ---- Template pesan otomatis ---- */
+.modal.wide { max-height: 90vh; overflow-y: auto; }
+.tpl-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.tpl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.tpl-card textarea { min-height: 100px; }
+.tpl-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f5f9; border-radius: 12px; border-bottom-left-radius: 4px; padding: 10px 14px; font-size: 13.5px; line-height: 1.45; }
+.tpl-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.auto-tag { font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; opacity: .8; }
+[data-theme="dark"] .tpl-preview { background: #17223b; }
+.btn:has(> .ico) { display: inline-flex; align-items: center; gap: 8px; }

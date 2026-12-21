@@ -9,6 +9,7 @@ use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountService;
+use App\Services\ChatAuto;
 use App\Support\Validator;
 
 final class AuthController
@@ -37,7 +38,9 @@ final class AuthController
             'phone' => AccountService::validatePhone($request->input('phone')),
             'password' => AccountService::validatePassword($request->input('password')),
         ];
-        $user = (new AccountService(Database::connection()))->register($data, $request->clientIp());
+        $pdo = Database::connection();
+        $user = (new AccountService($pdo))->register($data, $request->clientIp());
+        (new ChatAuto($pdo))->trigger('register', (int) $user['id']);
         return Response::json(['data' => $user], 201);
     }
 

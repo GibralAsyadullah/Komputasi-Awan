@@ -288,13 +288,16 @@ final class TenantService
     public function suspendExpired(int $graceDays): array
     {
         $limit = (new \DateTimeImmutable('today'))->modify("-$graceDays days")->format('Y-m-d');
-        $stmt = $this->pdo->prepare("SELECT id, slug FROM tenants WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?");
+        $stmt = $this->pdo->prepare("SELECT id, name, slug, owner_id FROM tenants WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at < ?");
         $stmt->execute([$limit]);
         $done = [];
         foreach ($stmt->fetchAll() as $row) {
             try {
                 $this->suspend(null, (int) $row['id']);
                 $done[] = $row['slug'];
+                if ($row['owner_id'] !== null) {
+                    (new ChatAuto($this->pdo))->trigger('service_suspended', (int) $row['owner_id'], ['layanan' => (string) $row['name']]);
+                }
             } catch (HttpException) {
                 // dicatat di provisioning_logs; lanjut ke akun berikutnya
             }

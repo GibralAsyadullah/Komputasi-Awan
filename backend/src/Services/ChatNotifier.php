@@ -29,7 +29,7 @@ final class ChatNotifier
     }
 
     /** @param array<string, mixed> $message hasil ChatService::send ('id', 'body') */
-    public function afterMessage(int $customerId, string $senderRole, int $senderId, array $message): void
+    public function afterMessage(int $customerId, string $senderRole, ?int $senderId, array $message): void
     {
         if (!WhatsApp::isEnabled()) {
             return;
@@ -44,7 +44,7 @@ final class ChatNotifier
     }
 
     /** @param array<string, mixed> $message */
-    private function notifyAdmin(int $customerId, int $senderId, array $message): void
+    private function notifyAdmin(int $customerId, ?int $senderId, array $message): void
     {
         if ($this->coolingDown($customerId, 'customer', 'admin')) {
             return;
@@ -61,7 +61,7 @@ final class ChatNotifier
     }
 
     /** @param array<string, mixed> $message */
-    private function notifyCustomer(int $customerId, int $senderId, array $message): void
+    private function notifyCustomer(int $customerId, ?int $senderId, array $message): void
     {
         if (!Config::bool('WA_NOTIFY_CUSTOMERS') || !WhatsApp::canMessageCustomers() || $this->coolingDown($customerId, 'admin', 'customer')) {
             return;
@@ -77,7 +77,7 @@ final class ChatNotifier
         $this->deliver($senderId, $phone, $text, (string) $customer['username'], (int) $message['id']);
     }
 
-    private function deliver(int $userId, string $to, string $text, string $target, int $messageId): void
+    private function deliver(?int $userId, string $to, string $text, string $target, int $messageId): void
     {
         $logId = $this->logger->start($userId, null, 'chat.notify', $target);
         try {

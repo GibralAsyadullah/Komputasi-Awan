@@ -807,7 +807,7 @@ function chatThread({ customerId = null, canSend = true, quick = false }) {
     const tick = m.mine ? h('span', { class: 'chat-tick' }) : null;
     if (tick) ticks.set(m.id, tick);
     list.append(h('div', { class: `chat-msg ${m.mine ? 'mine' : 'theirs'}` },
-      h('div', { class: 'bubble' }, h('div', { class: 'text' }, m.body), h('div', { class: 'meta' }, chatTime(m.created_at), tick))));
+      h('div', { class: 'bubble' }, h('div', { class: 'text' }, m.body), h('div', { class: 'meta' }, m.auto ? h('span', { class: 'auto-tag', title: 'Pesan otomatis dari sistem' }, 'Otomatis') : null, chatTime(m.created_at), tick))));
     lastId = m.id;
   };
 
@@ -917,7 +917,44 @@ async function renderAdminChat() {
     try { convs = (await api('GET', '/chat/conversations')).data; drawList(); } catch { /* abaikan */ }
   }, 8000);
 
-  return h('div', { class: 'chat-admin' }, h('aside', { class: 'card flush chat-side' }, h('div', { class: 'chat-search' }, search), listEl), pane);
+  return h('div', { class: 'stack' },
+    h('div', { class: 'actions end' }, h('button', { class: 'btn', onclick: chatTemplatesDialog }, icon('chat'), 'Template pesan otomatis')),
+    h('div', { class: 'chat-admin' }, h('aside', { class: 'card flush chat-side' }, h('div', { class: 'chat-search' }, search), listEl), pane));
+}
+
+/** Admin: edit template pesan otomatis (daftar, pesan, bayar, dst) dengan pratinjau. */
+async function chatTemplatesDialog() {
+  let list;
+  try { list = (await api('GET', '/chat/templates')).data; } catch (e) { toast(e.message, 'fail'); return; }
+  const fill = (body, sample) => body.replace(/\{([a-z_]+)\}/g, (m, k) => (k in sample ? sample[k] : m));
+  const cards = list.map((t) => {
+    const area = h('textarea', { rows: 5, maxlength: 1000, 'aria-label': `Isi template ${t.label}` });
+    area.value = t.body;
+    const on = h('input', { type: 'checkbox', checked: t.enabled });
+    const preview = h('div', { class: 'tpl-preview', 'aria-label': 'Pratinjau' });
+    const update = () => { preview.textContent = fill(area.value, t.sample); };
+    area.addEventListener('input', update); update();
+    const chips = Object.entries(t.placeholders).map(([k, d]) => h('button', { type: 'button', class: 'chip', title: d, onclick: () => {
+      area.setRangeText(`{${k}}`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); update();
+    } }, `{${k}}`));
+    const resetBtn = h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
+      if (!await confirmDialog({ title: 'Kembalikan ke template bawaan?', confirmText: 'Kembalikan', message: `Isi template "${t.label}" kembali seperti bawaan sistem.` })) return;
+      busy(e.currentTarget, async () => { await api('DELETE', `/chat/templates/${t.event}`); area.value = t.default_body; on.checked = true; update(); toast('Dikembalikan ke bawaan'); });
+    } }, 'Kembalikan bawaan');
+    return h('section', { class: 'tpl-card' },
+      h('div', { class: 'tpl-head' }, h('div', {}, h('b', {}, t.label), h('div', { class: 'small muted' }, t.when)),
+        h('label', { class: 'check' }, on, h('span', {}, 'Aktif'))),
+      area,
+      h('div', { class: 'tpl-chips' }, h('span', { class: 'small muted' }, 'Sisipkan:'), ...chips),
+      h('div', { class: 'small muted' }, 'Pratinjau (data contoh):'), preview,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn sm primary', type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
+          await api('PUT', `/chat/templates/${t.event}`, { enabled: on.checked, body: area.value }); toast(`Template "${t.label}" disimpan`);
+        }) }, 'Simpan'), resetBtn));
+  });
+  openModal('Template pesan otomatis', h('div', { class: 'stack' },
+    hint('Pesan ini dikirim otomatis dari "Tim CatPanel" ke Chat pelanggan saat peristiwanya terjadi. Bila notifikasi WhatsApp pelanggan aktif, mereka juga dikabari lewat WhatsApp (tanpa isi pesan). Klik {placeholder} untuk menyisipkannya.'),
+    ...cards), { wide: true });
 }
 
 // ---------------------------------------------------------------- Dashboard

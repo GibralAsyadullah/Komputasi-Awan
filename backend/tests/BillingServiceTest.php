@@ -134,6 +134,46 @@ final class BillingServiceTest extends TestCase
         $this->billing->confirm(1, $invoice['id'], null);
     }
 
+    /** @return list<string> isi pesan otomatis yang diterima pelanggan (id 2) */
+    private function autoMessages(): array
+    {
+        return array_column((new \App\Services\ChatService($this->pdo))->messages(2, 'customer')['messages'], 'body');
+    }
+
+    public function testPaymentFlowSendsAutomaticChatMessages(): void
+    {
+        $invoice = $this->order();
+        self::assertCount(1, $this->autoMessages());
+        self::assertStringContainsString($invoice['number'], $this->autoMessages()[0]);
+
+        $this->pay($invoice['id']);
+        self::assertCount(2, $this->autoMessages());
+        $this->pay($invoice['id'], false);   // unggah ulang tidak memicu pesan lagi
+        self::assertCount(2, $this->autoMessages());
+
+        $this->billing->rejectPayment(1, $invoice['id'], 'Nominal kurang');
+        self::assertStringContainsString('Nominal kurang', $this->autoMessages()[2]);
+
+        $this->pay($invoice['id'], false);
+        $this->billing->confirm(1, $invoice['id'], null);
+        $last = $this->autoMessages();
+        self::assertStringContainsString('https://tokobudi.cat-server.my.id', end($last));
+    }
+
+    public function testSuspendExpiredSendsChatMessage(): void
+    {
+        $this->tenants->create(1, ['name' => 'Web Budi', 'slug' => 'webbudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => date('Y-m-d', time() - 10 * 86400)]);
+        $this->tenants->suspendExpired(3);
+        self::assertStringContainsString('Web Budi', $this->autoMessages()[0]);
+    }
+
+    public function testRenewalInvoiceSendsChatMessage(): void
+    {
+        $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset(3)]);
+        $this->billing->generateRenewalInvoices(7);
+        self::assertStringContainsString('Rp20.000', $this->autoMessages()[0]);
+    }
+
     public function testRejectedPaymentReturnsToUnpaid(): void
     {
         $invoice = $this->order();

@@ -8,9 +8,11 @@ use App\Database;
 use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\ChatAuto;
 use App\Services\ChatNotifier;
 use App\Services\ChatService;
 use App\Support\ProvisioningLogger;
+use App\Support\Validator;
 
 /** Chat dukungan pelanggan ↔ admin. */
 final class ChatController
@@ -20,6 +22,31 @@ final class ChatController
     {
         $role = (string) $request->user['role'];
         return Response::json(['data' => ['count' => (new ChatService(Database::connection()))->unread((int) $request->user['id'], $role)]]);
+    }
+
+    /** GET /chat/templates (admin) — template pesan otomatis beserta peristiwa dan placeholder. */
+    public function templates(Request $request): Response
+    {
+        return Response::json(['data' => (new ChatAuto(Database::connection()))->templates()]);
+    }
+
+    /** PUT /chat/templates/{event} (admin)  {enabled, body} */
+    public function saveTemplate(Request $request): Response
+    {
+        $body = $request->input('body');
+        if (!is_string($body)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Isi template tidak boleh kosong', ['field' => 'body']);
+        }
+        $auto = new ChatAuto(Database::connection());
+        $auto->save($request->param('event'), Validator::bool($request->input('enabled'), true), $body);
+        return Response::json(['data' => ['saved' => true]]);
+    }
+
+    /** DELETE /chat/templates/{event} (admin) — kembalikan ke template bawaan. */
+    public function resetTemplate(Request $request): Response
+    {
+        (new ChatAuto(Database::connection()))->reset($request->param('event'));
+        return Response::noContent();
     }
 
     /** GET /chat/conversations (admin) */

@@ -30,7 +30,7 @@ final class ChatService
     {
         $this->assertCustomer($customerId);
         $stmt = $this->pdo->prepare(
-            'SELECT id, sender_role, body, read_at, created_at FROM chat_messages
+            'SELECT id, sender_role, body, read_at, created_at, (sender_id = 0) AS auto FROM chat_messages
              WHERE customer_id = ? AND id > ? ORDER BY id DESC LIMIT ' . self::PAGE
         );
         $stmt->execute([$customerId, max(0, $afterId)]);
@@ -38,6 +38,7 @@ final class ChatService
         foreach ($messages as &$m) {
             $m['id'] = (int) $m['id'];
             $m['mine'] = $m['sender_role'] === $viewerRole;
+            $m['auto'] = (int) $m['auto'] === 1;
         }
         unset($m);
 
@@ -82,6 +83,26 @@ final class ChatService
         $message = $row->fetch();
         $message['id'] = (int) $message['id'];
         $message['mine'] = true;
+        return $message;
+    }
+
+    /**
+     * Pesan otomatis dari sistem (sender_id = 0, tampil sebagai Tim CatPanel). Tidak kena pembatas kecepatan.
+     *
+     * @return array<string, mixed>
+     */
+    public function system(int $customerId, string $body): array
+    {
+        $this->assertCustomer($customerId);
+        $this->pdo->prepare("INSERT INTO chat_messages (customer_id, sender_id, sender_role, body) VALUES (?, 0, 'admin', ?)")
+            ->execute([$customerId, self::cleanBody($body)]);
+        $id = (int) $this->pdo->lastInsertId();
+        $row = $this->pdo->prepare('SELECT id, sender_role, body, read_at, created_at FROM chat_messages WHERE id = ?');
+        $row->execute([$id]);
+        $message = $row->fetch();
+        $message['id'] = (int) $message['id'];
+        $message['mine'] = false;
+        $message['auto'] = true;
         return $message;
     }
 

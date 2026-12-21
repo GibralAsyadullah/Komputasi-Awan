@@ -58,8 +58,13 @@ final class BillingService
             $data['period_months'], $data['slug'], $data['note']]);
         $orderId = (int) $this->pdo->lastInsertId();
 
-        return $this->createInvoice((int) $user['id'], $orderId, null, 'new', $data['plan'], $data['period_months'], $amount,
+        $invoice = $this->createInvoice((int) $user['id'], $orderId, null, 'new', $data['plan'], $data['period_months'], $amount,
             sprintf('Hosting %s · %s · %d bulan', $plan['label'], $data['slug'], $data['period_months']));
+        (new ChatAuto($this->pdo))->trigger('order_created', (int) $user['id'], [
+            'layanan' => sprintf('%s · %s · %d bulan', $plan['label'], $data['slug'], $data['period_months']),
+            'invoice' => (string) $invoice['number'], 'jumlah' => ChatAuto::idr($amount), 'tanggal' => ChatAuto::day((string) $invoice['due_date']),
+        ]);
+        return $invoice;
     }
 
     /** @return array<string, mixed> invoice perpanjangan */
@@ -149,6 +154,9 @@ final class BillingService
         }
         $this->pdo->prepare("UPDATE invoices SET status = 'verifying', payer_name = ?, payment_method = ?, payment_note = ?, proof_file = COALESCE(?, proof_file), admin_note = NULL WHERE id = ?")
             ->execute([$data['payer_name'], $data['payment_method'], $data['payment_note'], $proof, $invoiceId]);
+        if ($invoice['status'] === 'unpaid') {   // hanya kiriman pertama; unggah ulang tidak memicu pesan lagi
+            (new ChatAuto($this->pdo))->trigger('payment_submitted', $userId, ['invoice' => (string) $invoice['number'], 'jumlah' => ChatAuto::idr($invoice['amount'])]);
+        }
         return $this->invoice($invoiceId);
     }
 
@@ -321,6 +329,11 @@ final class BillingService
             ->execute([date('Y-m-d H:i:s'), $adminId, $tenantId, $note, $invoiceId]);
         $logId = $this->logger->start($adminId, $tenantId, 'invoice.confirm', (string) ($row['number'] ?? "#$invoiceId"));
         $this->logger->success($logId, $row['description'] . ' — lunas');
+        $name = $tenantId !== null ? (string) ($this->tenants->find($tenantId)['name'] ?? '') : '';
+        (new ChatAuto($this->pdo))->trigger('payment_confirmed', (int) $row['user_id'], [
+            'invoice' => (string) ($row['number'] ?? "#$invoiceId"), 'layanan' => $name !== '' ? $name : 'Layanan Anda',
+            'alamat' => $result['website'] !== null ? 'Alamat website: ' . $result['website'] : '',
+        ]);
         return $this->invoice($invoiceId) + $result;
     }
 
@@ -334,6 +347,7 @@ final class BillingService
         $this->pdo->prepare("UPDATE invoices SET status = 'unpaid', admin_note = ?, handled_by = ? WHERE id = ?")->execute([$note, $adminId, $invoiceId]);
         $logId = $this->logger->start($adminId, $row['tenant_id'] !== null ? (int) $row['tenant_id'] : null, 'invoice.reject', (string) ($row['number'] ?? "#$invoiceId"));
         $this->logger->success($logId, $note);
+        (new ChatAuto($this->pdo))->trigger('payment_rejected', (int) $row['user_id'], ['invoice' => (string) ($row['number'] ?? "#$invoiceId"), 'catatan' => $note]);
         return $this->invoice($invoiceId);
     }
 
@@ -436,7 +450,7 @@ final class BillingService
     {
         $today = new \DateTimeImmutable('today');
         $stmt = $this->pdo->prepare(
-            "SELECT id, slug, plan, owner_id, expires_at FROM tenants
+            "SELECT id, name, slug, plan, owner_id, expires_at FROM tenants
               WHERE owner_id IS NOT NULL AND expires_at IS NOT NULL AND status IN ('active', 'suspended')
                 AND plan IN ('" . implode("','", Plans::ORDERABLE) . "') AND expires_at <= ?"
         );
@@ -460,6 +474,10 @@ final class BillingService
                 sprintf('Perpanjangan bulanan %s · %s · 1 bulan (otomatis)', $plan['label'], $t['slug']), $due);
             $logId = $this->logger->start(null, (int) $t['id'], 'invoice.auto', (string) $invoice['number']);
             $this->logger->success($logId, 'tagihan perpanjangan otomatis, jatuh tempo ' . $due);
+            (new ChatAuto($this->pdo))->trigger('renewal_invoice', (int) $t['owner_id'], [
+                'layanan' => (string) $t['name'], 'invoice' => (string) $invoice['number'],
+                'jumlah' => ChatAuto::idr(Plans::amount($t['plan'], 1)), 'tanggal' => ChatAuto::day((string) $t['expires_at']),
+            ]);
             $created[] = (string) $invoice['number'];
         }
         return $created;

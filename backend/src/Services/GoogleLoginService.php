@@ -139,7 +139,9 @@ final class GoogleLoginService
         $this->pdo->prepare("INSERT INTO users (username, full_name, email, google_sub, password_hash, password_set, role, created_ip) VALUES (?, ?, ?, ?, ?, 0, 'customer', ?)")
             ->execute([$this->freeUsername($claims['email']), $name, $claims['email'], $claims['sub'],
                 password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), $ip]);
-        return ['mode' => 'login', 'code' => $this->loginCode((int) $this->pdo->lastInsertId())];
+        $newId = (int) $this->pdo->lastInsertId();
+        (new ChatAuto($this->pdo))->trigger('register', $newId);
+        return ['mode' => 'login', 'code' => $this->loginCode($newId)];
     }
 
     private function loginCode(int $userId): string
