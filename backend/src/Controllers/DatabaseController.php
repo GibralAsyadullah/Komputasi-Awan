@@ -30,7 +30,7 @@ final class DatabaseController
     public function store(Request $request): Response
     {
         $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
-        $data = $this->service()->create((int) $request->user['id'], $tenant, (string) $request->input('name', ''));
+        $data = $this->service()->create((int) $request->user['id'], $tenant, (string) $request->input('name', ''), self::password($request));
         return Response::json(['data' => $data], 201);
     }
 
@@ -38,7 +38,7 @@ final class DatabaseController
     public function resetPassword(Request $request): Response
     {
         $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
-        $data = $this->service()->resetPassword((int) $request->user['id'], $tenant, $request->intParam('item'));
+        $data = $this->service()->resetPassword((int) $request->user['id'], $tenant, $request->intParam('item'), self::password($request));
         return Response::json(['data' => $data]);
     }
 
@@ -48,5 +48,12 @@ final class DatabaseController
         $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
         $this->service()->delete((int) $request->user['id'], $tenant, $request->intParam('item'));
         return Response::noContent();
+    }
+
+    /** Password pilihan pelanggan (opsional); string kosong dianggap tidak diisi. */
+    private static function password(Request $request): ?string
+    {
+        $value = $request->input('password');
+        return is_string($value) && $value !== '' ? $value : null;
     }
 }
