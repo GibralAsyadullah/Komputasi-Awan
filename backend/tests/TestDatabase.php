@@ -36,6 +36,7 @@ final class TestDatabase
             description TEXT, plan TEXT, period_months INT, amount INT, status TEXT DEFAULT 'unpaid', due_date TEXT, payer_name TEXT, payment_method TEXT,
             payment_note TEXT, proof_file TEXT, admin_note TEXT, paid_at TEXT, handled_by INT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, ip TEXT, status TEXT DEFAULT 'pending', created_at TEXT $now, handled_at TEXT)");
+        $pdo->exec("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INT, sender_id INT, sender_role TEXT, body TEXT, read_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE login_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, created_at TEXT $now)");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (1, 'admin', 'Admin', 'admin@example.com', '081200000000', 'x', 'admin')");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (2, 'budi', 'Budi Santoso', 'budi@example.com', '081234567890', 'x', 'customer')");

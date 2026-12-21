@@ -12,6 +12,12 @@ const API_BASE = location.port === '5500'
   ? `${location.protocol}//${location.hostname}:8000/api/v1`
   : '/api/v1';
 
+/** Tema terang/gelap: pilihan tersimpan di browser; bila belum memilih, ikut pengaturan sistem. */
+const THEME_KEY = 'mh_theme';
+const currentTheme = () => localStorage.getItem(THEME_KEY) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+const applyTheme = (t) => { document.documentElement.dataset.theme = t; };
+applyTheme(currentTheme());
+
 const store = {
   token: sessionStorage.getItem('mh_token'),
   user: JSON.parse(sessionStorage.getItem('mh_user') || 'null'),
@@ -139,6 +145,10 @@ const ICONS = {
   menu: 'M3 6h18M3 12h18M3 18h18',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  chat: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5',
+  send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
 };
 function icon(name, cls = 'ico') {
@@ -381,7 +391,7 @@ function saveSession() {
 
 function logout() {
   if (store.token) api('POST', '/auth/logout').catch(() => {});
-  store.token = null; store.user = null; store.tenants = []; store.tenantId = null; store.section = '';
+  store.token = null; store.user = null; store.tenants = []; store.tenantId = null; store.section = ''; store.chatWith = null; store.chatNav = null; setChatBadge(0);
   sessionStorage.removeItem('mh_admin_token'); sessionStorage.removeItem('mh_admin_user');
   saveSession(); history.replaceState(null, '', location.pathname); render();
 }
@@ -422,6 +432,7 @@ const SECTIONS = [
   { id: 'ftp', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', render: renderFtp },
   { id: 'stack', roles: ['admin', 'customer'], manage: true, group: 'Sistem', label: 'Service Stack', clabel: 'Pemakaian', desc: 'Status layanan server dan pemakaian sumber daya akun.', render: renderServices },
   { id: 'logs', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Provisioning Logs', clabel: 'Riwayat Aktivitas', desc: 'Riwayat semua aksi: siapa, apa, kapan, dan hasilnya.', render: renderLogs },
+  { id: 'chat', roles: ['admin', 'customer'], group: 'Utama', cgroup: 'Area Klien', label: 'Chat Pelanggan', clabel: 'Chat Bantuan', desc: 'Tanya jawab langsung dengan tim CatPanel.', render: renderChat },
   { id: 'help', roles: ['customer'], cgroup: 'Area Klien', label: 'Bantuan', desc: 'Panduan singkat dan kontak bantuan.', render: renderHelp },
   { id: 'profile', roles: ['admin', 'customer'], group: 'Sistem', cgroup: 'Area Klien', label: 'Akun Saya', clabel: 'Profil', desc: 'Data diri dan keamanan akun login.', render: renderProfile },
 ];
@@ -587,6 +598,11 @@ function renderLayout() {
         h('div', { class: 'user-chip' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, (store.user.full_name || store.user.username).slice(0, 1).toUpperCase()),
           h('div', {}, h('b', {}, store.user.full_name || store.user.username), h('div', { class: 'small' }, isAdmin() ? 'Administrator' : 'Pelanggan'))),
         isAdmin() ? null : h('a', { class: 'btn sm ghost-dark', href: waHelp('Halo Cat-Server, saya butuh bantuan.'), target: '_blank', rel: 'noopener' }, 'Butuh bantuan? WhatsApp'),
+        h('button', { class: 'btn sm ghost-dark theme-toggle', onclick: (e) => {
+          const next = currentTheme() === 'dark' ? 'light' : 'dark';
+          localStorage.setItem(THEME_KEY, next); applyTheme(next);
+          e.currentTarget.replaceChildren(icon(next === 'dark' ? 'sun' : 'moon'), next === 'dark' ? 'Mode terang' : 'Mode gelap');
+        } }, icon(currentTheme() === 'dark' ? 'sun' : 'moon'), currentTheme() === 'dark' ? 'Mode terang' : 'Mode gelap'),
         h('button', { class: 'btn sm ghost-dark', onclick: logout }, icon('logout'), 'Keluar'))),
     h('div', { class: 'scrim', onclick: closeMenu }),
     h('main', { class: 'main' },
@@ -597,10 +613,15 @@ function renderLayout() {
         h('span', {}, `Mode admin: Anda melihat panel sebagai ${store.user.full_name || store.user.username}. Perubahan profil dan password dinonaktifkan.`),
         h('button', { class: 'btn sm', onclick: exitImpersonation }, 'Kembali ke admin')) : null,
       h('header', { class: 'topbar' },
-        h('div', {}, h('h1', {}, (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
+        h('div', {}, h('h1', {}, h('span', { class: 'page-ico', 'aria-hidden': 'true' }, icon(section.id)), (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
         tenantBox),
       content));
 
+  store.chatNav = navButtons.chat ?? null;
+  if (store.chatNav) {
+    refreshChatBadge();
+    const badgeTimer = setInterval(() => { if (!store.chatNav?.isConnected) clearInterval(badgeTimer); else refreshChatBadge(); }, 20000);
+  }
   const badgeOn = (id, n, label) => { if (n && navButtons[id]) navButtons[id].append(h('span', { class: 'count', 'aria-label': `${n} ${label}` }, n)); };
 
   (async () => {
@@ -642,6 +663,164 @@ function renderLayout() {
 
 /** Muat ulang isi halaman yang sedang dibuka. */
 function refresh() { render(); }
+
+// ---------------------------------------------------------------- Chat
+
+const QUICK_REPLIES = ['Website saya tidak bisa dibuka', 'Saya sudah transfer, mohon dicek', 'Bagaimana cara upgrade paket?', 'Tolong bantu pasang domain'];
+const parseTs = (v) => new Date(String(v).replace(' ', 'T'));
+const chatTime = (v) => parseTs(v).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+function chatDay(v) {
+  const d = parseTs(v); const today = new Date();
+  const diff = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  return diff === 0 ? 'Hari ini' : diff === 1 ? 'Kemarin' : d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** Lencana pesan belum dibaca pada menu (dan judul tab). */
+function setChatBadge(n) {
+  document.title = n ? `(${n}) CatPanel` : 'CatPanel';
+  const btn = store.chatNav;
+  if (!btn?.isConnected) return;
+  let c = btn.querySelector('.count');
+  if (!n) { c?.remove(); return; }
+  if (!c) { c = h('span', { class: 'count', 'aria-label': 'pesan belum dibaca' }); btn.append(c); }
+  c.textContent = String(n);
+}
+const refreshChatBadge = () => api('GET', '/chat/unread').then((r) => setChatBadge(r.data.count)).catch(() => {});
+
+/**
+ * Satu percakapan: daftar pesan + kolom ketik. Polling 4 detik selama panelnya masih tampil di layar.
+ * customerId hanya dipakai admin; pelanggan selalu percakapannya sendiri.
+ */
+function chatThread({ customerId = null, canSend = true, quick = false }) {
+  const list = h('div', { class: 'chat-list', role: 'log', 'aria-live': 'polite', 'aria-label': 'Pesan' });
+  const empty = h('div', { class: 'chat-empty' },
+    icon('chat', 'ico big'), h('b', {}, 'Belum ada pesan'),
+    h('p', { class: 'muted' }, quick ? 'Tulis pertanyaan Anda, atau pilih salah satu di bawah.' : 'Tulis pesan pertama untuk memulai percakapan.'));
+  list.append(empty);
+  let lastId = 0; let lastDay = ''; let peerRead = 0;
+  const ticks = new Map();
+  const markTicks = () => ticks.forEach((el, id) => { const read = id <= peerRead; el.textContent = read ? '✓✓' : '✓'; el.classList.toggle('read', read); el.title = read ? 'Dibaca' : 'Terkirim'; });
+
+  const add = (m) => {
+    if (m.id <= lastId) return;
+    empty.remove(); chips?.remove();
+    const day = String(m.created_at).slice(0, 10);
+    if (day !== lastDay) { list.append(h('div', { class: 'chat-day' }, h('span', {}, chatDay(m.created_at)))); lastDay = day; }
+    const tick = m.mine ? h('span', { class: 'chat-tick' }) : null;
+    if (tick) ticks.set(m.id, tick);
+    list.append(h('div', { class: `chat-msg ${m.mine ? 'mine' : 'theirs'}` },
+      h('div', { class: 'bubble' }, h('div', { class: 'text' }, m.body), h('div', { class: 'meta' }, chatTime(m.created_at), tick))));
+    lastId = m.id;
+  };
+
+  const load = async (first = false) => {
+    const q = new URLSearchParams({ after: String(lastId), read: document.hidden ? '0' : '1' });
+    if (customerId) q.set('customer_id', String(customerId));
+    const { data } = await api('GET', `/chat/messages?${q}`);
+    const stick = first || list.scrollHeight - list.scrollTop - list.clientHeight < 90;
+    const fresh = data.messages.filter((m) => m.id > lastId);
+    fresh.forEach(add);
+    peerRead = data.peer_read_id; markTicks();
+    if (fresh.length && stick) list.scrollTop = list.scrollHeight;
+    if (fresh.some((m) => !m.mine) || first) refreshChatBadge();
+    return data;
+  };
+
+  const input = h('textarea', { rows: 1, maxlength: 1000, placeholder: canSend ? 'Tulis pesan… (Enter kirim, Shift+Enter baris baru)' : 'Mode admin: tidak bisa mengirim sebagai pelanggan', 'aria-label': 'Tulis pesan', disabled: !canSend });
+  const sendBtn = h('button', { class: 'btn primary send', type: 'submit', disabled: !canSend }, icon('send'), h('span', {}, 'Kirim'));
+  const fit = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 120)}px`; };
+  const send = async () => {
+    const body = input.value.trim();
+    if (!body || !canSend) return;
+    sendBtn.disabled = true;
+    try {
+      await api('POST', '/chat/messages', { body, ...(customerId ? { customer_id: customerId } : {}) });
+      input.value = ''; fit();
+      await load(true);
+    } catch (err) { toast(err.message, 'fail'); } finally { sendBtn.disabled = !canSend; input.focus(); }
+  };
+  const form = h('form', { class: 'chat-form', onsubmit: (e) => { e.preventDefault(); send(); } }, input, sendBtn);
+  input.addEventListener('input', fit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+
+  const chips = quick && canSend ? h('div', { class: 'chat-quick', 'aria-label': 'Pertanyaan cepat' },
+    QUICK_REPLIES.map((t) => h('button', { type: 'button', class: 'chip', onclick: () => { input.value = t; fit(); send(); } }, t))) : null;
+
+  const timer = setInterval(async () => {
+    if (!list.isConnected) { clearInterval(timer); return; }
+    if (document.hidden) return;
+    try { await load(false); } catch { /* jaringan putus sesaat: coba lagi di putaran berikut */ }
+  }, 4000);
+
+  return { el: h('div', { class: 'chat-panel' }, list, chips, form), load, focus: () => input.focus() };
+}
+
+async function renderChat() {
+  return isAdmin() ? renderAdminChat() : renderCustomerChat();
+}
+
+async function renderCustomerChat() {
+  const thread = chatThread({ canSend: !store.user.impersonated_by, quick: true });
+  await thread.load(true);
+  return h('div', { class: 'stack' },
+    hint('Tanyakan apa saja soal layanan, tagihan, atau website Anda. Tim CatPanel membalas secepatnya. Untuk hal mendesak, hubungi juga lewat ',
+      h('a', { href: waHelp('Halo Cat-Server, saya butuh bantuan.'), target: '_blank', rel: 'noopener' }, 'WhatsApp'), '.'),
+    h('section', { class: 'card chat-card' },
+      h('div', { class: 'chat-head' },
+        h('span', { class: 'chat-avatar' }, h('img', { src: 'assets/logo.svg', alt: '', width: 28, height: 28 })),
+        h('div', {}, h('b', {}, 'Tim CatPanel'), h('div', { class: 'small muted' }, 'Dukungan pelanggan'))),
+      thread.el));
+}
+
+async function renderAdminChat() {
+  let convs = (await api('GET', '/chat/conversations')).data;
+  let current = store.chatWith || convs[0]?.id || null;
+  const listEl = h('div', { class: 'chat-convs', role: 'list' });
+  const search = h('input', { type: 'search', placeholder: 'Cari pelanggan…', 'aria-label': 'Cari pelanggan' });
+  const pane = h('div', { class: 'chat-pane' });
+
+  const drawList = () => {
+    const q = search.value.trim().toLowerCase();
+    const shown = convs.filter((c) => !q || `${c.full_name} ${c.username}`.toLowerCase().includes(q));
+    listEl.replaceChildren(...(shown.length ? shown.map((c) => h('button', {
+      class: 'chat-conv', role: 'listitem', 'aria-current': c.id === current ? 'true' : null, onclick: () => open(c.id),
+    }, h('span', { class: 'avatar sm', 'aria-hidden': 'true' }, (c.full_name || c.username).slice(0, 1).toUpperCase()),
+    h('span', { class: 'conv-main' },
+      h('span', { class: 'conv-top' }, h('b', {}, c.full_name || c.username), h('span', { class: 'small muted' }, c.last_at ? chatTime(c.last_at) : '')),
+      h('span', { class: 'conv-last small muted' }, `${c.last_from === 'admin' ? 'Anda: ' : ''}${c.last_body}`)),
+    c.unread ? h('span', { class: 'count' }, c.unread) : null))
+      : [h('div', { class: 'empty small' }, convs.length ? 'Tidak ada yang cocok.' : 'Belum ada percakapan. Pelanggan yang menulis akan muncul di sini, atau mulai dari menu Pelanggan → Chat.')]));
+  };
+  const open = async (id) => {
+    current = id; store.chatWith = id; drawList();
+    const thread = chatThread({ customerId: id });
+    pane.replaceChildren(h('div', { class: 'card skeleton' }, 'Memuat…'));
+    try {
+      const data = await thread.load(true);
+      const c = data.customer;
+      pane.replaceChildren(h('section', { class: 'card chat-card' },
+        h('div', { class: 'chat-head' },
+          h('span', { class: 'avatar', 'aria-hidden': 'true' }, (c.full_name || c.username).slice(0, 1).toUpperCase()),
+          h('div', {}, h('b', {}, c.full_name || c.username), h('div', { class: 'small muted mono' }, c.username)),
+          h('button', { class: 'btn sm push', onclick: () => { location.hash = 'customers'; } }, 'Data pelanggan')),
+        thread.el));
+      convs = (await api('GET', '/chat/conversations')).data; drawList();
+      thread.focus();
+    } catch (e) { pane.replaceChildren(h('div', { class: 'alert' }, e.message)); }
+  };
+  search.addEventListener('input', drawList);
+  drawList();
+  if (current) open(current);
+  else pane.replaceChildren(h('div', { class: 'card chat-empty' }, icon('chat', 'ico big'), h('b', {}, 'Pilih percakapan'), h('p', { class: 'muted' }, 'Belum ada pelanggan yang menulis.')));
+
+  const timer = setInterval(async () => {
+    if (!listEl.isConnected) { clearInterval(timer); return; }
+    if (document.hidden) return;
+    try { convs = (await api('GET', '/chat/conversations')).data; drawList(); } catch { /* abaikan */ }
+  }, 8000);
+
+  return h('div', { class: 'chat-admin' }, h('aside', { class: 'card flush chat-side' }, h('div', { class: 'chat-search' }, search), listEl), pane);
+}
 
 // ---------------------------------------------------------------- Dashboard
 
@@ -1226,6 +1405,7 @@ async function renderCustomers() {
             message: 'Anda akan melihat panel persis seperti yang dilihat pelanggan ini (2 jam). Aksi ini dicatat di Provisioning Logs. Profil dan password tidak bisa diubah dalam mode ini.' })) return;
           busy(btn, () => impersonate(c));
         } }, 'Masuk sebagai'),
+        h('button', { class: 'btn sm', onclick: () => { store.chatWith = c.id; location.hash = 'chat'; } }, 'Chat'),
         h('button', { class: 'btn sm', onclick: editNote(c) }, c.admin_note ? 'Ubah catatan' : 'Catatan'),
         h('button', { class: 'btn sm', onclick: reset(c) }, 'Reset password'),
         Number(c.services) === 0

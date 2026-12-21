@@ -142,7 +142,7 @@ Komputasi-Awan/
     │   ├── Http/                # Request, Response, HttpException
     │   ├── Middleware/          # Auth (token), TenantAccess (hak akun)
     │   ├── Controllers/         # Health, Server, Plan, Auth, Tenant, File, Domain, Dns,
-    │   │                        #   Database, Service, Ftp, Log, Billing, Customer
+    │   │                        #   Database, Service, Ftp, Log, Billing, Customer, Chat
     │   ├── Services/            # logika bisnis + ProvisioningLogger + batas paket
     │   ├── Provisioners/
     │   │   ├── Contracts/       # interface per fitur
@@ -153,7 +153,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -182,6 +182,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | | `POST /invoices/{id}/confirm\|reject\|void` (admin) | konfirmasi → akun dibuat / diperpanjang |
 | QRIS | `GET /billing/qris` (gambar, semua user login), `POST /billing/qris` (multipart `qris`) dan `DELETE /billing/qris` (admin) | gambar disimpan di `backend/storage/proofs/qris.<ext>` (tidak di repo) |
 | Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `PATCH /customers/{id}` `{admin_note}` (catatan internal), `POST /customers/{id}/impersonate` (admin "masuk sebagai" pelanggan, token 2 jam, dicatat di log; profil/password diblokir), `GET /password-resets` (antrean lupa password), `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
+| Chat | `GET /chat/unread` (lencana), `GET /chat/conversations` (admin), `GET /chat/messages?customer_id=&after=&read=1`, `POST /chat/messages` `{body, customer_id?}` — satu percakapan per pelanggan ↔ admin, polling (tanpa WebSocket); pelanggan hanya percakapannya sendiri; kirim diblokir saat impersonate (`403 IMPERSONATING`); 20 pesan/menit/pengirim (`429`); maks 1000 karakter | `chat_messages` |
 | Laporan | `GET /reports/revenue?months=` (pendapatan per bulan), `GET /invoices/export?status=&from=&to=` (CSV Excel; sel berawalan `= + - @` dinetralkan) — admin | `invoices` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
@@ -225,6 +226,7 @@ provisioning_logs (id, user_id, tenant_id, action, target, status [pending|succe
 orders            (id, user_id, name, email, phone, plan, period_months, slug, note, status [pending|approved|rejected|cancelled], tenant_id, handled_by, created_at)
 invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|renewal|upgrade], description, plan, period_months, amount, status [unpaid|verifying|paid|cancelled],
                    due_date, payer_name, payment_method, payment_note, proof_file, admin_note, paid_at, handled_by, created_at)
+chat_messages     (id, customer_id→users, sender_id, sender_role [admin|customer], body ≤1000, read_at NULL, created_at)   # chat dukungan
 login_attempts    (id, ip, created_at)         # pembatas percobaan login gagal (10 / 15 menit / IP)
 migrations        (id, filename UNIQUE, applied_at)
 ```
@@ -271,6 +273,7 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 18. **Lupa password**: respons selalu sama (tidak membocorkan akun terdaftar), tiap permintaan dicatat untuk pembatas 5/jam/IP; password baru hanya diberikan admin setelah memastikan identitas lewat WhatsApp.
 19. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
     reset password admin mencabut semua sesi login pelanggan.
+20. **Chat**: isi pesan hanya teks (frontend memakai `textContent`, tidak pernah HTML); pelanggan tidak bisa membaca/menulis percakapan orang lain (id diambil dari token, `customer_id` diabaikan); admin yang "masuk sebagai" pelanggan tidak bisa mengirim dan tidak menandai pesan terbaca; pembatas 20 pesan/menit.
 
 ---
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\BillingController;
+use App\Controllers\ChatController;
 use App\Controllers\CustomerController;
 use App\Controllers\DatabaseController;
 use App\Controllers\DnsController;
@@ -40,6 +41,12 @@ $r->add('PATCH', "$v1/auth/me", [AuthController::class, 'updateProfile']);
 $r->add('POST', "$v1/auth/password", [AuthController::class, 'changePassword']);
 $r->add('POST', "$v1/auth/logout", [AuthController::class, 'logout']);
 $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
+
+// Chat dukungan (pelanggan ↔ admin)
+$r->add('GET', "$v1/chat/unread", [ChatController::class, 'unread']);
+$r->add('GET', "$v1/chat/conversations", [ChatController::class, 'conversations'], ['role' => 'admin']);
+$r->add('GET', "$v1/chat/messages", [ChatController::class, 'messages']);
+$r->add('POST', "$v1/chat/messages", [ChatController::class, 'send']);
 
 // Tenant
 $r->add('GET', "$v1/tenants", [TenantController::class, 'index']);
