@@ -133,4 +133,41 @@ final class ChatServiceTest extends TestCase
         self::assertSame('admin', $list[0]['last_from']);
         self::assertSame('balasan untuk budi', $list[0]['last_body']);
     }
+
+    public function testAdminCanDeleteOneMessageOrWholeConversation(): void
+    {
+        $a = $this->chat->send(2, $this->budi, 'satu');
+        $this->chat->send(2, $this->admin, 'dua');
+        $this->chat->send(3, $this->sari, 'milik sari');
+
+        self::assertSame(2, $this->chat->deleteMessage($a['id']));
+        self::assertSame(['dua'], array_column($this->chat->messages(2, 'admin')['messages'], 'body'));
+
+        self::assertSame(1, $this->chat->deleteConversation(2));
+        self::assertSame([], $this->chat->messages(2, 'admin')['messages']);
+        self::assertSame(['milik sari'], array_column($this->chat->messages(3, 'admin')['messages'], 'body'), 'percakapan lain utuh');
+        self::assertSame([3], array_column($this->chat->conversations(), 'id'));
+    }
+
+    public function testDeletingMissingMessageIs404(): void
+    {
+        $this->expectException(HttpException::class);
+        $this->chat->deleteMessage(999);
+    }
+
+    public function testCustomerClearOnlyHidesFromCustomer(): void
+    {
+        $this->chat->send(2, $this->budi, 'pertanyaan');
+        $this->chat->send(2, $this->admin, 'jawaban');
+        self::assertSame(1, $this->chat->unread(2, 'customer'));
+
+        self::assertSame(2, $this->chat->clearForCustomer(2));
+        self::assertSame([], $this->chat->messages(2, 'customer')['messages'], 'pelanggan tidak melihatnya lagi');
+        self::assertSame(0, $this->chat->unread(2, 'customer'), 'pesan tersembunyi tidak dihitung belum dibaca');
+        self::assertCount(2, $this->chat->messages(2, 'admin')['messages'], 'admin tetap menyimpan catatan');
+
+        $this->chat->send(2, $this->budi, 'pesan baru');
+        self::assertSame(['pesan baru'], array_column($this->chat->messages(2, 'customer')['messages'], 'body'));
+        self::assertSame(0, $this->chat->clearForCustomer(3), 'tidak menyentuh pelanggan lain');
+    }
 }

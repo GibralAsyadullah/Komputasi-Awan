@@ -156,7 +156,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans, DomainCheck
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql, 019_chat_hide.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -187,6 +187,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Pelanggan | `GET /customers`, `POST /customers/{id}/reset-password`, `PATCH /customers/{id}` `{admin_note}` (catatan internal), `POST /customers/{id}/impersonate` (admin "masuk sebagai" pelanggan, token 2 jam, dicatat di log; profil/password diblokir), `GET /password-resets` (antrean lupa password), `DELETE /customers/{id}` (admin; hanya bila tidak punya akun hosting, tagihan & bukti bayarnya ikut terhapus) | `users` |
 | Notifikasi WA | `GET /notifications/whatsapp` (status, admin), `POST /notifications/whatsapp/test` (kirim pesan tes, admin) | `.env` WA_*; chat baru → WhatsApp admin lewat gateway Fonnte/CallMeBot (`Support/WhatsApp`, `Services/ChatNotifier`), dikirim setelah respons (`Response::afterSend`) |
 | Chat otomatis | `GET /chat/templates`, `PUT /chat/templates/{event}` `{enabled, body}`, `DELETE /chat/templates/{event}` (reset ke bawaan) — admin. Pesan otomatis dari "Tim CatPanel" (`sender_id=0`, tampil berlabel Otomatis) saat: daftar (`register`), pesanan dibuat, bukti bayar dikirim (pertama kali), pembayaran dikonfirmasi/ditolak, tagihan perpanjangan otomatis, layanan ditangguhkan otomatis; placeholder `{nama}` dst. | `chat_templates` (bawaan di `Services/ChatAuto`), pemicu di `BillingService`, `TenantService::suspendExpired`, `AuthController::register`, `GoogleLoginService` |
+| Hapus chat | `DELETE /chat/messages/{id}` (admin: hapus permanen satu pesan), `DELETE /chat/conversations/{customer}` (admin: hapus permanen seluruh percakapan), `DELETE /chat/messages` (pelanggan: bersihkan riwayat dari tampilannya saja — `hidden_customer`, salinan admin tetap ada); semua tercatat di Provisioning Logs (`chat.delete`/`chat.clear`) | `chat_messages` |
 | Chat | `GET /chat/unread` (lencana), `GET /chat/conversations` (admin), `GET /chat/messages?customer_id=&after=&read=1`, `POST /chat/messages` `{body, customer_id?}` — satu percakapan per pelanggan ↔ admin, polling (tanpa WebSocket); pelanggan hanya percakapannya sendiri; kirim diblokir saat impersonate (`403 IMPERSONATING`); 20 pesan/menit/pengirim (`429`); maks 1000 karakter | `chat_messages` |
 | Laporan | `GET /reports/revenue?months=` (pendapatan per bulan), `GET /invoices/export?status=&from=&to=` (CSV Excel; sel berawalan `= + - @` dinetralkan) — admin | `invoices` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
@@ -231,7 +232,7 @@ provisioning_logs (id, user_id, tenant_id, action, target, status [pending|succe
 orders            (id, user_id, name, email, phone, plan, period_months, slug, note, status [pending|approved|rejected|cancelled], tenant_id, handled_by, created_at)
 invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|renewal|upgrade], description, plan, period_months, amount, status [unpaid|verifying|paid|cancelled],
                    due_date, payer_name, payment_method, payment_note, proof_file, admin_note, paid_at, handled_by, created_at)
-chat_messages     (id, customer_id→users, sender_id [0 = pesan otomatis sistem], sender_role [admin|customer], body ≤1000, read_at NULL, notified_at NULL, created_at)   # chat dukungan
+chat_messages     (id, customer_id→users, sender_id [0 = pesan otomatis sistem], sender_role [admin|customer], body ≤1000, read_at NULL, notified_at NULL, hidden_customer [pelanggan membersihkan riwayat], created_at)   # chat dukungan
 chat_templates    (event PK, enabled, body ≤1000, updated_at)   # template pesan otomatis; bila belum diubah dipakai bawaan di kode
 oauth_flows       (id, kind [state|code], token_hash, verifier, nonce, mode [login|link], user_id NULL, expires_at, created_at)   # state OAuth 10 mnt / kode masuk 2 mnt, sekali pakai
 login_attempts    (id, ip, created_at)         # pembatas percobaan login gagal (10 / 15 menit / IP)

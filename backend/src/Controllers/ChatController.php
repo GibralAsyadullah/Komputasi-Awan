@@ -49,6 +49,46 @@ final class ChatController
         return Response::noContent();
     }
 
+    /** DELETE /chat/messages/{id} (admin) — hapus permanen satu pesan. */
+    public function destroyMessage(Request $request): Response
+    {
+        $pdo = Database::connection();
+        $chat = new ChatService($pdo);
+        $customerId = $chat->deleteMessage($request->intParam('id'));
+        $this->audit($request, 'chat.delete', 'pesan #' . $request->intParam('id'), 'satu pesan dihapus dari percakapan ' . $chat->customer($customerId)['username']);
+        return Response::noContent();
+    }
+
+    /** DELETE /chat/conversations/{customer} (admin) — hapus permanen seluruh percakapan. */
+    public function destroyConversation(Request $request): Response
+    {
+        $chat = new ChatService(Database::connection());
+        $username = (string) $chat->customer($request->intParam('customer'))['username'];
+        $count = $chat->deleteConversation($request->intParam('customer'));
+        $this->audit($request, 'chat.delete', $username, "seluruh percakapan dihapus ($count pesan)");
+        return Response::json(['data' => ['deleted' => $count]]);
+    }
+
+    /** DELETE /chat/messages (pelanggan) — bersihkan riwayat dari tampilan sendiri. */
+    public function clearMine(Request $request): Response
+    {
+        if ($request->user['role'] !== 'customer') {
+            throw new HttpException(403, 'FORBIDDEN', 'Admin menghapus lewat daftar percakapan');
+        }
+        if (($request->user['impersonated_by'] ?? null) !== null) {
+            throw new HttpException(403, 'IMPERSONATING', 'Tidak diizinkan saat masuk sebagai pelanggan. Kembali ke akun admin dulu.');
+        }
+        $count = (new ChatService(Database::connection()))->clearForCustomer((int) $request->user['id']);
+        $this->audit($request, 'chat.clear', (string) $request->user['username'], "riwayat chat dibersihkan pelanggan ($count pesan disembunyikan)");
+        return Response::json(['data' => ['cleared' => $count]]);
+    }
+
+    private function audit(Request $request, string $action, string $target, string $message): void
+    {
+        $logger = new ProvisioningLogger(Database::connection());
+        $logger->success($logger->start((int) $request->user['id'], null, $action, $target), $message);
+    }
+
     /** GET /chat/conversations (admin) */
     public function conversations(Request $request): Response
     {

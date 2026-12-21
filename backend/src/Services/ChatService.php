@@ -29,9 +29,11 @@ final class ChatService
     public function messages(int $customerId, string $viewerRole, int $afterId = 0): array
     {
         $this->assertCustomer($customerId);
+        // Pelanggan tidak melihat pesan yang sudah ia bersihkan dari riwayatnya; admin tetap melihat semuanya.
+        $visible = $viewerRole === 'customer' ? ' AND hidden_customer = 0' : '';
         $stmt = $this->pdo->prepare(
-            'SELECT id, sender_role, body, read_at, created_at, (sender_id = 0) AS auto FROM chat_messages
-             WHERE customer_id = ? AND id > ? ORDER BY id DESC LIMIT ' . self::PAGE
+            "SELECT id, sender_role, body, read_at, created_at, (sender_id = 0) AS auto FROM chat_messages
+             WHERE customer_id = ? AND id > ?$visible ORDER BY id DESC LIMIT " . self::PAGE
         );
         $stmt->execute([$customerId, max(0, $afterId)]);
         $messages = array_reverse($stmt->fetchAll());
@@ -86,6 +88,37 @@ final class ChatService
         return $message;
     }
 
+    /** Hapus permanen satu pesan (admin). @return int id pelanggan pemilik percakapan */
+    public function deleteMessage(int $messageId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT customer_id FROM chat_messages WHERE id = ?');
+        $stmt->execute([$messageId]);
+        $customerId = $stmt->fetchColumn();
+        if ($customerId === false) {
+            throw new HttpException(404, 'NOT_FOUND', 'Pesan tidak ditemukan');
+        }
+        $this->pdo->prepare('DELETE FROM chat_messages WHERE id = ?')->execute([$messageId]);
+        return (int) $customerId;
+    }
+
+    /** Hapus permanen seluruh percakapan dengan seorang pelanggan (admin). @return int jumlah pesan terhapus */
+    public function deleteConversation(int $customerId): int
+    {
+        $this->assertCustomer($customerId);
+        $stmt = $this->pdo->prepare('DELETE FROM chat_messages WHERE customer_id = ?');
+        $stmt->execute([$customerId]);
+        return $stmt->rowCount();
+    }
+
+    /** Pelanggan membersihkan riwayatnya: hanya disembunyikan dari tampilannya. @return int jumlah pesan disembunyikan */
+    public function clearForCustomer(int $customerId): int
+    {
+        $this->assertCustomer($customerId);
+        $stmt = $this->pdo->prepare('UPDATE chat_messages SET hidden_customer = 1 WHERE customer_id = ? AND hidden_customer = 0');
+        $stmt->execute([$customerId]);
+        return $stmt->rowCount();
+    }
+
     /**
      * Pesan otomatis dari sistem (sender_id = 0, tampil sebagai Tim CatPanel). Tidak kena pembatas kecepatan.
      *
@@ -112,7 +145,7 @@ final class ChatService
         if ($role === 'admin') {
             return (int) $this->pdo->query("SELECT COUNT(*) FROM chat_messages WHERE sender_role = 'customer' AND read_at IS NULL")->fetchColumn();
         }
-        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM chat_messages WHERE customer_id = ? AND sender_role = 'admin' AND read_at IS NULL");
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM chat_messages WHERE customer_id = ? AND sender_role = 'admin' AND read_at IS NULL AND hidden_customer = 0");
         $stmt->execute([$userId]);
         return (int) $stmt->fetchColumn();
     }

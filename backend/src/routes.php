@@ -57,6 +57,9 @@ $r->add('PUT', "$v1/chat/templates/{event}", [ChatController::class, 'saveTempla
 $r->add('DELETE', "$v1/chat/templates/{event}", [ChatController::class, 'resetTemplate'], ['role' => 'admin']);
 $r->add('GET', "$v1/chat/messages", [ChatController::class, 'messages']);
 $r->add('POST', "$v1/chat/messages", [ChatController::class, 'send']);
+$r->add('DELETE', "$v1/chat/messages", [ChatController::class, 'clearMine']);
+$r->add('DELETE', "$v1/chat/messages/{id}", [ChatController::class, 'destroyMessage'], ['role' => 'admin']);
+$r->add('DELETE', "$v1/chat/conversations/{customer}", [ChatController::class, 'destroyConversation'], ['role' => 'admin']);
 
 // Notifikasi WhatsApp (admin)
 $r->add('GET', "$v1/notifications/whatsapp", [NotificationController::class, 'status'], ['role' => 'admin']);

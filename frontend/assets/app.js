@@ -789,7 +789,7 @@ const refreshChatBadge = () => api('GET', '/chat/unread').then((r) => setChatBad
  * Satu percakapan: daftar pesan + kolom ketik. Polling 4 detik selama panelnya masih tampil di layar.
  * customerId hanya dipakai admin; pelanggan selalu percakapannya sendiri.
  */
-function chatThread({ customerId = null, canSend = true, quick = false }) {
+function chatThread({ customerId = null, canSend = true, quick = false, canDelete = false }) {
   const list = h('div', { class: 'chat-list', role: 'log', 'aria-live': 'polite', 'aria-label': 'Pesan' });
   const empty = h('div', { class: 'chat-empty' },
     icon('chat', 'ico big'), h('b', {}, 'Belum ada pesan'),
@@ -797,6 +797,13 @@ function chatThread({ customerId = null, canSend = true, quick = false }) {
   list.append(empty);
   let lastId = 0; let lastDay = ''; let peerRead = 0;
   const ticks = new Map();
+  /** Hapus pesan dari tampilan, termasuk pemisah hari yang jadi kosong. */
+  const dropFromView = (el) => {
+    const prev = el.previousElementSibling; const next = el.nextElementSibling;
+    el.remove();
+    if (prev?.classList.contains('chat-day') && (!next || next.classList.contains('chat-day'))) prev.remove();
+    if (!list.querySelector('.chat-msg')) { list.replaceChildren(empty); lastDay = ''; }
+  };
   const markTicks = () => ticks.forEach((el, id) => { const read = id <= peerRead; el.textContent = read ? '✓✓' : '✓'; el.classList.toggle('read', read); el.title = read ? 'Dibaca' : 'Terkirim'; });
 
   const add = (m) => {
@@ -806,8 +813,15 @@ function chatThread({ customerId = null, canSend = true, quick = false }) {
     if (day !== lastDay) { list.append(h('div', { class: 'chat-day' }, h('span', {}, chatDay(m.created_at)))); lastDay = day; }
     const tick = m.mine ? h('span', { class: 'chat-tick' }) : null;
     if (tick) ticks.set(m.id, tick);
-    list.append(h('div', { class: `chat-msg ${m.mine ? 'mine' : 'theirs'}` },
-      h('div', { class: 'bubble' }, h('div', { class: 'text' }, m.body), h('div', { class: 'meta' }, m.auto ? h('span', { class: 'auto-tag', title: 'Pesan otomatis dari sistem' }, 'Otomatis') : null, chatTime(m.created_at), tick))));
+    const row = h('div', { class: `chat-msg ${m.mine ? 'mine' : 'theirs'}` });
+    const del = canDelete ? h('button', { class: 'msg-del', type: 'button', title: 'Hapus pesan ini', 'aria-label': 'Hapus pesan ini', onclick: async (e) => {
+      if (!await confirmDialog({ title: 'Hapus pesan ini?', danger: true, confirmText: 'Hapus permanen',
+        message: 'Pesan dihapus permanen dari percakapan. Pelanggan tidak melihatnya lagi setelah memuat ulang chat.' })) return;
+      busy(e.currentTarget, async () => { await api('DELETE', `/chat/messages/${m.id}`); dropFromView(row); toast('Pesan dihapus'); });
+    } }, '×') : null;
+    row.append(
+      h('div', { class: 'bubble' }, del, h('div', { class: 'text' }, m.body), h('div', { class: 'meta' }, m.auto ? h('span', { class: 'auto-tag', title: 'Pesan otomatis dari sistem' }, 'Otomatis') : null, chatTime(m.created_at), tick)));
+    list.append(row);
     lastId = m.id;
   };
 
@@ -866,7 +880,12 @@ async function renderCustomerChat() {
     h('section', { class: 'card chat-card' },
       h('div', { class: 'chat-head' },
         h('span', { class: 'chat-avatar' }, h('img', { src: 'assets/logo.svg', alt: '', width: 28, height: 28 })),
-        h('div', {}, h('b', {}, 'Tim CatPanel'), h('div', { class: 'small muted' }, 'Dukungan pelanggan'))),
+        h('div', {}, h('b', {}, 'Tim CatPanel'), h('div', { class: 'small muted' }, 'Dukungan pelanggan')),
+        store.user.impersonated_by ? null : h('button', { class: 'btn sm push', type: 'button', onclick: async (e) => {
+          if (!await confirmDialog({ title: 'Bersihkan riwayat chat?', danger: true, confirmText: 'Bersihkan',
+            message: 'Semua pesan disembunyikan dari tampilan Anda dan tidak bisa ditampilkan lagi. Tim kami tetap menyimpan salinannya sebagai catatan layanan.' })) return;
+          busy(e.currentTarget, async () => { await api('DELETE', '/chat/messages'); toast('Riwayat chat dibersihkan'); refresh(); });
+        } }, 'Bersihkan riwayat')),
       thread.el));
 }
 
@@ -891,7 +910,7 @@ async function renderAdminChat() {
   };
   const open = async (id) => {
     current = id; store.chatWith = id; drawList();
-    const thread = chatThread({ customerId: id });
+    const thread = chatThread({ customerId: id, canDelete: true });
     pane.replaceChildren(h('div', { class: 'card skeleton' }, 'Memuat…'));
     try {
       const data = await thread.load(true);
@@ -900,7 +919,12 @@ async function renderAdminChat() {
         h('div', { class: 'chat-head' },
           h('span', { class: 'avatar', 'aria-hidden': 'true' }, (c.full_name || c.username).slice(0, 1).toUpperCase()),
           h('div', {}, h('b', {}, c.full_name || c.username), h('div', { class: 'small muted mono' }, c.username)),
-          h('button', { class: 'btn sm push', onclick: () => { location.hash = 'customers'; } }, 'Data pelanggan')),
+          h('button', { class: 'btn sm danger push', onclick: async (e) => {
+            if (!await confirmDialog({ title: `Hapus percakapan dengan ${c.full_name || c.username}?`, danger: true, confirmText: 'Hapus permanen',
+              message: 'Seluruh pesan dihapus permanen dan tidak bisa dikembalikan. Pelanggan juga tidak lagi melihatnya.' })) return;
+            busy(e.currentTarget, async () => { await api('DELETE', `/chat/conversations/${id}`); toast('Percakapan dihapus'); store.chatWith = null; refresh(); });
+          } }, 'Hapus percakapan'),
+          h('button', { class: 'btn sm', onclick: () => { location.hash = 'customers'; } }, 'Data pelanggan')),
         thread.el));
       convs = (await api('GET', '/chat/conversations')).data; drawList();
       thread.focus();
