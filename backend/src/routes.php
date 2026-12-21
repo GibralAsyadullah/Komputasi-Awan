@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Controllers\AuthController;
 use App\Controllers\BillingController;
+use App\Controllers\ChatController;
 use App\Controllers\CustomerController;
 use App\Controllers\DatabaseController;
 use App\Controllers\DnsController;
@@ -41,6 +42,12 @@ $r->add('POST', "$v1/auth/password", [AuthController::class, 'changePassword']);
 $r->add('POST', "$v1/auth/logout", [AuthController::class, 'logout']);
 $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
 
+// Chat dukungan (pelanggan ↔ admin)
+$r->add('GET', "$v1/chat/unread", [ChatController::class, 'unread']);
+$r->add('GET', "$v1/chat/conversations", [ChatController::class, 'conversations'], ['role' => 'admin']);
+$r->add('GET', "$v1/chat/messages", [ChatController::class, 'messages']);
+$r->add('POST', "$v1/chat/messages", [ChatController::class, 'send']);
+
 // Tenant
 $r->add('GET', "$v1/tenants", [TenantController::class, 'index']);
 $r->add('POST', "$v1/tenants", [TenantController::class, 'store'], ['role' => 'admin']);
@@ -59,6 +66,7 @@ $r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 $r->add('GET', "$t/files", [FileController::class, 'index'], $own);
 $r->add('GET', "$t/files/download", [FileController::class, 'download'], $own);
 $r->add('POST', "$t/files/upload", [FileController::class, 'upload'], $own);
+$r->add('POST', "$t/files/extract", [FileController::class, 'extract'], $own);
 $r->add('POST', "$t/files/mkdir", [FileController::class, 'mkdir'], $own);
 $r->add('POST', "$t/files/rename", [FileController::class, 'rename'], $own);
 $r->add('DELETE', "$t/files", [FileController::class, 'destroy'], $own);

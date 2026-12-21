@@ -66,6 +66,20 @@ if ! sed -n '/^extprocessor lsphp_panel/,/^}/p' "$UI_CONF" | grep -q 'extUser'; 
   cp "$UI_CONF" "$UI_CONF.bak-catpanel"
   sed -i '/^extprocessor lsphp_panel {/a\  extUser                 catpanel\n  extGroup                catpanel' "$UI_CONF"
 fi
+# Batas unggah untuk File Manager (unggah ZIP proyek). Cloudflare membatasi body 100 MB, jadi 64 MB aman.
+if ! grep -q 'upload_max_filesize' "$UI_CONF"; then
+  cp -n "$UI_CONF" "$UI_CONF.bak-catpanel" || true
+  cat >> "$UI_CONF" <<'INI'
+
+phpIniOverride  {
+php_admin_value upload_max_filesize 64M
+php_admin_value post_max_size 70M
+php_admin_value max_execution_time 300
+}
+INI
+  echo "   batas unggah panel: 64 MB (OpenLiteSpeed di-restart di akhir)"
+fi
+"$PHP_CLI" -r 'exit(extension_loaded("zlib") ? 0 : 1);' || echo "   PERINGATAN: ekstensi zlib lsphp83 tidak aktif, fitur Ekstrak ZIP tidak akan jalan"
 [[ -d /var/www/phpmyadmin/tmp ]] && chown -R catpanel:nogroup /var/www/phpmyadmin/tmp
 
 say "5. Database panel (catpanel_core) + akun admin MariaDB"

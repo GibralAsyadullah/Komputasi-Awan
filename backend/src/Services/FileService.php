@@ -39,6 +39,26 @@ final class FileService
         });
     }
 
+    /**
+     * Ekstrak ZIP di public_html. Bila $deleteZip, file ZIP dipindah ke tempat sampah sesudahnya
+     * (supaya tidak bisa diunduh publik lewat web, apalagi bila berisi config/password).
+     *
+     * @return array<string, mixed>
+     */
+    public function extract(string $zip, string $dest, bool $overwrite, bool $stripRoot, bool $deleteZip): array
+    {
+        return $this->logged('file.extract', $zip, function () use ($zip, $dest, $overwrite, $stripRoot, $deleteZip): array {
+            $result = $this->fs->extract($zip, $dest, $overwrite, $stripRoot);
+            $result['zip_trashed'] = false;
+            if ($deleteZip) {
+                $this->fs->trash($zip);
+                $result['zip_trashed'] = true;
+            }
+            $where = $dest === '' ? 'folder utama' : $dest;
+            return [$result, sprintf('%s diekstrak ke %s: %d file, %d folder', $zip, $where, $result['files'], $result['folders'])];
+        });
+    }
+
     public function mkdir(string $dir, string $name): string
     {
         return $this->logged('file.mkdir', ltrim("$dir/$name", '/'), function () use ($dir, $name): array {
