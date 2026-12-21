@@ -1478,7 +1478,8 @@ async function renderHelp() {
         topic('Apa alamat website saya?',
           h('p', {}, 'Alamat gratis Anda: ', h('b', { class: 'mono' }, `username.${baseDomain()}`), ' (username = yang Anda pilih saat memesan). Aktif setelah pembayaran dikonfirmasi. Subdomain lain bisa ditambah di menu Domain sesuai batas paket.')),
         topic('Bisakah memakai domain sendiri (mis. tokoku.com)?',
-          h('p', {}, 'Belum tersambung otomatis. Hubungi kami lewat WhatsApp agar dibantu.')),
+          h('p', {}, 'Bisa. Tambahkan domain Anda di menu Domain, lalu klik ', h('b', {}, 'Sambungkan'), ' dan ikuti panduannya: admin menyiapkan dua nameserver Cloudflare, Anda mengganti nameserver di tempat membeli domain, lalu klik ', h('b', {}, 'Cek DNS'), '. Prosesnya setengah manual (admin menyiapkan sisi server), biasanya selesai dalam 1 hari kerja setelah nameserver diganti.'),
+          h('p', {}, 'Bila domain Anda dipakai untuk email (mis. info@tokoku.com), beri tahu admin lewat Chat agar record emailnya ikut disalin.')),
         topic('Bagaimana membuat database dan menyambungkannya?',
           h('p', {}, 'Kelola → Database → Buat database. Catat password yang tampil sekali. Lalu di PHP:'),
           h('pre', { class: 'codebox' }, "<?php\n$db = new PDO(\n  'mysql:host=127.0.0.1;dbname=USERNAME_toko;charset=utf8mb4',\n  'USERNAME_toko', 'PASSWORD'\n);"),
@@ -1811,6 +1812,48 @@ async function renderFiles() {
 
 // ---------------------------------------------------------------- Domain
 
+const DNS_STATE = { internal: ['ok', 'Otomatis'], live: ['ok', 'Tersambung'], ns_ok: ['info', 'Menunggu admin'], waiting: ['pend', 'Menunggu nameserver'], not_found: ['fail', 'Domain tidak ditemukan'] };
+const isOwnDomain = (name) => name !== baseDomain() && !name.endsWith(`.${baseDomain()}`);
+
+/** Panduan menyambungkan domain milik sendiri + pemeriksa DNS. */
+function showDomainGuide(d, tenant) {
+  const close = () => bg.remove();
+  const result = h('div', { class: 'dns-result', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'muted small' }, 'Klik "Cek DNS" untuk melihat status terbaru.'));
+  const check = async (e) => {
+    try {
+      const r = (await api('GET', `/tenants/${tenant.id}/domains/${d.id}/check`)).data;
+      const [kind, label] = DNS_STATE[r.state] || ['off', r.state];
+      result.replaceChildren(...[h('div', {}, h('span', { class: `badge ${kind}` }, label)),
+        h('p', {}, r.message),
+        r.nameservers.length ? h('p', { class: 'small muted' }, 'Nameserver terdeteksi: ', h('span', { class: 'mono' }, r.nameservers.join(', '))) : null,
+        r.addresses.length ? h('p', { class: 'small muted' }, 'Mengarah ke: ', h('span', { class: 'mono' }, r.addresses.slice(0, 3).join(', '))) : null,
+        h('p', { class: 'small muted' }, `Dicek ${fmtDate(r.checked_at)}`)].filter(Boolean));
+    } catch (err) { result.replaceChildren(h('div', { class: 'alert' }, err.message)); }
+  };
+  const ask = async (e) => {
+    const text = `Halo admin, mohon bantu sambungkan domain ${d.name} ke layanan ${tenant.slug}. Domainnya sudah saya tambahkan di menu Domain. Mohon kirimkan nameserver Cloudflare-nya.`;
+    try { await api('POST', '/chat/messages', { body: text }); toast('Permintaan terkirim ke admin lewat Chat'); close(); location.hash = 'chat'; }
+    catch (err) { toast(err.message, 'fail'); }
+  };
+  const step = (n, title, ...body) => h('li', {}, h('span', { class: 'step-no' }, String(n)), h('div', {}, h('b', {}, title), ...body));
+  const bg = h('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } },
+    h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Sambungkan ${d.name}` },
+      h('h2', {}, `Sambungkan ${d.name}`),
+      h('p', { class: 'dialog-msg' }, 'Domain milik sendiri tersambung lewat Cloudflare Cat-Server. Domain tetap milik Anda dan nameserver bisa dikembalikan kapan saja.'),
+      h('ol', { class: 'steps guide' },
+        step(1, 'Minta admin menyiapkan', h('span', { class: 'small muted' }, 'Admin menambahkan domain Anda di Cloudflare dan mengirim dua nameserver lewat Chat. Ingin tokoku.com dan www.tokoku.com sama-sama aktif? Tambahkan keduanya sebagai dua entri domain.'),
+          isAdmin() ? null : h('div', {}, h('button', { class: 'btn sm primary', type: 'button', onclick: (e) => busy(e.currentTarget, () => ask(e)) }, 'Kirim permintaan ke admin'))),
+        step(2, 'Ganti nameserver', h('span', { class: 'small muted' }, 'Masuk ke tempat Anda membeli domain (registrar), buka pengaturan Nameserver/DNS, ganti dengan dua nameserver dari admin, lalu simpan.')),
+        step(3, 'Tunggu, lalu cek', h('span', { class: 'small muted' }, 'Perubahan nameserver butuh beberapa menit sampai beberapa jam. Klik Cek DNS di bawah untuk melihat statusnya.')),
+        step(4, 'Website aktif', h('span', { class: 'small muted' }, 'Setelah status "Tersambung", website dibuka lewat HTTPS di domain Anda.'))),
+      h('div', { class: 'alert-soft' }, 'Punya email di domain ini (mis. info@' + d.name.replace(/^www\./, '') + ')? Beri tahu admin lewat Chat sebelum mengganti nameserver agar record emailnya ikut disalin.'),
+      h('div', { class: 'dns-box' }, result),
+      h('div', { class: 'actions end' },
+        h('button', { class: 'btn', type: 'button', onclick: close }, 'Tutup'),
+        h('button', { class: 'btn primary', type: 'button', onclick: (e) => busy(e.currentTarget, () => check(e)) }, 'Cek DNS'))));
+  document.body.append(bg);
+}
+
 async function renderDomains() {
   const tid = store.tenantId;
   const list = (await api('GET', `/tenants/${tid}/domains`)).data;
@@ -1821,11 +1864,12 @@ async function renderDomains() {
       const dom = String(form.elements.domain.value).trim().toLowerCase(); const base = baseDomain();
       if (dom !== base && !dom.endsWith(`.${base}`)
         && !await confirmDialog({ title: 'Domain di luar cat-server.my.id', confirmText: 'Tetap tambahkan',
-          message: `Domain ${dom} belum tersambung ke internet secara otomatis, karena DNS-nya bukan milik Cat-Server. Website tetap disiapkan di server, tapi baru bisa dibuka setelah DNS diarahkan. Hubungi kami lewat WhatsApp (menu Bantuan) untuk dibantu.` })) return;
+          message: `Domain ${dom} memakai DNS di luar Cat-Server, jadi belum langsung bisa dibuka. Website tetap disiapkan di server. Setelah ditambahkan, ikuti panduan Sambungkan (ganti nameserver ke Cloudflare Cat-Server) agar domain bisa dibuka.` })) return;
       busy(form.querySelector('button'), async () => {
         const res = await api('POST', `/tenants/${tid}/domains`, formData(form));
         toast(`Domain ${res.data.name} aktif. DNS: ${res.dns.message}`, res.dns.status === 'created' ? 'ok' : undefined);
         refresh();
+        if (isOwnDomain(res.data.name)) showDomainGuide(res.data, currentTenant());
       });
     },
   },
@@ -1836,19 +1880,22 @@ async function renderDomains() {
   return h('div', { class: 'stack' },
     hint('Setiap layanan mendapat alamat gratis ', h('b', { class: 'mono' }, `${currentTenant()?.slug ?? 'namaanda'}.${baseDomain()}`),
       ' (aktif otomatis setelah pembayaran dikonfirmasi). Gunakan menu ini untuk menambah ', h('b', {}, 'subdomain lain'),
-      ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) belum tersambung otomatis; hubungi kami lewat menu Bantuan.'),
+      ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) bisa dipakai: tambahkan di sini lalu klik ', h('b', {}, 'Sambungkan'), ' untuk panduan lengkapnya.'),
     h('section', { class: 'card' }, form),
     h('section', { class: 'card flush' },
       table(['Domain', 'Document root', 'DNS otomatis', 'Ditambahkan', 'Aksi'], list.map((d) => [
-        h('a', { href: `http://${d.name}`, target: '_blank', rel: 'noopener', class: 'mono' }, d.name),
+        h('div', {}, h('a', { href: `http://${d.name}`, target: '_blank', rel: 'noopener', class: 'mono' }, d.name),
+          isOwnDomain(d.name) ? h('div', {}, h('span', { class: 'badge info' }, 'Domain sendiri')) : null),
         h('span', { class: 'mono' }, `public_html${d.document_root ? `/${d.document_root}` : ''}`),
         d.dns_auto ? badge('auto') : h('span', { class: 'badge off' }, 'manual'), fmtDate(d.created_at),
+        h('div', { class: 'actions' },
+        isOwnDomain(d.name) ? h('button', { class: 'btn sm primary', onclick: () => showDomainGuide(d, currentTenant()) }, 'Sambungkan') : null,
         h('button', { class: 'btn sm danger', onclick: async (e) => {
           const btn = e.currentTarget;
           if (!await confirmDialog({ title: `Hapus domain ${d.name}?`, danger: true, confirmText: 'Hapus domain',
             message: 'Website di alamat ini berhenti bisa diakses. File di folder website tidak ikut terhapus.' })) return;
           busy(btn, async () => { await api('DELETE', `/tenants/${tid}/domains/${d.id}`); toast('Domain dihapus'); refresh(); });
-        } }, 'Hapus')]), 'Belum ada domain.'),
+        } }, 'Hapus'))]), 'Belum ada domain.'),
       h('p', { class: 'note' }, 'Domain baru langsung aktif lewat HTTPS. Bila ada yang gagal, perubahan dibatalkan otomatis.')));
 }
 

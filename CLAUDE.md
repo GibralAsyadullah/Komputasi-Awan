@@ -45,6 +45,8 @@ Keputusan tim:
   domain `cat-server.my.id`. Server lama bernama sanpanel dipindah dengan
   `server/migrate-sanpanel-to-catpanel.sh`.
 
+Domain milik pelanggan (mis. `tokoku.com`): pelanggan mengganti nameserver ke Cloudflare akun kita lalu admin menambah zona + rute tunnel, panel memberi panduan dan tombol Cek DNS; lihat `docs/domain-sendiri.md`.
+
 Mockup awal tampilan admin: https://claude.ai/artifact/BVVrBD4L5feRnVv64ygsSz
 
 ---
@@ -153,7 +155,7 @@ Komputasi-Awan/
     │   │   ├── ZipReader.php         # pembaca ZIP murni PHP (zlib), aliran + batas ukuran
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
-    │   └── Support/             # Validator, ProvisioningLogger, Plans
+    │   └── Support/             # Validator, ProvisioningLogger, Plans, DomainCheck
     ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
@@ -189,7 +191,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
 | Ekstrak ZIP | `POST {t}/files/extract` `{path, folder?, overwrite?, strip_root?, delete_zip?}` — ekstrak `.zip` yang sudah ada di public_html (bentrok → `409 EXTRACT_CONFLICT` + `details`; ZIP dipindah ke sampah bila `delete_zip`) | `TenantFilesystem::extract`, `ZipReader` |
 | Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |
-| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `catpanel-vhost-*` (+ DNS opsional) |
+| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}`, `GET {t}/domains/{item}/check` (cek DNS domain milik sendiri: membaca DNS publik, tanpa membuka koneksi ke domain) | `catpanel-vhost-*` (+ DNS opsional), `Support/DomainCheck` |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
 | Database | `GET/POST {t}/databases` `{name}`, `POST {t}/databases/{item}/reset-password`, `DELETE …` | PDO `catpanel_admin@127.0.0.1` |
 | Service | `GET /services`, `POST /services/{name}/restart` (admin) | `catpanel-service` |

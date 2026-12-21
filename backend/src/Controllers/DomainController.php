@@ -11,6 +11,7 @@ use App\Provisioners\ProvisionerFactory;
 use App\Services\DnsService;
 use App\Services\DomainService;
 use App\Services\TenantService;
+use App\Support\DomainCheck;
 use App\Support\ProvisioningLogger;
 use App\Support\Validator;
 
@@ -37,6 +38,14 @@ final class DomainController
         $root = Validator::relativePath($request->input('document_root'), 'document_root');
         $result = $this->service()->create((int) $request->user['id'], $tenant, $domain, $root);
         return Response::json(['data' => $result['domain'], 'dns' => $result['dns']], 201);
+    }
+
+    /** GET /tenants/{id}/domains/{item}/check — periksa DNS domain milik sendiri (hanya membaca DNS publik). */
+    public function check(Request $request): Response
+    {
+        $domain = $this->service()->find($request->intParam('id'), $request->intParam('item'));
+        $result = (new DomainCheck(ProvisionerFactory::dns()->zoneName()))->check((string) $domain['name']);
+        return Response::json(['data' => $result]);
     }
 
     /** DELETE /tenants/{id}/domains/{item} */
