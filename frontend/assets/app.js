@@ -1541,7 +1541,32 @@ async function renderProfile() {
 
   return h('div', { class: 'narrow-page stack' },
     h('section', { class: 'card' }, h('h2', {}, 'Data diri'), h('p', { class: 'small muted' }, `Username: ${u.username}`), profileForm),
-    h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), pwForm));
+    h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), pwForm),
+    isAdmin() ? await whatsappCard() : null);
+}
+
+/** Admin: status notifikasi chat ke WhatsApp + tombol pesan tes (pengaturan sendiri ada di .env server). */
+async function whatsappCard() {
+  let st;
+  try { st = (await api('GET', '/notifications/whatsapp')).data; } catch { return null; }
+  const row = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
+  const body = st.enabled
+    ? [h('dl', { class: 'kv' },
+      row('Gateway', st.provider === 'fonnte' ? 'Fonnte' : 'CallMeBot'),
+      row('Nomor admin', h('span', { class: 'mono' }, st.admin_number ?? '—')),
+      row('Kabari pelanggan saat dibalas', st.notify_customers ? 'Ya (tanpa isi pesan)' : 'Tidak'),
+      row('Cuplikan pesan di WhatsApp', st.include_preview ? 'Ya' : 'Tidak'),
+      row('Jeda antar notifikasi', `${st.cooldown_min} menit per percakapan`)),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: (e) => busy(e.currentTarget, async () => {
+      await api('POST', '/notifications/whatsapp/test'); toast('Pesan tes terkirim. Periksa WhatsApp Anda.');
+    }) }, 'Kirim pesan tes'))]
+    : [h('p', { class: 'muted' }, st.requested
+      ? 'Pengaturan belum lengkap. Periksa WA_PROVIDER, WA_TOKEN, dan WA_ADMIN_NUMBER di file .env server.'
+      : 'Belum aktif. Saat aktif, pesan chat baru dari pelanggan otomatis dikabari ke WhatsApp admin.'),
+    h('p', { class: 'small muted' }, 'Panduan: docs/notifikasi-wa.md di repositori (isi WA_NOTIFY=1, WA_PROVIDER, WA_TOKEN, WA_ADMIN_NUMBER di .env, lalu muat ulang halaman ini).')];
+  return h('section', { class: 'card' },
+    h('div', { class: 'topbar' }, h('h2', {}, 'Notifikasi WhatsApp'), h('span', { class: `badge ${st.enabled ? 'ok' : 'off'}` }, st.enabled ? 'Aktif' : 'Nonaktif')),
+    h('div', { class: 'stack' }, ...body));
 }
 
 // ---------------------------------------------------------------- Tenant (admin)
@@ -2112,7 +2137,7 @@ async function renderLogs() {
   h('label', {}, 'Aksi', h('input', { name: 'action', value: filters.action || '', placeholder: 'mis. domain.create', list: 'log-actions' }),
     h('datalist', { id: 'log-actions' }, ['tenant.create', 'tenant.delete', 'domain.create', 'domain.delete', 'dns.create', 'dns.delete',
       'db.create', 'db.delete', 'db.reset_password', 'ftp.create', 'ftp.delete', 'ftp.reset_password', 'service.start', 'service.stop',
-      'service.restart', 'file.upload', 'file.extract', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
+      'service.restart', 'chat.notify', 'notify.test', 'file.upload', 'file.extract', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
   h('label', {}, 'Status', h('select', { name: 'status' }, ['', 'success', 'failed', 'pending'].map((s) => h('option', { value: s, selected: s === (filters.status || '') }, s || 'Semua')))),
   h('button', { class: 'btn', type: 'submit' }, 'Terapkan filter'));
 

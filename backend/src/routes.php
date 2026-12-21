@@ -13,6 +13,7 @@ use App\Controllers\FileController;
 use App\Controllers\FtpController;
 use App\Controllers\HealthController;
 use App\Controllers\LogController;
+use App\Controllers\NotificationController;
 use App\Controllers\PlanController;
 use App\Controllers\ServerController;
 use App\Controllers\ServiceController;
@@ -47,6 +48,10 @@ $r->add('GET', "$v1/chat/unread", [ChatController::class, 'unread']);
 $r->add('GET', "$v1/chat/conversations", [ChatController::class, 'conversations'], ['role' => 'admin']);
 $r->add('GET', "$v1/chat/messages", [ChatController::class, 'messages']);
 $r->add('POST', "$v1/chat/messages", [ChatController::class, 'send']);
+
+// Notifikasi WhatsApp (admin)
+$r->add('GET', "$v1/notifications/whatsapp", [NotificationController::class, 'status'], ['role' => 'admin']);
+$r->add('POST', "$v1/notifications/whatsapp/test", [NotificationController::class, 'test'], ['role' => 'admin']);
 
 // Tenant
 $r->add('GET', "$v1/tenants", [TenantController::class, 'index']);

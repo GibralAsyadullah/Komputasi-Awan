@@ -34,3 +34,4 @@ try {
 }
 
 $response->send();
+Response::finish();

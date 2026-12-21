@@ -588,3 +588,9 @@ ol.steps.guide li > div { display: grid; gap: 4px; }
 [data-theme="dark"] .alert-soft { background: #2e2208; border-color: #5b4311; color: #fcd9a0; }
 .dns-box { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; }
 .dns-result p { margin: 6px 0 0; }
+
+/* ---- Kartu notifikasi WhatsApp ---- */
+dl.kv { display: grid; grid-template-columns: minmax(0, 14rem) 1fr; gap: 8px 16px; margin: 0; }
+dl.kv dt { color: var(--muted); font-size: 13px; }
+dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
+@media (max-width: 560px) { dl.kv { grid-template-columns: 1fr; gap: 2px; } dl.kv dd { margin-bottom: 8px; } }
