@@ -881,9 +881,9 @@ function subscriptionsCard(data) {
   const state = (i) => h('div', {}, badge(i.state), i.days_left === null ? null
     : h('div', { class: 'small muted' }, i.days_left < 0 ? `lewat ${-i.days_left} hari` : i.days_left === 0 ? 'berakhir hari ini' : `${i.days_left} hari lagi`));
   const rows = items.map((i) => [
-    h('div', {}, h('div', {}, h('b', {}, i.name)), h('div', { class: 'mono muted' }, i.slug)),
+    h('div', {}, h('div', {}, h('b', {}, i.name), i.internal ? ' ' : null, i.internal ? h('span', { class: 'badge off', title: 'Akun internal/demo: tidak dihitung sebagai pendapatan atau langganan pelanggan' }, 'Internal') : null), h('div', { class: 'mono muted' }, i.slug)),
     h('div', {}, i.owner_name ?? '—'),
-    h('div', {}, i.plan_label, h('div', { class: 'small muted' }, i.price_month ? `${idr(i.price_month)}/bln` : 'gratis')),
+    h('div', {}, i.plan_label, h('div', { class: 'small muted' }, i.internal ? 'tidak dihitung' : i.price_month ? `${idr(i.price_month)}/bln` : 'gratis')),
     i.expires_at ? h('div', {}, fmtDay(i.expires_at),
       i.state === 'overdue' ? h('div', { class: 'small muted' }, `ditangguhkan ${fmtDay(i.suspend_on)}`) : null) : '—',
     state(i),
@@ -895,7 +895,7 @@ function subscriptionsCard(data) {
         ? `Tagihan perpanjangan dibuat otomatis ${sm.remind_days} hari sebelum berakhir · belum dibayar → ditangguhkan ${sm.grace_days} hari setelah jatuh tempo`
         : 'Tagihan otomatis dimatikan (BILLING_AUTO_INVOICE=0)')),
     h('div', { class: 'grid pad' },
-      statCard('Pendapatan bulanan', idr(sm.monthly_revenue), 'dari layanan yang tidak ditangguhkan'),
+      statCard('Pendapatan bulanan', idr(sm.monthly_revenue), sm.internal ? `layanan pelanggan aktif · ${sm.internal} akun internal/demo tidak dihitung` : 'dari layanan yang tidak ditangguhkan'),
       statCard('Langganan aktif', `${sm.active + sm.expiring + sm.no_expiry}`, `${sm.expiring} segera berakhir · ${sm.no_expiry} tanpa batas`),
       statCard('Lewat jatuh tempo', `${sm.overdue}`, sm.overdue ? 'masa tenggang, belum ditangguhkan' : 'tidak ada'),
       statCard('Ditangguhkan', `${sm.suspended}`, sm.unpaid_count ? `${sm.unpaid_count} tagihan belum dibayar (${idr(sm.unpaid_total)})` : 'tidak ada tagihan tertunggak')),
@@ -1617,6 +1617,14 @@ async function renderTenants() {
       message: suspended ? 'Website, Web Terminal, dan FTP aktif kembali.' : 'Website tidak bisa dibuka, login terminal dan FTP ditutup. Data tetap aman.' })) return;
     busy(btn, async () => { await api('POST', `/tenants/${t.id}/${suspended ? 'unsuspend' : 'suspend'}`); toast(`${t.slug} ${suspended ? 'diaktifkan' : 'ditangguhkan'}`); refresh(); });
   };
+  const toggleInternal = (t) => async (e) => {
+    const btn = e.currentTarget;
+    const to = !t.internal;
+    if (!await confirmDialog({ title: to ? `Tandai ${t.slug} sebagai internal/demo?` : `Jadikan ${t.slug} akun pelanggan?`, confirmText: to ? 'Tandai internal' : 'Jadikan pelanggan',
+      message: to ? 'Akun ini tetap berjalan normal, tetapi tidak dihitung dalam Pendapatan bulanan dan ringkasan Langganan di Dashboard.'
+        : 'Akun ini akan dihitung lagi dalam Pendapatan bulanan dan ringkasan Langganan di Dashboard.' })) return;
+    busy(btn, async () => { await api('PATCH', `/tenants/${t.id}`, { internal: to }); toast(to ? `${t.slug} ditandai internal` : `${t.slug} dihitung sebagai pelanggan`); refresh(); });
+  };
   const resetPw = (t) => async (e) => {
     const btn = e.currentTarget;
     if (!await confirmDialog({ title: 'Buat password baru?', confirmText: 'Buat password baru',
@@ -1632,12 +1640,13 @@ async function renderTenants() {
       h('p', { class: 'small muted' }, 'Akun baru otomatis mendapat folder website, login Web Terminal, dan batas sesuai paket. Password tampil sekali setelah akun dibuat.')),
     h('section', { class: 'card flush' },
       table(['Akun', 'Pemilik', 'Paket', 'Masa aktif', 'Domain', 'DB', 'FTP', 'Status', 'Aksi'], store.tenants.map((t) => [
-        h('div', {}, h('b', {}, t.name), h('div', { class: 'mono muted' }, t.slug)),
+        h('div', {}, h('b', {}, t.name), t.internal || t.plan === 'utama' ? ' ' : null, t.internal || t.plan === 'utama' ? h('span', { class: 'badge off', title: 'Tidak dihitung sebagai pendapatan atau langganan pelanggan' }, 'Internal') : null, h('div', { class: 'mono muted' }, t.slug)),
         t.owner_name || '—', planLabel(t.plan), t.expires_at ? fmtDay(t.expires_at) : 'Tanpa batas',
         `${t.used_domains}/${t.max_domains}`, `${t.used_databases}/${t.max_databases}`, `${t.used_ftp}/${t.max_ftp}`, badge(t.status),
         h('div', { class: 'actions' },
           h('button', { class: 'btn sm', onclick: () => renameService(t) }, 'Ubah nama'),
           h('button', { class: 'btn sm', onclick: changePlan(t) }, 'Ganti paket'),
+          t.plan === 'utama' ? null : h('button', { class: 'btn sm', onclick: toggleInternal(t), title: 'Internal/demo tidak dihitung sebagai pendapatan' }, t.internal ? 'Jadikan pelanggan' : 'Tandai internal'),
           h('button', { class: 'btn sm', onclick: resetPw(t) }, 'Reset password'),
           h('button', { class: 'btn sm', onclick: toggleSuspend(t) }, t.status === 'suspended' ? 'Aktifkan' : 'Tangguhkan'),
           h('button', { class: 'btn sm danger', onclick: del(t) }, 'Hapus'))]), 'Belum ada akun hosting.')),
@@ -2137,7 +2146,7 @@ async function renderLogs() {
   h('label', {}, 'Aksi', h('input', { name: 'action', value: filters.action || '', placeholder: 'mis. domain.create', list: 'log-actions' }),
     h('datalist', { id: 'log-actions' }, ['tenant.create', 'tenant.delete', 'domain.create', 'domain.delete', 'dns.create', 'dns.delete',
       'db.create', 'db.delete', 'db.reset_password', 'ftp.create', 'ftp.delete', 'ftp.reset_password', 'service.start', 'service.stop',
-      'service.restart', 'chat.notify', 'notify.test', 'file.upload', 'file.extract', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
+      'service.restart', 'tenant.internal', 'chat.notify', 'notify.test', 'file.upload', 'file.extract', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
   h('label', {}, 'Status', h('select', { name: 'status' }, ['', 'success', 'failed', 'pending'].map((s) => h('option', { value: s, selected: s === (filters.status || '') }, s || 'Semua')))),
   h('button', { class: 'btn', type: 'submit' }, 'Terapkan filter'));
 

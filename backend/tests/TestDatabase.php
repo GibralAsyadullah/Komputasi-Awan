@@ -22,7 +22,7 @@ final class TestDatabase
             password_hash TEXT, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT, impersonated_by INT)");
         $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
-            max_domains INT, max_databases INT, max_ftp INT, status TEXT, expires_at TEXT, created_at TEXT $now)");
+            max_domains INT, max_databases INT, max_ftp INT, status TEXT, internal INT DEFAULT 0, expires_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE domains (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, name TEXT UNIQUE, document_root TEXT, ssl_enabled INT DEFAULT 0, created_at TEXT $now)");
         $pdo->exec('CREATE TABLE tenant_databases (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, db_name TEXT UNIQUE, db_user TEXT UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');
         $pdo->exec('CREATE TABLE ftp_accounts (id INTEGER PRIMARY KEY, tenant_id INT)');

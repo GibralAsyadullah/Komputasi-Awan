@@ -303,12 +303,38 @@ final class BillingServiceTest extends TestCase
         self::assertSame($data['summary']['monthly_revenue'] - 20000, $after['summary']['monthly_revenue'], 'akun ditangguhkan tidak dihitung');
     }
 
+    public function testInternalAccountsAreExcludedFromRevenueAndCounts(): void
+    {
+        $before = $this->billing->subscriptions(7, 3)['summary'];
+        $demo = $this->tenants->create(1, ['name' => 'Demo Sidang', 'slug' => 'demosidang', 'plan' => 'bisnis', 'owner_id' => 2, 'expires_at' => $this->dayOffset(40)]);
+        self::assertSame($before['monthly_revenue'] + 45000, $this->billing->subscriptions(7, 3)['summary']['monthly_revenue'], 'akun biasa dihitung');
+
+        $this->tenants->setInternal(1, (int) $demo['id'], true);
+        $data = $this->billing->subscriptions(7, 3);
+        self::assertSame($before['monthly_revenue'], $data['summary']['monthly_revenue'], 'akun internal tidak dihitung sebagai pendapatan');
+        self::assertSame($before['active'], $data['summary']['active']);
+        self::assertSame($before['total'], $data['summary']['total']);
+        self::assertSame($before['internal'] + 1, $data['summary']['internal']);
+        $row = array_values(array_filter($data['items'], static fn ($i) => $i['slug'] === 'demosidang'))[0];
+        self::assertTrue($row['internal'], 'tetap tampil di daftar, bertanda internal');
+
+        $this->tenants->setInternal(1, (int) $demo['id'], false);
+        self::assertSame($before['monthly_revenue'] + 45000, $this->billing->subscriptions(7, 3)['summary']['monthly_revenue']);
+    }
+
+    public function testMainPlanIsAlwaysInternal(): void
+    {
+        $this->tenants->create(1, ['name' => 'Website Utama', 'slug' => 'webutama', 'plan' => 'utama']);
+        $row = array_values(array_filter($this->billing->subscriptions(7, 3)['items'], static fn ($i) => $i['slug'] === 'webutama'))[0];
+        self::assertTrue($row['internal']);
+    }
+
     /** Pendapatan bulanan dari tenant bawaan database uji (di luar yang dibuat test). */
     private function baseRevenue(): int
     {
         $sum = 0;
         foreach ($this->tenants->all() as $t) {
-            if (!in_array($t['slug'], ['tokobudi', 'webbudi', 'tokosari'], true) && $t['status'] !== 'suspended') {
+            if (!in_array($t['slug'], ['tokobudi', 'webbudi', 'tokosari'], true) && $t['status'] !== 'suspended' && (int) ($t['internal'] ?? 0) === 0 && $t['plan'] !== 'utama') {
                 $sum += Plans::ALL[$t['plan']]['price_month'] ?? 0;
             }
         }
