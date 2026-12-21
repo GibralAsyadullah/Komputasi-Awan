@@ -12,6 +12,7 @@ di 1 PC server (i5 gen 4, 8 GB RAM, 128 GB SSD).
 - SOP Call Center: [docs/sop-call-center.md](docs/sop-call-center.md)
 - Maskot 3D company profile: [docs/maskot-3d.md](docs/maskot-3d.md)
 - Domain milik pelanggan (tokoku.com): [docs/domain-sendiri.md](docs/domain-sendiri.md)
+- Notifikasi chat ke WhatsApp: [docs/notifikasi-wa.md](docs/notifikasi-wa.md)
 
 Isi repo:
 - `backend/` REST API (PHP native): tenant, files, domain, DNS, database, service stack, FTP, provisioning logs

@@ -8,7 +8,9 @@ use App\Database;
 use App\Http\HttpException;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\ChatNotifier;
 use App\Services\ChatService;
+use App\Support\ProvisioningLogger;
 
 /** Chat dukungan pelanggan ↔ admin. */
 final class ChatController
@@ -54,7 +56,14 @@ final class ChatController
         if (!is_string($body)) {
             throw new HttpException(422, 'VALIDATION_ERROR', 'Pesan tidak boleh kosong', ['field' => 'body']);
         }
-        $message = (new ChatService(Database::connection()))->send($customerId, $request->user, $body);
+        $pdo = Database::connection();
+        $message = (new ChatService($pdo))->send($customerId, $request->user, $body);
+        // Notifikasi WhatsApp dikirim setelah respons terkirim, jadi tidak memperlambat chat dan tidak bisa menggagalkannya.
+        $role = (string) $request->user['role'] === 'admin' ? 'admin' : 'customer';
+        $senderId = (int) $request->user['id'];
+        Response::afterSend(static function () use ($pdo, $customerId, $role, $senderId, $message): void {
+            (new ChatNotifier($pdo, new ProvisioningLogger($pdo)))->afterMessage($customerId, $role, $senderId, $message);
+        });
         return Response::json(['data' => $message], 201);
     }
 

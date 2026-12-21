@@ -58,6 +58,38 @@ final class Response
         return new self(['error' => $error], $status);
     }
 
+    /** @var list<callable(): void> */
+    private static array $afterSend = [];
+
+    /** Jalankan pekerjaan lambat (mis. kirim notifikasi) SETELAH respons sampai ke klien. */
+    public static function afterSend(callable $job): void
+    {
+        self::$afterSend[] = $job;
+    }
+
+    /** Dipanggil front controller setelah send(): lepaskan koneksi klien lalu jalankan pekerjaan tertunda. */
+    public static function finish(): void
+    {
+        if (self::$afterSend === []) {
+            return;
+        }
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            litespeed_finish_request();
+        }
+        $jobs = self::$afterSend;
+        self::$afterSend = [];
+        foreach ($jobs as $job) {
+            try {
+                $job();
+            } catch (\Throwable $e) {
+                error_log('afterSend: ' . $e->getMessage());
+            }
+        }
+    }
+
     public function status(): int
     {
         return $this->status;
