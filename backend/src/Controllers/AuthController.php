@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Config;
 use App\Database;
 use App\Http\HttpException;
 use App\Http\Request;
@@ -23,14 +22,9 @@ final class AuthController
         $pdo = Database::connection();
         $user = (new AccountService($pdo))->authenticate($identifier, $password, $request->clientIp());
 
-        $token = bin2hex(random_bytes(32));
-        $minutes = Config::int('TOKEN_EXPIRE_MINUTES', 60);
-        $expiresAt = date('Y-m-d H:i:s', time() + $minutes * 60);
-        $pdo->prepare('INSERT INTO api_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
-            ->execute([$user['id'], hash('sha256', $token), $expiresAt]);
-        $pdo->prepare('DELETE FROM api_tokens WHERE expires_at < NOW()')->execute();
+        $issued = (new AccountService($pdo))->issueToken((int) $user['id']);
 
-        return Response::json(['token' => $token, 'expires_at' => $expiresAt, 'user' => $user]);
+        return Response::json(['token' => $issued['token'], 'expires_at' => $issued['expires_at'], 'user' => $user]);
     }
 
     /** POST /auth/register (publik)  {username, full_name, email, phone, password} */

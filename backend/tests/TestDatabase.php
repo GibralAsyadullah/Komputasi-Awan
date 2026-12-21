@@ -18,8 +18,8 @@ final class TestDatabase
         ]);
         $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'), 0);
         $now = "DEFAULT (datetime('now'))";
-        $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE, phone TEXT,
-            password_hash TEXT, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
+        $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE, google_sub TEXT UNIQUE, phone TEXT,
+            password_hash TEXT, password_set INT DEFAULT 1, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT, impersonated_by INT)");
         $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
             max_domains INT, max_databases INT, max_ftp INT, status TEXT, internal INT DEFAULT 0, expires_at TEXT, created_at TEXT $now)");
@@ -37,6 +37,8 @@ final class TestDatabase
             payment_note TEXT, proof_file TEXT, admin_note TEXT, paid_at TEXT, handled_by INT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, ip TEXT, status TEXT DEFAULT 'pending', created_at TEXT $now, handled_at TEXT)");
         $pdo->exec("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INT, sender_id INT, sender_role TEXT, body TEXT, read_at TEXT, notified_at TEXT, created_at TEXT $now)");
+        $pdo->exec("CREATE TABLE oauth_flows (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, token_hash TEXT, verifier TEXT, nonce TEXT, mode TEXT, user_id INT,
+            expires_at TEXT, created_at TEXT $now, UNIQUE (kind, token_hash))");
         $pdo->exec("CREATE TABLE login_attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, ip TEXT, created_at TEXT $now)");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (1, 'admin', 'Admin', 'admin@example.com', '081200000000', 'x', 'admin')");
         $pdo->exec("INSERT INTO users (id, username, full_name, email, phone, password_hash, role) VALUES (2, 'budi', 'Budi Santoso', 'budi@example.com', '081234567890', 'x', 'customer')");

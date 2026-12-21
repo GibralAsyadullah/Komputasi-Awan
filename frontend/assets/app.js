@@ -471,6 +471,65 @@ function passwordField(name, autocomplete, label = 'Password') {
   return h('label', {}, label, h('div', { class: 'pw-wrap' }, input, toggle), caps);
 }
 
+/** Logo "G" Google (4 warna resmi). */
+function googleMark() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'g-mark'); svg.setAttribute('aria-hidden', 'true');
+  for (const [d, fill] of [
+    ['M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z', '#4285F4'],
+    ['M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z', '#34A853'],
+    ['M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z', '#FBBC05'],
+    ['M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z', '#EA4335'],
+  ]) { const path = document.createElementNS(NS, 'path'); path.setAttribute('d', d); path.setAttribute('fill', fill); svg.append(path); }
+  return svg;
+}
+
+/** Tombol "dengan Google" + pemisah; hanya muncul bila admin sudah mengaktifkan Google di server. */
+function googleSlot(label, dividerText) {
+  const slot = h('div', { class: 'google-slot', hidden: true });
+  api('GET', '/auth/providers').then((r) => {
+    if (!r.google) return;
+    slot.replaceChildren(
+      h('a', { class: 'btn google block', href: `${API_BASE}/auth/google/start` }, googleMark(), label),
+      h('div', { class: 'or-divider' }, h('span', {}, dividerText)));
+    slot.hidden = false;
+  }).catch(() => {});
+  return slot;
+}
+
+const GOOGLE_ERRORS = {
+  GOOGLE_DISABLED: 'Masuk dengan Google belum diaktifkan.',
+  GOOGLE_DENIED: 'Izin Google dibatalkan, Anda belum masuk.',
+  GOOGLE_STATE: 'Sesi masuk dengan Google kedaluwarsa. Silakan coba lagi.',
+  GOOGLE_CODE: 'Kode masuk kedaluwarsa. Silakan coba lagi.',
+  GOOGLE_FAILED: 'Gagal masuk dengan Google. Silakan coba lagi.',
+  EMAIL_EXISTS: 'Email Google ini sudah terdaftar dengan password. Masuk dengan username/password dulu, lalu hubungkan Google di menu Profil.',
+  GOOGLE_NOT_ALLOWED: 'Akun admin masuk dengan username dan password.',
+  GOOGLE_ALREADY_LINKED: 'Akun Google ini sudah terhubung ke akun lain.',
+  TOO_MANY_REQUESTS: 'Terlalu banyak pendaftaran dari jaringan Anda. Coba lagi nanti.',
+};
+
+/** Kembali dari Google: "#google=KODE" (ditukar token) atau "#google_error=ALASAN". */
+async function handleGoogleReturn() {
+  const hash = location.hash;
+  if (hash.startsWith('#google_error=')) {
+    const code = decodeURIComponent(hash.slice('#google_error='.length));
+    history.replaceState(null, '', location.pathname);
+    toast(GOOGLE_ERRORS[code] || 'Gagal masuk dengan Google.', 'fail');
+  } else if (hash.startsWith('#google=')) {
+    const code = hash.slice('#google='.length);
+    history.replaceState(null, '', location.pathname);   // kode jangan tertinggal di riwayat
+    try {
+      const res = await api('POST', '/auth/google/exchange', { code });
+      store.token = res.token; store.user = res.user; store.tenants = []; store.tenantId = null;
+      saveSession();
+      location.hash = defaultSection(); store.section = hashRoute().route; render();
+      toast(store.user.phone ? 'Berhasil masuk dengan Google' : 'Selamat datang! Lengkapi nomor WhatsApp di menu Profil agar bisa memesan layanan.');
+    } catch (e) { toast(GOOGLE_ERRORS[e.code] || e.message, 'fail'); }
+  }
+}
+
 function authShell(...children) {
   const site = location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null;
   const point = (ico, title, text) => h('li', {}, icon(ico, 'ico'), h('div', {}, h('b', {}, title), h('span', {}, text)));
@@ -534,6 +593,7 @@ function renderLoginForm() {
     },
   },
   h('div', {}, h('h1', {}, 'Selamat datang kembali'), h('p', { class: 'muted small' }, 'Masuk untuk mengelola hosting dan tagihan Anda.')),
+  googleSlot('Masuk dengan Google', 'atau dengan username'),
   error,
   h('label', {}, 'Username atau email', userInput),
   passwordField('password', 'current-password'),
@@ -575,6 +635,7 @@ function renderRegister(params) {
     },
   },
   h('div', {}, h('h1', {}, 'Daftar'), h('p', { class: 'muted small' }, 'Buat akun untuk memesan dan mengelola hosting.')),
+  googleSlot('Daftar dengan Google', 'atau isi data berikut'),
   error,
   h('label', {}, 'Nama lengkap', h('input', { name: 'full_name', required: true, minlength: 3, maxlength: 100, autocomplete: 'name', autofocus: true })),
   h('div', { class: 'two' },
@@ -1506,7 +1567,9 @@ async function renderHelp() {
 // ---------------------------------------------------------------- Profil
 
 async function renderProfile() {
+  try { const me = await api('GET', '/auth/me'); store.user = { ...store.user, ...me.user }; saveSession(); } catch { /* pakai data tersimpan */ }
   const u = store.user;
+  if (hashRoute().params.get('google') === 'linked') { history.replaceState(null, '', `${location.pathname}#profile`); toast('Akun Google berhasil dihubungkan'); }
   const profileForm = h('form', {
     class: 'stack',
     onsubmit: (e) => {
@@ -1541,8 +1604,26 @@ async function renderProfile() {
 
   return h('div', { class: 'narrow-page stack' },
     h('section', { class: 'card' }, h('h2', {}, 'Data diri'), h('p', { class: 'small muted' }, `Username: ${u.username}`), profileForm),
-    h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), pwForm),
+    isAdmin() ? null : await googleCard(),
+    u.password_set === false
+      ? h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), h('p', { class: 'muted' }, 'Akun ini masuk lewat Google, jadi tidak memakai password panel. Keamanannya mengikuti akun Google Anda.'))
+      : h('section', { class: 'card' }, h('h2', {}, 'Keamanan'), pwForm),
     isAdmin() ? await whatsappCard() : null);
+}
+
+/** Pelanggan: hubungkan akun dengan Google supaya bisa masuk tanpa mengetik password. */
+async function googleCard() {
+  let enabled = false;
+  try { enabled = (await api('GET', '/auth/providers')).google; } catch { /* abaikan */ }
+  const linked = store.user.google_linked;
+  if (!enabled && !linked) return null;
+  return h('section', { class: 'card' },
+    h('div', { class: 'topbar' }, h('h2', {}, 'Akun Google'), h('span', { class: `badge ${linked ? 'ok' : 'off'}` }, linked ? 'Terhubung' : 'Belum terhubung')),
+    h('p', { class: 'muted' }, linked ? 'Anda bisa masuk dengan tombol "Masuk dengan Google" di halaman login.'
+      : 'Hubungkan akun Google agar bisa masuk dengan satu klik tanpa mengetik password.'),
+    linked ? null : h('div', { class: 'actions' }, h('button', { class: 'btn google', onclick: (e) => busy(e.currentTarget, async () => {
+      const res = await api('POST', '/auth/google/link'); location.href = res.data.url;
+    }) }, googleMark(), 'Hubungkan dengan Google')));
 }
 
 /** Admin: status notifikasi chat ke WhatsApp + tombol pesan tes (pengaturan sendiri ada di .env server). */
@@ -2171,3 +2252,4 @@ window.addEventListener('hashchange', () => {
   render();
 });
 render();
+handleGoogleReturn();

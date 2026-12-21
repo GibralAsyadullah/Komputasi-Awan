@@ -12,6 +12,7 @@ final class Response
     private string $downloadName = '';
     private bool $inline = false;
     private ?string $csv = null;
+    private ?string $location = null;
 
     public function __construct(
         private readonly mixed $data,
@@ -41,6 +42,14 @@ final class Response
     public static function json(mixed $data, int $status = 200): self
     {
         return new self($data, $status);
+    }
+
+    /** Arahkan browser ke alamat lain (dipakai alur masuk dengan Google). */
+    public static function redirect(string $url): self
+    {
+        $response = new self(null, 302);
+        $response->location = $url;
+        return $response;
     }
 
     public static function noContent(): self
@@ -113,6 +122,12 @@ final class Response
             header('Vary: Origin');
             header('Access-Control-Allow-Headers: Authorization, Content-Type');
             header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        }
+
+        if ($this->location !== null) {
+            header('Location: ' . str_replace(["\r", "\n"], '', $this->location));
+            header('Cache-Control: no-store');
+            return;
         }
 
         if ($this->csv !== null) {

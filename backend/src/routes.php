@@ -11,6 +11,7 @@ use App\Controllers\DnsController;
 use App\Controllers\DomainController;
 use App\Controllers\FileController;
 use App\Controllers\FtpController;
+use App\Controllers\GoogleAuthController;
 use App\Controllers\HealthController;
 use App\Controllers\LogController;
 use App\Controllers\NotificationController;
@@ -37,6 +38,11 @@ $r->add('GET', "$v1/plans", [PlanController::class, 'index'], ['auth' => false])
 // Auth
 $r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
 $r->add('POST', "$v1/auth/forgot", [AuthController::class, 'forgot'], ['auth' => false]);
+$r->add('GET', "$v1/auth/providers", [GoogleAuthController::class, 'providers'], ['auth' => false]);
+$r->add('GET', "$v1/auth/google/start", [GoogleAuthController::class, 'start'], ['auth' => false]);
+$r->add('GET', "$v1/auth/google/callback", [GoogleAuthController::class, 'callback'], ['auth' => false]);
+$r->add('POST', "$v1/auth/google/exchange", [GoogleAuthController::class, 'exchange'], ['auth' => false]);
+$r->add('POST', "$v1/auth/google/link", [GoogleAuthController::class, 'link']);
 $r->add('POST', "$v1/auth/register", [AuthController::class, 'register'], ['auth' => false]);
 $r->add('PATCH', "$v1/auth/me", [AuthController::class, 'updateProfile']);
 $r->add('POST', "$v1/auth/password", [AuthController::class, 'changePassword']);

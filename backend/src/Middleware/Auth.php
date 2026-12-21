@@ -19,7 +19,7 @@ final class Auth
         }
 
         $stmt = Database::connection()->prepare(
-            'SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.tenant_id, t.impersonated_by
+            'SELECT u.id, u.username, u.full_name, u.email, u.phone, u.role, u.tenant_id, u.google_sub, u.password_set, t.impersonated_by
              FROM api_tokens t JOIN users u ON u.id = t.user_id
              WHERE t.token_hash = ? AND t.expires_at > NOW()'
         );
@@ -28,6 +28,9 @@ final class Auth
         if ($user === false) {
             throw new HttpException(401, 'UNAUTHENTICATED', 'Token tidak valid atau sudah kedaluwarsa');
         }
+        $user['google_linked'] = $user['google_sub'] !== null;
+        $user['password_set'] = (int) $user['password_set'] === 1;
+        unset($user['google_sub']);
         $request->user = $user;
     }
 

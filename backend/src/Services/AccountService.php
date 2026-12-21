@@ -97,8 +97,27 @@ final class AccountService
         if ($ip !== null) {
             $this->pdo->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([$ip]);
         }
-        unset($user['password_hash'], $user['created_ip']);
+        return self::publicUser($user);
+    }
+
+    /** Buang kolom rahasia dan ganti google_sub/password_set menjadi bendera google_linked/password_set. @param array<string, mixed> $user */
+    public static function publicUser(array $user): array
+    {
+        $user['google_linked'] = ($user['google_sub'] ?? null) !== null;
+        $user['password_set'] = (int) ($user['password_set'] ?? 1) === 1;
+        unset($user['password_hash'], $user['created_ip'], $user['google_sub'], $user['admin_note']);
         return $user;
+    }
+
+    /** Token login baru untuk pengguna. @return array{token: string, expires_at: string} */
+    public function issueToken(int $userId): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $expiresAt = date('Y-m-d H:i:s', time() + \App\Config::int('TOKEN_EXPIRE_MINUTES', 60) * 60);
+        $this->pdo->prepare('INSERT INTO api_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
+            ->execute([$userId, hash('sha256', $token), $expiresAt]);
+        $this->pdo->prepare('DELETE FROM api_tokens WHERE expires_at < ?')->execute([date('Y-m-d H:i:s')]);
+        return ['token' => $token, 'expires_at' => $expiresAt];
     }
 
     public const IMPERSONATE_MINUTES = 120;
@@ -239,18 +258,18 @@ final class AccountService
     /** @return array<string, mixed> */
     public function findUser(int $userId): array
     {
-        $stmt = $this->pdo->prepare('SELECT id, username, full_name, email, phone, role, tenant_id, created_at FROM users WHERE id = ?');
+        $stmt = $this->pdo->prepare('SELECT id, username, full_name, email, phone, role, tenant_id, google_sub, password_set, created_at FROM users WHERE id = ?');
         $stmt->execute([$userId]);
         $user = $stmt->fetch();
         if ($user === false) {
             throw new HttpException(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
         }
-        return $user;
+        return self::publicUser($user);
     }
 
     private function setPassword(int $userId, string $password, ?string $keepTokenHash): void
     {
-        $this->pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
+        $this->pdo->prepare('UPDATE users SET password_hash = ?, password_set = 1 WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);
         if ($keepTokenHash === null) {
             $this->pdo->prepare('DELETE FROM api_tokens WHERE user_id = ?')->execute([$userId]);
         } else {

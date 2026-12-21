@@ -34,6 +34,18 @@ final class AccountServiceTest extends TestCase
         self::assertSame('rina', $this->accounts->authenticate('RINA@example.com', 'RahasiaKuat1', null)['username']);
     }
 
+    public function testLoginResponseNeverExposesInternalNoteOrSecrets(): void
+    {
+        $user = $this->accounts->register($this->data(), null);
+        $this->accounts->setAdminNote((int) $user['id'], 'pelanggan rewel, hati-hati');
+        $login = $this->accounts->authenticate('rina', 'RahasiaKuat1', null);
+        foreach (['admin_note', 'password_hash', 'created_ip', 'google_sub'] as $key) {
+            self::assertArrayNotHasKey($key, $login);
+        }
+        self::assertFalse($login['google_linked']);
+        self::assertTrue($login['password_set']);
+    }
+
     public function testDuplicateUsernameOrEmail(): void
     {
         $this->accounts->register($this->data(), null);
