@@ -148,7 +148,8 @@ Komputasi-Awan/
     │   │   ├── Contracts/       # interface per fitur
     │   │   ├── Live/            # sudo catpanel-*, PDO catpanel_admin, Cloudflare API
     │   │   ├── DryRun/          # versi palsu untuk laptop
-    │   │   ├── TenantFilesystem.php  # file manager (realpath, anti symlink keluar)
+    │   │   ├── TenantFilesystem.php  # file manager (realpath, anti symlink keluar, ekstrak ZIP)
+    │   │   ├── ZipReader.php         # pembaca ZIP murni PHP (zlib), aliran + batas ukuran
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans
@@ -184,6 +185,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Laporan | `GET /reports/revenue?months=` (pendapatan per bulan), `GET /invoices/export?status=&from=&to=` (CSV Excel; sel berawalan `= + - @` dinetralkan) — admin | `invoices` |
 | Langganan | `GET /subscriptions` (admin) — daftar langganan + ringkasan pendapatan bulanan untuk Dashboard | `tenants`, `invoices` |
 | Files | `GET {t}/files?path=`, `GET {t}/files/download?path=`, `POST {t}/files/upload\|mkdir\|rename`, `DELETE {t}/files?path=` (**pindah ke tempat sampah**) | `TenantFilesystem` |
+| Ekstrak ZIP | `POST {t}/files/extract` `{path, folder?, overwrite?, strip_root?, delete_zip?}` — ekstrak `.zip` yang sudah ada di public_html (bentrok → `409 EXTRACT_CONFLICT` + `details`; ZIP dipindah ke sampah bila `delete_zip`) | `TenantFilesystem::extract`, `ZipReader` |
 | Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |
 | Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}` | `catpanel-vhost-*` (+ DNS opsional) |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
@@ -262,6 +264,7 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 14. **Kepemilikan layanan** dicek di `TenantAccess` lewat `tenants.owner_id` (tautan lama `users.tenant_id` tetap berlaku);
     tagihan hanya bisa dibuka pemiliknya atau admin (selain itu `404`). Layanan `suspended` read-only.
 15. **Tempat sampah**: folder `/home/<akun>/.trash` (di luar public_html, dibuat `ensure_trash` di `common.sh`); id item divalidasi regex, `meta.json` divalidasi ulang saat pulihkan (bisa diubah pemilik akun), symlink `.trash`/`public_html` ditolak.
+15b. **Ekstrak ZIP**: nama entri divalidasi per segmen (`Validator::FILENAME`; `..`, path absolut, backslash traversal dan symlink dalam ZIP dilewati), tidak pernah menulis lewat symlink yang sudah ada, semua dicek sebelum menulis (bentrok → 409), batas 10.000 berkas / 100 MB per berkas / 300 MB total, ukuran & CRC diverifikasi saat aliran (anti zip bomb), ZIP terenkripsi/ZIP64 ditolak, ZIP asal dipindah ke sampah. Batas unggah panel 64 MB (`phpIniOverride` di vhost `catpanel_ui`, ditulis `install-panel.sh`).
 16. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
     `backend/storage/proofs/` (di luar document root), diunduh lewat endpoint ber-otorisasi.
 17. **Impersonate**: hanya admin → role `customer`, token 2 jam berpenanda `impersonated_by`, ubah profil/password diblokir (`403 IMPERSONATING`), tercatat di Provisioning Logs; sesi admin hanya disimpan di `sessionStorage`.

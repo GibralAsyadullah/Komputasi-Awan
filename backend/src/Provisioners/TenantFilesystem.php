@@ -21,6 +21,9 @@ use RecursiveIteratorIterator;
 final class TenantFilesystem
 {
     private const TRASH_ID = '/^\d{8}T\d{6}_[a-f0-9]{8}$/';
+    /** Batas ekstrak ZIP: total isi tak terkompresi dan per berkas. */
+    public const ZIP_MAX_TOTAL = 300 * 1024 * 1024;
+    public const ZIP_MAX_FILE = 100 * 1024 * 1024;
 
     private string $root;
     private string $trashRoot;
@@ -133,6 +136,172 @@ final class TenantFilesystem
             throw new HttpException(422, 'VALIDATION_ERROR', 'Folder utama tidak bisa dihapus');
         }
         self::removeTree($this->existing($relPath));
+    }
+
+    // ------------------------------------------------------------------ ekstrak ZIP
+
+    /**
+     * Ekstrak file ZIP (yang sudah ada di public_html) ke folder $relDest (dibuat bila belum ada).
+     *
+     * Aman: nama entri divalidasi per segmen (tanpa "..", tanpa path absolut), symlink dalam ZIP dilewati,
+     * tidak menulis lewat symlink yang sudah ada, ukuran dibatasi, dan semua dicek SEBELUM menulis apa pun.
+     * Satu folder pembungkus tunggal (mis. "proyek/") dibuang bila $stripRoot.
+     *
+     * @return array{destination: string, files: int, folders: int, overwritten: int, bytes: int, stripped: string|null, skipped: list<string>}
+     */
+    public function extract(string $relZip, string $relDest, bool $overwrite, bool $stripRoot = true): array
+    {
+        @set_time_limit(300);
+        $zipFile = $this->existing($relZip);
+        if (!is_file($zipFile) || strtolower(pathinfo($zipFile, PATHINFO_EXTENSION)) !== 'zip') {
+            throw new HttpException(422, 'NOT_A_ZIP', 'Pilih file berekstensi .zip');
+        }
+        $destSegments = $relDest === '' ? [] : explode('/', $relDest);
+        $reader = new ZipReader($zipFile);
+
+        // 1. Saring & normalkan nama entri.
+        $skipped = [];
+        $items = [];
+        foreach ($reader->entries() as $entry) {
+            $name = str_replace('\\', '/', $entry['name']);
+            $name = preg_replace('#^(\./)+#', '', $name) ?? $name;
+            $shown = substr((string) preg_replace('/[^\x20-\x7E]/', '?', $name), 0, 80);
+            if ($name === '' || str_starts_with($name, '__MACOSX/') || preg_match('#(^|/)(\.DS_Store|Thumbs\.db)$#', $name) === 1) {
+                continue;
+            }
+            $segments = explode('/', rtrim($name, '/'));
+            $valid = true;
+            foreach ($segments as $segment) {
+                $valid = $valid && preg_match(Validator::FILENAME, $segment) === 1;
+            }
+            if (!$valid || $entry['symlink']) {
+                $skipped[] = $shown . ($entry['symlink'] ? ' (symlink)' : ' (nama tidak didukung)');
+                continue;
+            }
+            if (!$entry['dir'] && $entry['size'] > self::ZIP_MAX_FILE) {
+                throw new HttpException(422, 'ZIP_TOO_LARGE', sprintf('Satu file dalam ZIP terlalu besar (maksimal %d MB per file)', self::ZIP_MAX_FILE / 1048576));
+            }
+            $items[] = ['segments' => $segments, 'entry' => $entry];
+        }
+
+        // 2. Buang folder pembungkus tunggal.
+        $stripped = null;
+        if ($stripRoot && $items !== []) {
+            $first = $items[0]['segments'][0];
+            $single = true;
+            foreach ($items as $item) {
+                if ($item['segments'][0] !== $first || (count($item['segments']) === 1 && !$item['entry']['dir'])) {
+                    $single = false;
+                    break;
+                }
+            }
+            if ($single) {
+                $stripped = $first;
+                $items = array_values(array_filter(array_map(static function (array $item): array {
+                    array_shift($item['segments']);
+                    return $item;
+                }, $items), static fn (array $item): bool => $item['segments'] !== []));
+            }
+        }
+        if ($items === []) {
+            throw new HttpException(422, 'ZIP_EMPTY', 'ZIP kosong atau tidak berisi berkas yang bisa diekstrak');
+        }
+        $total = 0;
+        foreach ($items as $item) {
+            $total += $item['entry']['dir'] ? 0 : $item['entry']['size'];
+        }
+        if ($total > self::ZIP_MAX_TOTAL) {
+            throw new HttpException(422, 'ZIP_TOO_LARGE', sprintf('Isi ZIP terlalu besar (maksimal %d MB setelah diekstrak)', self::ZIP_MAX_TOTAL / 1048576));
+        }
+
+        // 3. Cek bentrok sebelum menulis apa pun.
+        if (!$overwrite) {
+            $conflicts = [];
+            foreach ($items as $item) {
+                if ($item['entry']['dir']) {
+                    continue;
+                }
+                $planned = $this->root . DIRECTORY_SEPARATOR . implode(DIRECTORY_SEPARATOR, [...$destSegments, ...$item['segments']]);
+                if (file_exists($planned) || is_link($planned)) {
+                    $conflicts[] = implode('/', $item['segments']);
+                }
+            }
+            if ($conflicts !== []) {
+                throw new HttpException(409, 'EXTRACT_CONFLICT', count($conflicts) . ' file sudah ada di tujuan', [
+                    'count' => count($conflicts),
+                    'examples' => array_slice($conflicts, 0, 5),
+                ]);
+            }
+        }
+
+        // 4. Tulis.
+        $destReal = $this->ensureDirs($destSegments, 'EXTRACT_FAILED');
+        $files = $folders = $overwritten = $bytes = 0;
+        foreach ($items as $item) {
+            $entry = $item['entry'];
+            $segments = $item['segments'];
+            $leaf = $entry['dir'] ? null : array_pop($segments);
+            $dir = $destReal;
+            $blocked = false;
+            foreach ($segments as $segment) {
+                $next = $dir . DIRECTORY_SEPARATOR . $segment;
+                if (is_link($next) || (file_exists($next) && !is_dir($next))) {
+                    $blocked = true;
+                    break;
+                }
+                if (!is_dir($next)) {
+                    if (!@mkdir($next, 0770)) {
+                        throw new HttpException(500, 'EXTRACT_FAILED', 'Gagal membuat folder (disk penuh?)');
+                    }
+                    $folders++;
+                }
+                $dir = $next;
+            }
+            $label = implode('/', $item['segments']);
+            if ($blocked) {
+                $skipped[] = "$label (bentrok dengan symlink/file)";
+                continue;
+            }
+            if ($leaf === null) {
+                continue;
+            }
+            $target = $dir . DIRECTORY_SEPARATOR . $leaf;
+            if (is_link($target) || is_dir($target)) {
+                $skipped[] = "$label (bentrok dengan symlink/folder)";
+                continue;
+            }
+            if (file_exists($target)) {
+                @unlink($target);
+                $overwritten++;
+            }
+            $out = @fopen($target, 'xb');
+            if ($out === false) {
+                throw new HttpException(500, 'EXTRACT_FAILED', "Gagal menulis $label");
+            }
+            try {
+                $reader->copyTo($entry, $out);
+            } catch (\Throwable $e) {
+                fclose($out);
+                @unlink($target);
+                throw $e instanceof HttpException
+                    ? new HttpException($e->status, $e->errorCode, $e->getMessage() . " ($label)")
+                    : $e;
+            }
+            fclose($out);
+            @chmod($target, 0660);
+            $files++;
+            $bytes += $entry['size'];
+        }
+
+        return [
+            'destination' => $relDest,
+            'files' => $files,
+            'folders' => $folders,
+            'overwritten' => $overwritten,
+            'bytes' => $bytes,
+            'stripped' => $stripped,
+            'skipped' => array_slice($skipped, 0, 10),
+        ];
     }
 
     // ------------------------------------------------------------------ tempat sampah
@@ -292,17 +461,17 @@ final class TenantFilesystem
     }
 
     /** Pastikan rantai folder ada di dalam root (dibuat bila hilang). */
-    private function ensureDirs(array $segments): string
+    private function ensureDirs(array $segments, string $code = 'RESTORE_FAILED'): string
     {
         $dir = $this->root;
         foreach ($segments as $segment) {
             $next = $dir . DIRECTORY_SEPARATOR . $segment;
             if (!is_dir($next) && !@mkdir($next, 0770)) {
-                throw new HttpException(500, 'RESTORE_FAILED', 'Gagal menyiapkan folder tujuan');
+                throw new HttpException(500, $code, 'Gagal menyiapkan folder tujuan');
             }
             $real = realpath($next);
             if ($real === false || !$this->inside($real)) {
-                throw new HttpException(422, 'RESTORE_FAILED', 'Lokasi asal tidak valid');
+                throw new HttpException(422, $code, 'Lokasi tidak valid');
             }
             $dir = $real;
         }

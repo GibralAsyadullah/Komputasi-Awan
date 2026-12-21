@@ -1255,6 +1255,7 @@ async function renderHelp() {
       h('div', { class: 'faq' },
         topic('Bagaimana cara mengunggah website saya?',
           h('p', {}, h('b', {}, 'Cara termudah: File Manager. '), 'Layanan Saya → Kelola → Files → Upload file. Letakkan ', h('span', { class: 'mono' }, 'index.html'), ' atau ', h('span', { class: 'mono' }, 'index.php'), ' langsung di folder ', h('span', { class: 'mono' }, 'public_html'), '.'),
+          h('p', {}, h('b', {}, 'Banyak file / satu proyek? '), 'Jadikan satu file .zip (isinya langsung index.php dan folder-foldernya), unggah lewat Upload file, lalu klik ', h('b', {}, 'Ekstrak'), '. File dalam ZIP keluar ke folder website dan ZIP-nya otomatis masuk Tempat sampah. Batas unggahan 64 MB; ZIP berpassword tidak didukung.'),
           h('p', {}, h('b', {}, 'Web Terminal: '), 'untuk pengguna lanjutan. Buat password di Layanan Saya → Password terminal, lalu login di halaman Web Terminal.'),
           h('p', {}, h('b', {}, 'FTP (FileZilla): '), 'hanya dari jaringan yang sama dengan server. Dari internet gunakan File Manager.')),
         topic('Apa alamat website saya?',
@@ -1443,6 +1444,31 @@ const FILE_KIND = { html: 'html', htm: 'html', php: 'php', css: 'css', js: 'js',
 const fileKind = (name) => FILE_KIND[(name.split('.').pop() || '').toLowerCase()] || 'other';
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Ekstrak file ZIP di public_html; bila ada file yang bentrok, tanya dulu sebelum menimpa. */
+async function extractZip(zipPath, tid) {
+  const dir = zipPath.includes('/') ? zipPath.slice(0, zipPath.lastIndexOf('/')) : '';
+  const name = await promptDialog({
+    title: `Ekstrak ${zipPath.split('/').pop()}`, confirmText: 'Ekstrak',
+    message: 'Isi ZIP dikeluarkan ke folder website. Bila ZIP dibungkus satu folder (mis. "proyek/"), folder pembungkusnya dibuang otomatis. File ZIP dipindah ke Tempat sampah setelah selesai agar tidak bisa diunduh orang lain.',
+    input: { label: 'Ekstrak ke folder (kosongkan = folder ini)', placeholder: 'mis. blog', optional: true },
+  });
+  if (name === null) return;
+  const folder = name ? (dir ? `${dir}/${name.replace(/^\/+|\/+$/g, '')}` : name.replace(/^\/+|\/+$/g, '')) : '';
+  const send = (overwrite) => api('POST', `/tenants/${tid}/files/extract`, { path: zipPath, folder, delete_zip: true, ...(overwrite ? { overwrite: true } : {}) });
+  let res;
+  try { res = await send(false); } catch (e) {
+    if (e.code !== 'EXTRACT_CONFLICT') { toast(e.message, 'fail'); return; }
+    const sample = (e.details?.examples ?? []).join(', ');
+    if (!await confirmDialog({ title: 'Timpa file yang sudah ada?', confirmText: 'Timpa & ekstrak',
+      message: `${e.details?.count ?? 'Beberapa'} file di tujuan sudah ada${sample ? ` (mis. ${sample})` : ''}. Isinya akan diganti dengan file dari ZIP.` })) return;
+    try { res = await send(true); } catch (e2) { toast(e2.message, 'fail'); return; }
+  }
+  const d = res.data;
+  toast(`${d.files} file diekstrak${d.overwritten ? ` (${d.overwritten} ditimpa)` : ''}.${d.stripped ? ` Folder pembungkus "${d.stripped}" dibuang.` : ''}`);
+  if (d.skipped.length) toast(`Dilewati ${d.skipped.length}: ${d.skipped.slice(0, 3).join(', ')}${d.skipped.length > 3 ? ', …' : ''}`, 'fail');
+  refresh();
+}
+
 /** Unggah beberapa file; bila nama sudah ada, tanya dulu sebelum menimpa. */
 async function uploadFiles(files, dir, tid) {
   let done = 0;
@@ -1460,6 +1486,12 @@ async function uploadFiles(files, dir, tid) {
   }
   if (done) toast(done === 1 ? 'File diunggah' : `${done} file diunggah`);
   refresh();
+  // Satu file ZIP baru diunggah: tawarkan langsung diekstrak.
+  if (files.length === 1 && done === 1 && /\.zip$/i.test(files[0].name)
+    && await confirmDialog({ title: 'Ekstrak ZIP sekarang?', confirmText: 'Ya, ekstrak',
+      message: `${files[0].name} sudah diunggah. Ekstrak isinya ke folder website?` })) {
+    await extractZip(dir ? `${dir}/${files[0].name}` : files[0].name, tid);
+  }
 }
 
 async function renderFiles() {
@@ -1502,6 +1534,7 @@ async function renderFiles() {
     f.type === 'dir' ? 'folder' : fmtBytes(f.size), fmtDate(f.modified),
     ...(showPerm ? [h('span', { class: 'mono' }, f.permissions)] : []),
     h('div', { class: 'actions' },
+      f.type === 'file' && /\.zip$/i.test(f.name) ? h('button', { class: 'btn sm primary', onclick: () => extractZip(f.path, tid) }, 'Ekstrak') : null,
       f.type === 'file' ? h('button', { class: 'btn sm', onclick: (e) => busy(e.currentTarget, () => downloadFile(f.path)) }, 'Unduh') : null,
       h('button', { class: 'btn sm', onclick: async (e) => {
         const btn = e.currentTarget;
@@ -1533,7 +1566,7 @@ async function renderFiles() {
           h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), picker))),
     listing.entries.length === 0 && !path
       ? h('div', { class: 'drop-empty' }, icon('files', 'ico big'), h('h3', {}, 'Website Anda masih kosong'),
-        h('p', {}, 'Seret file ke sini, atau klik Upload file. Letakkan index.html atau index.php sebagai halaman utama.'),
+        h('p', {}, 'Seret file ke sini, atau klik Upload file. Punya banyak file? Unggah satu file .zip lalu klik Ekstrak. Letakkan index.html atau index.php sebagai halaman utama.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), h('button', { class: 'btn', onclick: makeSample }, 'Buat halaman contoh')))
       : (rows.length ? table(['Nama', 'Ukuran', 'Diubah', ...(showPerm ? ['Izin'] : []), 'Aksi'], rows, '')
         : h('div', { class: 'drop-empty small' }, h('p', {}, 'Folder ini kosong. Seret file ke sini atau klik Upload file.'))),
@@ -1553,7 +1586,8 @@ async function renderFiles() {
   return h('div', { class: 'stack' },
     hint('Website Anda dibuka dari folder ', h('b', { class: 'mono' }, 'public_html'),
       '. Halaman utamanya ', h('span', { class: 'mono' }, 'index.php'), ' atau ', h('span', { class: 'mono' }, 'index.html'),
-      ' (bila keduanya ada, index.php dibuka lebih dulu). File yang dihapus masuk Tempat sampah dan bisa dipulihkan.'),
+      ' (bila keduanya ada, index.php dibuka lebih dulu). File yang dihapus masuk Tempat sampah dan bisa dipulihkan. ',
+      h('b', {}, 'Punya banyak file? '), 'Jadikan satu file .zip, unggah, lalu klik Ekstrak (maks. 64 MB per unggahan).'),
     !hasIndex && !path && listing.entries.length ? banner('warn', 'Belum ada halaman utama (index.html atau index.php), jadi website Anda belum menampilkan apa pun.', { label: 'Buat halaman contoh', onclick: makeSample }) : null,
     card);
 }
@@ -1814,7 +1848,7 @@ async function renderLogs() {
   h('label', {}, 'Aksi', h('input', { name: 'action', value: filters.action || '', placeholder: 'mis. domain.create', list: 'log-actions' }),
     h('datalist', { id: 'log-actions' }, ['tenant.create', 'tenant.delete', 'domain.create', 'domain.delete', 'dns.create', 'dns.delete',
       'db.create', 'db.delete', 'db.reset_password', 'ftp.create', 'ftp.delete', 'ftp.reset_password', 'service.start', 'service.stop',
-      'service.restart', 'file.upload', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
+      'service.restart', 'file.upload', 'file.extract', 'file.mkdir', 'file.rename', 'file.delete'].map((a) => h('option', { value: a })))),
   h('label', {}, 'Status', h('select', { name: 'status' }, ['', 'success', 'failed', 'pending'].map((s) => h('option', { value: s, selected: s === (filters.status || '') }, s || 'Semua')))),
   h('button', { class: 'btn', type: 'submit' }, 'Terapkan filter'));
 

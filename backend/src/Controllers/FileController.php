@@ -69,6 +69,28 @@ final class FileController
         return Response::json(['data' => $result], 201);
     }
 
+    /** POST /tenants/{id}/files/extract  {path, folder?, overwrite?, strip_root?, delete_zip?} */
+    public function extract(Request $request): Response
+    {
+        $zip = Validator::filePath($request->input('path', ''));
+        if ($zip === '') {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Pilih file ZIP yang akan diekstrak', ['field' => 'path']);
+        }
+        // Tujuan bawaan: folder tempat ZIP berada.
+        $folder = $request->input('folder');
+        $dest = $folder === null || $folder === ''
+            ? (str_contains($zip, '/') ? substr($zip, 0, (int) strrpos($zip, '/')) : '')
+            : Validator::filePath($folder, 'folder');
+        $result = $this->service($request)->extract(
+            $zip,
+            $dest,
+            Validator::bool($request->input('overwrite')),
+            Validator::bool($request->input('strip_root'), true),
+            Validator::bool($request->input('delete_zip')),
+        );
+        return Response::json(['data' => $result]);
+    }
+
     /** POST /tenants/{id}/files/mkdir  {path, name} */
     public function mkdir(Request $request): Response
     {
