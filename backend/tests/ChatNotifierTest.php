@@ -20,6 +20,13 @@ final class ChatNotifierTest extends TestCase
     private array $sent = [];
     private bool $fail = false;
 
+    protected function tearDown(): void
+    {
+        foreach (['WA_NOTIFY', 'WA_NOTIFY_CUSTOMERS'] as $k) {
+            Config::set($k, '0');
+        }
+    }
+
     protected function setUp(): void
     {
         foreach (['WA_NOTIFY' => '1', 'WA_PROVIDER' => 'fonnte', 'WA_TOKEN' => 'tok', 'WA_ADMIN_NUMBER' => '081200000000', 'WA_NOTIFY_CUSTOMERS' => '0',

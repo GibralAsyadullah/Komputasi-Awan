@@ -52,6 +52,9 @@ $r->add('GET', "$v1/auth/me", [AuthController::class, 'me']);
 // Chat dukungan (pelanggan ↔ admin)
 $r->add('GET', "$v1/chat/unread", [ChatController::class, 'unread']);
 $r->add('GET', "$v1/chat/conversations", [ChatController::class, 'conversations'], ['role' => 'admin']);
+$r->add('GET', "$v1/chat/templates", [ChatController::class, 'templates'], ['role' => 'admin']);
+$r->add('PUT', "$v1/chat/templates/{event}", [ChatController::class, 'saveTemplate'], ['role' => 'admin']);
+$r->add('DELETE', "$v1/chat/templates/{event}", [ChatController::class, 'resetTemplate'], ['role' => 'admin']);
 $r->add('GET', "$v1/chat/messages", [ChatController::class, 'messages']);
 $r->add('POST', "$v1/chat/messages", [ChatController::class, 'send']);
 
