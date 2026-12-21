@@ -8,14 +8,83 @@
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const nav = document.querySelector('.nav');
-  const onScroll = () => nav && nav.classList.toggle('scrolled', window.scrollY > 8);
+  const bar = document.querySelector('.progress');
+  const onScroll = () => {
+    if (nav) nav.classList.toggle('scrolled', window.scrollY > 8);
+    if (window.scrollY < 240) document.querySelectorAll('.nav nav a.active').forEach((a) => a.classList.remove('active'));
+    if (bar) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.transform = `scaleX(${max > 0 ? Math.min(1, window.scrollY / max) : 0})`;
+    }
+  };
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+
+  // tema terang/gelap
+  const themeBtn = document.querySelector('.theme-btn');
+  if (themeBtn) themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('cs_theme', next); } catch { /* penyimpanan dimatikan */ }
+  });
+
+  // menu di HP
+  const menuBtn = document.querySelector('.menu-btn');
+  const setMenu = (open) => { if (!nav || !menuBtn) return; nav.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', String(open)); };
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+    nav.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', () => setMenu(false)));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+  }
+
+  // tautan menu aktif sesuai bagian yang sedang dibaca
+  const links = Array.from(document.querySelectorAll('.nav nav a[href^="#"]'));
+  if ('IntersectionObserver' in window && links.length) {
+    const spy = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${e.target.id}`));
+      }
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    links.forEach((a) => { const t = document.querySelector(a.getAttribute('href')); if (t) spy.observe(t); });
+  }
+
+  // pratinjau panel (tab + keterangan)
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  const shots = Array.from(document.querySelectorAll('.browser img'));
+  const cap = document.querySelector('.shot-cap');
+  const caps = cap ? (cap.dataset.caps || '').split('|') : [];
+  const show = (i) => {
+    tabs.forEach((t, n) => t.setAttribute('aria-selected', String(n === i)));
+    shots.forEach((im, n) => im.classList.toggle('on', n === i));
+    if (cap) cap.textContent = caps[i] || '';
+  };
+  tabs.forEach((t, i) => t.addEventListener('click', () => show(i)));
+  if (tabs.length) show(0);
+
+  // harga sesuai lama berlangganan (12 bulan cukup membayar 10 bulan, sama dengan panel)
+  const idr = (n) => `Rp${n.toLocaleString('id-ID')}`;
+  const periodBtns = Array.from(document.querySelectorAll('.seg button'));
+  const setPeriod = (months) => {
+    periodBtns.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.months) === months)));
+    const billed = months === 12 ? 10 : months;
+    document.querySelectorAll('.amount[data-price]').forEach((el) => {
+      const price = Number(el.dataset.price);
+      const total = price * billed;
+      el.replaceChildren(document.createTextNode(idr(total)));
+      const unit = document.createElement('small');
+      unit.textContent = months === 1 ? '/bulan' : `/${months} bulan`;
+      el.append(unit);
+      const note = el.nextElementSibling;
+      if (note) note.textContent = months === 1 ? '' : months === 12 ? `Setara ${idr(Math.round(total / 12))}/bulan, hemat ${idr(price * 2)}` : `Setara ${idr(Math.round(total / months))}/bulan`;
+    });
+  };
+  periodBtns.forEach((b) => b.addEventListener('click', () => setPeriod(Number(b.dataset.months))));
 
   if (reduce || !('IntersectionObserver' in window)) return;
 
   const targets = document.querySelectorAll(
-    '.sec .eyebrow, .sec h2, .sec .sub, .grid.g3 > *, .grid.g2 > *, .layers > li, .stack > span, details, .trust-in > div, .note, .contact .wrap > *',
+    '.sec .eyebrow, .sec h2, .sec .sub, .grid.g3 > *, .grid.g4 > *, .grid.g2 > *, .layers > li, .stack > span, details, .note, .contact .wrap > *, .stat, .tab, .browser',
   );
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
