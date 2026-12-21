@@ -456,12 +456,27 @@ function passwordField(name, autocomplete, label = 'Password') {
   const input = h('input', { name, type: 'password', autocomplete, required: true, minlength: name === 'password' && autocomplete === 'new-password' ? 8 : null });
   const toggle = h('button', { type: 'button', class: 'pw-toggle', 'aria-label': 'Tampilkan password',
     onclick: () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; toggle.textContent = show ? 'Sembunyikan' : 'Tampilkan'; } }, 'Tampilkan');
-  return h('label', {}, label, h('div', { class: 'pw-wrap' }, input, toggle));
+  const caps = h('span', { class: 'small caps-hint', role: 'status', hidden: true }, '⇪ Caps Lock sedang aktif');
+  const check = (e) => { caps.hidden = !e.getModifierState?.('CapsLock'); };
+  input.addEventListener('keydown', check); input.addEventListener('keyup', check); input.addEventListener('blur', () => { caps.hidden = true; });
+  return h('label', {}, label, h('div', { class: 'pw-wrap' }, input, toggle), caps);
 }
 
 function authShell(...children) {
   const site = location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null;
-  const point = (text) => h('li', {}, icon('check', 'ico'), text);
+  const point = (ico, title, text) => h('li', {}, icon(ico, 'ico'), h('div', {}, h('b', {}, title), h('span', {}, text)));
+  const statusChip = h('div', { class: 'status-chip', role: 'status', hidden: true }, h('i'), h('span', {}));
+  api('GET', '/health').then((r) => {
+    const ok = r.status === 'ok' && r.database === 'ok';
+    statusChip.classList.toggle('bad', !ok);
+    statusChip.lastChild.textContent = ok ? 'Semua sistem normal' : 'Ada gangguan, kami sedang menangani';
+    statusChip.hidden = false;
+  }).catch(() => {});
+  const themeFab = h('button', { class: 'icon-btn theme-fab', type: 'button', 'aria-label': 'Ganti tema terang/gelap', onclick: (e) => {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(THEME_KEY, next); applyTheme(next);
+    e.currentTarget.replaceChildren(icon(next === 'dark' ? 'sun' : 'moon'));
+  } }, icon(currentTheme() === 'dark' ? 'sun' : 'moon'));
   return h('main', { class: 'login' },
     h('aside', { class: 'login-side' },
       h('div', { class: 'brand light' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 44, height: 44 }),
@@ -469,9 +484,14 @@ function authShell(...children) {
       h('div', { class: 'side-copy' },
         h('h2', {}, 'Kelola hosting Anda dalam satu tempat'),
         h('p', {}, 'Website, domain, database, dan tagihan, semuanya dari satu panel.'),
-        h('ul', {}, point('File Manager, domain, database, dan FTP'), point('Tagihan dan perpanjangan otomatis'), point('Terisolasi per akun, dicadangkan setiap hari'))),
-      h('div', { class: 'side-art', 'aria-hidden': 'true' }, h('img', { src: 'assets/mascot.webp', alt: '', width: 300, height: 407 }))),
-    h('div', { class: 'login-main' }, h('div', { class: 'login-card' },
+        h('ul', { class: 'points' },
+          point('files', 'File Manager, domain, database', 'Unggah website, pasang domain, dan kelola FTP.'),
+          point('billing', 'Tagihan dan perpanjangan otomatis', 'Bayar lewat transfer atau QRIS, kami ingatkan sebelum berakhir.'),
+          point('stack', 'Terisolasi dan dicadangkan', 'Setiap akun terpisah, backup berjalan setiap hari.')),
+        statusChip),
+      h('div', { class: 'side-art', 'aria-hidden': 'true' }, h('div', { class: 'mascot-say' }, 'Meong! Halo 👋'),
+        h('img', { src: 'assets/mascot.webp', alt: '', width: 300, height: 407 }))),
+    h('div', { class: 'login-main' }, themeFab, h('div', { class: 'login-card' },
       h('div', { class: 'brand' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 38, height: 38 }),
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small muted' }, 'Panel hosting Cat-Server'))),
       ...children,
@@ -483,8 +503,12 @@ function renderLogin() {
   return route === 'register' ? renderRegister(params) : renderLoginForm();
 }
 
+const USER_HINT_KEY = 'mh_user_hint';
 function renderLoginForm() {
   const error = h('div', { class: 'alert', role: 'alert', hidden: true });
+  const savedUser = localStorage.getItem(USER_HINT_KEY) || '';
+  const remember = h('input', { type: 'checkbox', checked: Boolean(savedUser) });
+  const userInput = h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: !savedUser, value: savedUser });
   const form = h('form', {
     class: 'auth-form',
     onsubmit: async (e) => {
@@ -494,17 +518,21 @@ function renderLoginForm() {
       try {
         const d = formData(form);
         await signIn(d.username, d.password);
+        if (remember.checked) localStorage.setItem(USER_HINT_KEY, d.username); else localStorage.removeItem(USER_HINT_KEY);
         location.hash = isAdmin() ? defaultSection() : (hashRoute().route && hashRoute().route !== 'login' ? hashRoute().route : defaultSection());
         store.section = hashRoute().route; render();
       } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; btn.classList.remove('loading'); }
     },
   },
-  h('div', {}, h('h1', {}, 'Masuk'), h('p', { class: 'muted small' }, 'Masuk ke Area Klien Anda.')),
+  h('div', {}, h('h1', {}, 'Selamat datang kembali'), h('p', { class: 'muted small' }, 'Masuk untuk mengelola hosting dan tagihan Anda.')),
   error,
-  h('label', {}, 'Username atau email', h('input', { name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, autofocus: true })),
+  h('label', {}, 'Username atau email', userInput),
   passwordField('password', 'current-password'),
-  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'),
-  h('button', { class: 'btn link center', type: 'button', onclick: forgotPassword }, 'Lupa password?'));
+  h('div', { class: 'login-opts' },
+    h('label', { class: 'check' }, remember, h('span', {}, 'Ingat username saya')),
+    h('button', { class: 'btn link', type: 'button', onclick: forgotPassword }, 'Lupa password?')),
+  h('button', { class: 'btn primary block', type: 'submit' }, 'Masuk'));
+  if (savedUser) setTimeout(() => form.querySelector('input[name=password]')?.focus(), 0);
   return authShell(form, h('p', { class: 'small muted center' }, 'Belum punya akun? ', h('a', { href: '#register' }, 'Daftar sekarang')),
     location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
 }
