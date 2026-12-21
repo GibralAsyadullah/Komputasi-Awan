@@ -156,7 +156,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans, DomainCheck
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -177,7 +177,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Auth | `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/forgot` (publik: antre permintaan reset ke admin, tanpa email; 5/jam/IP), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
-| | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan) atau `{plan}` (admin) | `tenants` |
+| | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan), `{plan}` atau `{internal}` (admin; akun internal/demo tidak dihitung dalam pendapatan & ringkasan langganan) | `tenants` |
 | | `GET {t}/upgrade-quote`, `POST {t}/upgrade` `{plan}` (pemilik: upgrade paket, biaya = selisih harga × sisa hari ÷ 30, dibulatkan ke Rp1.000; paket berubah saat admin mengonfirmasi) | invoice `kind=upgrade` |
 | | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
 | Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
@@ -221,7 +221,7 @@ yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) 
 users             (id, username, full_name, email, phone, admin_note NULL, password_hash, role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
 api_tokens        (id, user_id, token_hash, expires_at, impersonated_by NULL [admin yang "masuk sebagai"], created_at)
 password_resets   (id, user_id NULL, ip, status [pending|done], created_at, handled_at)   # antrean lupa password
-tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases, max_ftp, status [provisioning|active|suspended|failed], expires_at NULL, created_at)
+tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases, max_ftp, status [provisioning|active|suspended|failed], internal [akun internal/demo, tidak dihitung pendapatan; user1/user2/paket utama], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases  (id, tenant_id, db_name UNIQUE, db_user UNIQUE, created_at)
 ftp_accounts      (id, tenant_id, username UNIQUE, home_dir, created_at)

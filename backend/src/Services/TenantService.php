@@ -150,6 +150,16 @@ final class TenantService
         return $this->find($tenantId);
     }
 
+    /** Tandai akun internal/demo: tidak dihitung dalam pendapatan dan ringkasan langganan. @return array<string, mixed> */
+    public function setInternal(int $userId, int $tenantId, bool $internal): array
+    {
+        $tenant = $this->find($tenantId);
+        $this->pdo->prepare('UPDATE tenants SET internal = ? WHERE id = ?')->execute([$internal ? 1 : 0, $tenantId]);
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.internal', $tenant['slug']);
+        $this->logger->success($logId, $internal ? 'ditandai akun internal/demo (tidak dihitung sebagai pendapatan)' : 'dikembalikan sebagai akun pelanggan');
+        return $this->find($tenantId);
+    }
+
     public function resetPassword(int $userId, int $tenantId): array
     {
         $tenant = $this->find($tenantId);

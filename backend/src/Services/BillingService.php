@@ -481,14 +481,14 @@ final class BillingService
             $open[(int) $inv['tenant_id']] = $inv;
         }
         $rows = $this->pdo->query(
-            "SELECT t.id, t.name, t.slug, t.plan, t.status, t.expires_at, t.created_at,
+            "SELECT t.id, t.name, t.slug, t.plan, t.status, t.internal, t.expires_at, t.created_at,
                     COALESCE(u.full_name, u.username) AS owner_name, u.phone AS owner_phone
                FROM tenants t LEFT JOIN users u ON u.id = t.owner_id
               WHERE t.status IN ('active', 'suspended') ORDER BY t.expires_at IS NULL, t.expires_at, t.id"
         )->fetchAll();
 
         $items = [];
-        $sum = ['total' => 0, 'active' => 0, 'expiring' => 0, 'overdue' => 0, 'suspended' => 0, 'no_expiry' => 0, 'monthly_revenue' => 0];
+        $sum = ['total' => 0, 'active' => 0, 'expiring' => 0, 'overdue' => 0, 'suspended' => 0, 'no_expiry' => 0, 'monthly_revenue' => 0, 'internal' => 0];
         foreach ($rows as $t) {
             $left = $t['expires_at'] === null ? null : (int) $today->diff(new \DateTimeImmutable((string) $t['expires_at']))->format('%r%a');
             $state = match (true) {
@@ -499,14 +499,20 @@ final class BillingService
                 default => 'active',
             };
             $price = Plans::ALL[$t['plan']]['price_month'] ?? 0;
-            $sum['total']++;
-            $sum[$state]++;
-            if ($state !== 'suspended') {
-                $sum['monthly_revenue'] += $price;
+            // Akun internal/demo (termasuk paket utama) tampil di daftar tetapi tidak dihitung sebagai langganan/pendapatan pelanggan.
+            $internal = (int) $t['internal'] === 1 || $t['plan'] === 'utama';
+            if ($internal) {
+                $sum['internal']++;
+            } else {
+                $sum['total']++;
+                $sum[$state]++;
+                if ($state !== 'suspended') {
+                    $sum['monthly_revenue'] += $price;
+                }
             }
             $inv = $open[(int) $t['id']] ?? null;
             $items[] = [
-                'id' => (int) $t['id'], 'name' => $t['name'], 'slug' => $t['slug'], 'plan' => $t['plan'],
+                'id' => (int) $t['id'], 'name' => $t['name'], 'slug' => $t['slug'], 'plan' => $t['plan'], 'internal' => $internal,
                 'plan_label' => Plans::ALL[$t['plan']]['label'] ?? $t['plan'], 'price_month' => $price,
                 'owner_name' => $t['owner_name'], 'owner_phone' => $t['owner_phone'],
                 'expires_at' => $t['expires_at'], 'days_left' => $left, 'state' => $state,

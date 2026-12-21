@@ -88,8 +88,14 @@ final class TenantController
         if ($request->input('name') !== null) {
             $tenant = $this->tenants->rename($userId, $id, Validator::string($request->input('name'), 'name', 3, 100));
         }
+        if ($request->input('internal') !== null) {
+            if ($request->user['role'] !== 'admin') {
+                throw new HttpException(403, 'FORBIDDEN', 'Menandai akun internal hanya bisa dilakukan admin');
+            }
+            $tenant = $this->tenants->setInternal($userId, $id, Validator::bool($request->input('internal')));
+        }
         if ($tenant === null) {
-            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim "name" atau "plan" yang ingin diubah');
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim "name", "plan", atau "internal" yang ingin diubah');
         }
         return Response::json(['data' => $tenant]);
     }
