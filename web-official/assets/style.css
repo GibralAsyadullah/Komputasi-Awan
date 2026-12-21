@@ -245,8 +245,11 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
 .browser-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--alt); }
 .browser-bar i { width: 11px; height: 11px; border-radius: 50%; background: #f87171; box-shadow: 18px 0 0 #fbbf24, 36px 0 0 #4ade80; margin-right: 36px; }
 .browser-bar span { flex: 1; text-align: center; font-size: .8rem; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; max-width: 360px; margin: 0 auto; }
-.browser img { display: none; width: 100%; height: auto; }
-.browser img.on { display: block; animation: rise .5s ease both; }
+.browser .shot { display: none; }
+.browser .shot.on { display: block; animation: rise .5s ease both; }
+.browser img { display: block; width: 100%; height: auto; }
+.browser img.dark, [data-theme="dark"] .browser img.light { display: none; }
+[data-theme="dark"] .browser img.dark { display: block; }
 .shot-cap { text-align: center; color: var(--muted); margin: 18px auto 0; max-width: 620px; min-height: 3em; }
 
 /* Cocok untuk */

@@ -40,6 +40,14 @@ final class DomainService
         }, $stmt->fetchAll());
     }
 
+    /** Domain milik tenant (404 bila bukan miliknya). @return array<string, mixed> */
+    public function find(int $tenantId, int $domainId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM domains WHERE id = ? AND tenant_id = ?');
+        $stmt->execute([$domainId, $tenantId]);
+        return $stmt->fetch() ?: throw new HttpException(404, 'DOMAIN_NOT_FOUND', 'Domain tidak ditemukan');
+    }
+
     /**
      * @param array<string, mixed> $tenant
      * @return array{domain: array<string, mixed>, dns: array{status: string, message: string}}

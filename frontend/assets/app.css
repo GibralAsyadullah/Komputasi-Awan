@@ -578,3 +578,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .card.stat-card::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--accent), #7c3aed); opacity: 0; transition: opacity .2s; }
 .card.stat-card.clickable:hover::after { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .content, .chip-ico { animation: none !important; } }
+
+/* ---- Panduan domain sendiri ---- */
+.modal.wide { max-width: 560px; }
+ol.steps.guide { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 10px; }
+ol.steps.guide li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+ol.steps.guide li > div { display: grid; gap: 4px; }
+.alert-soft { font-size: 13px; padding: 10px 14px; border-radius: 10px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+[data-theme="dark"] .alert-soft { background: #2e2208; border-color: #5b4311; color: #fcd9a0; }
+.dns-box { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; }
+.dns-result p { margin: 6px 0 0; }
