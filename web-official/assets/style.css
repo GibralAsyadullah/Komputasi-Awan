@@ -295,3 +295,45 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   .browser-bar span { display: none; }
 }
 @media (max-width: 520px) { .stats, .g4 { grid-template-columns: 1fr; } .seg button { padding: 7px 11px; } }
+
+/* ================= Ikon berwarna & pemolesan ================= */
+.tone-blue { --fg: #1d4ed8; --soft: #dbeafe; --g1: #60a5fa; --g2: #1d4ed8; }
+.tone-indigo { --fg: #4338ca; --soft: #e0e7ff; --g1: #818cf8; --g2: #4338ca; }
+.tone-violet { --fg: #7c3aed; --soft: #ede9fe; --g1: #a78bfa; --g2: #6d28d9; }
+.tone-pink { --fg: #db2777; --soft: #fce7f3; --g1: #f472b6; --g2: #be185d; }
+.tone-amber { --fg: #b45309; --soft: #fef3c7; --g1: #fbbf24; --g2: #d97706; }
+.tone-green { --fg: #15803d; --soft: #dcfce7; --g1: #4ade80; --g2: #15803d; }
+.tone-teal { --fg: #0f766e; --soft: #ccfbf1; --g1: #2dd4bf; --g2: #0f766e; }
+.tone-sky { --fg: #0369a1; --soft: #e0f2fe; --g1: #38bdf8; --g2: #0369a1; }
+.tone-slate { --fg: #475569; --soft: #e2e8f0; --g1: #94a3b8; --g2: #475569; }
+[data-theme="dark"] .tone-blue { --fg: #93c5fd; --soft: rgba(59, 130, 246, .2); }
+[data-theme="dark"] .tone-indigo { --fg: #a5b4fc; --soft: rgba(99, 102, 241, .22); }
+[data-theme="dark"] .tone-violet { --fg: #c4b5fd; --soft: rgba(139, 92, 246, .22); }
+[data-theme="dark"] .tone-pink { --fg: #f9a8d4; --soft: rgba(236, 72, 153, .2); }
+[data-theme="dark"] .tone-amber { --fg: #fcd34d; --soft: rgba(245, 158, 11, .2); }
+[data-theme="dark"] .tone-green { --fg: #86efac; --soft: rgba(34, 197, 94, .2); }
+[data-theme="dark"] .tone-teal { --fg: #5eead4; --soft: rgba(20, 184, 166, .2); }
+[data-theme="dark"] .tone-sky { --fg: #7dd3fc; --soft: rgba(14, 165, 233, .2); }
+[data-theme="dark"] .tone-slate { --fg: #cbd5e1; --soft: rgba(148, 163, 184, .18); }
+
+.feature .ico { width: 52px; height: 52px; padding: 13px; border-radius: 15px; background: var(--soft); color: var(--fg); margin-bottom: 16px; }
+.feature .ico path { fill: currentColor; fill-opacity: .14; }
+.feature:hover .ico { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; transform: scale(1.08) rotate(-5deg); box-shadow: 0 10px 20px color-mix(in srgb, var(--g2) 35%, transparent); }
+.feature:hover .ico path { fill-opacity: .28; }
+.feature { position: relative; overflow: hidden; }
+.feature::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--g1), var(--g2)); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+.feature:hover::before { transform: scaleX(1); }
+.use .emoji { width: 54px; height: 54px; border-radius: 16px; background: var(--soft); font-size: 1.7rem; transition: transform .25s; }
+.use:hover .emoji { transform: scale(1.12) rotate(-6deg); }
+.steps .card b { width: 42px; height: 42px; font-size: 1.05rem; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 8px 16px color-mix(in srgb, var(--g2) 35%, transparent); }
+.layers li::before { background: linear-gradient(135deg, var(--soft), var(--soft-2)); }
+.price li::before { content: "✓"; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); color: var(--blue-d); font-size: .72rem; margin-right: 10px; vertical-align: 1px; }
+.hero-points li::before { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); font-size: .72rem; margin-right: 10px; }
+h1 span { background: linear-gradient(90deg, #2563eb, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-theme="dark"] h1 span { background: linear-gradient(90deg, #60a5fa, #a78bfa); -webkit-background-clip: text; background-clip: text; }
+.hero::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, rgba(37, 99, 235, .13) 1px, transparent 1.4px); background-size: 26px 26px; mask-image: linear-gradient(180deg, #000, transparent 75%); -webkit-mask-image: linear-gradient(180deg, #000, transparent 75%); }
+.hero { position: relative; }
+.hero-in, .hero .wrap { position: relative; }
+.stat b { background: linear-gradient(90deg, var(--blue), #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.stat:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: var(--line-2); }

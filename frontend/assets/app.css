@@ -523,3 +523,58 @@ th { position: sticky; top: 0; }
 .side-copy { max-width: 336px; }
 .mascot-say { left: 18px; transform: none; }
 .mascot-say::after { left: 36px; }
+
+/* ================= Ikon berwarna & pemolesan UI ================= */
+.tone-blue { --fg: #1d4ed8; --soft: #dbeafe; --lt: #93c5fd; --dk: rgba(59, 130, 246, .22); --g1: #60a5fa; --g2: #1d4ed8; }
+.tone-indigo { --fg: #4338ca; --soft: #e0e7ff; --lt: #a5b4fc; --dk: rgba(99, 102, 241, .24); --g1: #818cf8; --g2: #4338ca; }
+.tone-violet { --fg: #7c3aed; --soft: #ede9fe; --lt: #c4b5fd; --dk: rgba(139, 92, 246, .24); --g1: #a78bfa; --g2: #6d28d9; }
+.tone-pink { --fg: #db2777; --soft: #fce7f3; --lt: #f9a8d4; --dk: rgba(236, 72, 153, .22); --g1: #f472b6; --g2: #be185d; }
+.tone-rose { --fg: #e11d48; --soft: #ffe4e6; --lt: #fda4af; --dk: rgba(244, 63, 94, .22); --g1: #fb7185; --g2: #be123c; }
+.tone-amber { --fg: #b45309; --soft: #fef3c7; --lt: #fcd34d; --dk: rgba(245, 158, 11, .22); --g1: #fbbf24; --g2: #d97706; }
+.tone-green { --fg: #15803d; --soft: #dcfce7; --lt: #86efac; --dk: rgba(34, 197, 94, .22); --g1: #4ade80; --g2: #15803d; }
+.tone-teal { --fg: #0f766e; --soft: #ccfbf1; --lt: #5eead4; --dk: rgba(20, 184, 166, .22); --g1: #2dd4bf; --g2: #0f766e; }
+.tone-sky { --fg: #0369a1; --soft: #e0f2fe; --lt: #7dd3fc; --dk: rgba(14, 165, 233, .22); --g1: #38bdf8; --g2: #0369a1; }
+.tone-slate { --fg: #475569; --soft: #e2e8f0; --lt: #cbd5e1; --dk: rgba(148, 163, 184, .2); --g1: #94a3b8; --g2: #475569; }
+
+.chip-ico { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--soft); color: var(--fg); flex: 0 0 auto; transition: transform .2s, background .2s, box-shadow .2s; }
+.chip-ico .ico { width: 17px; height: 17px; }
+.chip-ico.lg { width: 48px; height: 48px; border-radius: 14px; }
+.chip-ico.lg .ico { width: 26px; height: 26px; }
+.chip-ico.solid { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; box-shadow: 0 6px 14px color-mix(in srgb, var(--g2) 38%, transparent); }
+.topbar .chip-ico.solid { width: 40px; height: 40px; border-radius: 12px; }
+.topbar .chip-ico.solid .ico { width: 21px; height: 21px; }
+[data-theme="dark"] .chip-ico { background: var(--dk); color: var(--lt); }
+[data-theme="dark"] .chip-ico.solid { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; }
+.ico.duo path { fill: currentColor; fill-opacity: .16; }
+.nav .chip-ico { width: 28px; height: 28px; background: var(--dk); color: var(--lt); }
+.nav button:hover .chip-ico { transform: scale(1.08) rotate(-4deg); }
+.nav button[aria-current="page"] .chip-ico { background: rgba(255, 255, 255, .22); color: #fff; }
+.nav button[aria-current="page"] .ico.duo path { fill-opacity: .3; }
+.nav button { gap: 12px; }
+.stat-ico { background: none !important; top: 12px; right: 12px; }
+.stat-ico .chip-ico { width: 34px; height: 34px; border-radius: 10px; }
+.stat-ico .chip-ico .ico { width: 19px; height: 19px; }
+.stat-card:hover .stat-ico .chip-ico { transform: scale(1.1) rotate(-6deg); }
+.chat-empty .ico.big, .drop-empty .ico.big, .empty-state .ico.big { width: 56px; height: 56px; padding: 14px; border-radius: 18px; background: var(--soft, #dbeafe); color: var(--fg, #1d4ed8); stroke-width: 1.6; }
+.chat-empty .ico.big { --soft: #fce7f3; --fg: #db2777; }
+.drop-empty .ico.big { --soft: #fef3c7; --fg: #b45309; }
+[data-theme="dark"] .chat-empty .ico.big { background: rgba(236, 72, 153, .22); color: #f9a8d4; }
+[data-theme="dark"] .drop-empty .ico.big { background: rgba(245, 158, 11, .22); color: #fcd34d; }
+
+/* Tombol, kolom isian, lencana */
+.btn.primary { background: linear-gradient(180deg, #2563eb, #1d4ed8); border-color: #1d4ed8; box-shadow: 0 1px 2px rgba(29, 78, 216, .3), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.btn.primary:hover { background: linear-gradient(180deg, #1d4ed8, #1e40af); box-shadow: 0 6px 14px rgba(29, 78, 216, .3); transform: translateY(-1px); }
+.btn:not(.link):not(.sm):hover { transform: translateY(-1px); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .2); }
+.badge { display: inline-flex; align-items: center; gap: 6px; }
+.badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .85; }
+.content { animation: pageIn .4s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.avatar { background: linear-gradient(135deg, #3b82f6, #7c3aed); box-shadow: 0 4px 10px rgba(59, 130, 246, .35); }
+.sidebar .brand-img { filter: drop-shadow(0 4px 10px rgba(96, 165, 250, .4)); }
+.sidebar::-webkit-scrollbar, .chat-list::-webkit-scrollbar, .chat-convs::-webkit-scrollbar { width: 8px; }
+.sidebar::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb, .chat-convs::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, .35); border-radius: 8px; }
+.card.stat-card { position: relative; overflow: hidden; }
+.card.stat-card::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--accent), #7c3aed); opacity: 0; transition: opacity .2s; }
+.card.stat-card.clickable:hover::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .content, .chip-ico { animation: none !important; } }

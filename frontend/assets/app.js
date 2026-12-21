@@ -151,10 +151,19 @@ const ICONS = {
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
 };
+/** Ikon dengan isian lembut (duotone) hanya untuk bentuk tertutup supaya tetap bersih. */
+const DUO = new Set(['dashboard', 'home', 'services', 'tenants', 'dns', 'order', 'orders', 'billing', 'files', 'folder', 'file', 'logs', 'chat', 'databases', 'disk', 'memory', 'cpu', 'customers', 'profile', 'help', 'domains']);
+/** Warna ikon per menu: dipakai pada chip ikon di menu, judul halaman, dan kartu statistik. */
+const TONES = { dashboard: 'blue', home: 'blue', services: 'indigo', tenants: 'indigo', order: 'amber', orders: 'amber', billing: 'green', customers: 'violet', files: 'amber',
+  domains: 'teal', dns: 'sky', databases: 'violet', ftp: 'green', stack: 'rose', logs: 'slate', help: 'sky', profile: 'slate', chat: 'pink', cpu: 'blue', memory: 'violet', disk: 'amber', back: 'slate' };
+/** Ikon di dalam kotak berwarna. variant: '' (lembut) | 'solid' (gradasi) | 'lg' (besar). */
+function iconChip(name, variant = '') {
+  return h('span', { class: `chip-ico tone-${TONES[name] || 'blue'} ${variant}`.trim(), 'aria-hidden': 'true' }, icon(name));
+}
 function icon(name, cls = 'ico') {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', cls); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', DUO.has(name) ? `${cls} duo` : cls); svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(NS, 'path');
   path.setAttribute('d', ICONS[name] || ICONS.file);
   svg.append(path);
@@ -612,7 +621,7 @@ function renderLayout() {
         navButtons[s.id] = h('button', {
           'aria-current': s.id === store.section ? 'page' : null,
           onclick: () => { closeMenu(); location.hash = s.id; },
-        }, icon(s.id), h('span', {}, label));
+        }, iconChip(s.id), h('span', {}, label));
         return navButtons[s.id];
       }),
     ]));
@@ -641,7 +650,7 @@ function renderLayout() {
         h('span', {}, `Mode admin: Anda melihat panel sebagai ${store.user.full_name || store.user.username}. Perubahan profil dan password dinonaktifkan.`),
         h('button', { class: 'btn sm', onclick: exitImpersonation }, 'Kembali ke admin')) : null,
       h('header', { class: 'topbar' },
-        h('div', {}, h('h1', {}, h('span', { class: 'page-ico', 'aria-hidden': 'true' }, icon(section.id)), (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
+        h('div', {}, h('h1', {}, iconChip(section.id, 'solid page-ico'), (!isAdmin() && section.clabel) || section.label), h('p', { class: 'muted' }, section.desc)),
         tenantBox),
       content));
 
@@ -923,7 +932,7 @@ async function renderDashboard() {
   ]);
 
   const stat = (label, value, pct, note, ico) => h('div', { class: 'card stat-card' },
-    ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, icon(ico)) : null,
+    ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, iconChip(ico)) : null,
     h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value),
     pct === null ? null : (() => { const s = h('span'); s.style.width = `${Math.min(100, Math.max(0, pct))}%`; return h('div', { class: 'bar' }, s); })(),
     h('div', { class: 'small muted' }, note));
@@ -988,7 +997,7 @@ const hint = (...children) => h('div', { class: 'info hint' }, ...children);
 
 const copyText = (text) => navigator.clipboard?.writeText(text).then(() => toast('Disalin'), () => toast('Tidak bisa menyalin', 'fail'));
 const statCard = (label, value, note, onclick, ico) => h(onclick ? 'button' : 'div', { class: `card stat stat-card${onclick ? ' clickable' : ''}`, onclick },
-  ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, icon(ico)) : null,
+  ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, iconChip(ico)) : null,
   h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value), h('div', { class: 'small muted' }, note));
 
 async function renderClientHome() {
