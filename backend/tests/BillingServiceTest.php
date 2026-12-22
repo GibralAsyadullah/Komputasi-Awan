@@ -657,4 +657,69 @@ final class BillingServiceTest extends TestCase
         $this->expectException(HttpException::class);
         $this->billing->reduceAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 1);   // harus lebih kecil dari sekarang
     }
+
+    public function testDomainAndDiskAddonsRaiseTheirOwnLimitsWithStep(): void
+    {
+        $t = $this->starter();
+        $id = (int) $t['id'];
+        $base = $this->tenants->find($id);
+        self::assertSame([1, 1024], [(int) $base['max_domains'], (int) $base['disk_mb']]);
+
+        $d = $this->billing->buyAddon($this->user(), $this->tenants->find($id), 'domain', 2);
+        self::assertSame(10000, $d['amount']);
+        $this->pay($d['id']);
+        $this->billing->confirm(1, $d['id'], null);
+
+        $k = $this->billing->buyAddon($this->user(), $this->tenants->find($id), 'disk', 3);
+        self::assertSame(9000, $k['amount'], '3 GB × 3.000 × 30/30 hari');
+        $this->pay($k['id']);
+        $this->billing->confirm(1, $k['id'], null);
+
+        $after = $this->tenants->find($id);
+        self::assertSame([3, 1024 + 3 * 1024, 2], [(int) $after['max_domains'], (int) $after['disk_mb'], (int) $after['max_databases']], 'database tidak ikut berubah');
+        $items = array_column($this->billing->addonOptions($after)['items'], null, 'kind');
+        self::assertSame([3, 4, null], [$items['domain']['limit'], $items['disk']['limit'], $items['disk']['used']], 'disk dilaporkan dalam GB, tanpa angka terpakai');
+
+        // Ganti paket: bisnis (3 domain, 5120 MB) + topping 2 domain dan 3 GB tetap ada.
+        $up = $this->billing->upgrade($this->user(), $this->tenants->find($id), 'bisnis');
+        $this->pay($up['id']);
+        $this->billing->confirm(1, $up['id'], null);
+        $biz = $this->tenants->find($id);
+        self::assertSame([5, 5120 + 3072], [(int) $biz['max_domains'], (int) $biz['disk_mb']]);
+
+        // Perpanjangan memuat semua topping aktif.
+        $renew = $this->billing->renew($this->user(), $biz, 1);
+        self::assertSame(45000 + 2 * 5000 + 3 * 3000, $renew['amount']);
+        self::assertStringContainsString('2 domain tambahan', $renew['description']);
+        self::assertStringContainsString('3 GB disk tambahan', $renew['description']);
+    }
+
+    public function testReduceDomainGuardedByUsageButDiskIsNot(): void
+    {
+        $t = $this->starter();
+        $id = (int) $t['id'];
+        $this->pdo->exec("UPDATE tenants SET addon_domains = 2, max_domains = 3, addon_disk_gb = 2, disk_mb = 3072 WHERE id = $id");
+        foreach (['a.cat-server.my.id', 'b.cat-server.my.id', 'c.cat-server.my.id'] as $n) {
+            $this->pdo->exec("INSERT INTO domains (tenant_id, name, document_root) VALUES ($id, '$n', '')");
+        }
+        try {
+            $this->billing->reduceAddon($this->user(), $this->tenants->find($id), 'domain', 0);
+            self::fail('3 domain terpakai, batas baru 1');
+        } catch (HttpException $e) {
+            self::assertSame('ADDON_IN_USE', $e->errorCode);
+        }
+        $opts = $this->billing->reduceAddon($this->user(), $this->tenants->find($id), 'disk', 0);
+        self::assertSame(1, (int) array_column($opts['items'], 'limit', 'kind')['disk'], 'disk kembali 1 GB');
+        self::assertSame(1024, (int) $this->tenants->find($id)['disk_mb']);
+    }
+
+    public function testAddonOptionsExposeOpenInvoice(): void
+    {
+        $t = $this->starter();
+        $id = (int) $t['id'];
+        self::assertNull($this->billing->addonOptions($this->tenants->find($id))['open_invoice']);
+        $inv = $this->billing->buyAddon($this->user(), $this->tenants->find($id), 'domain', 1);
+        $open = $this->billing->addonOptions($this->tenants->find($id))['open_invoice'];
+        self::assertSame([$inv['id'], $inv['number'], 5000], [$open['id'], $open['number'], $open['amount']]);
+    }
 }

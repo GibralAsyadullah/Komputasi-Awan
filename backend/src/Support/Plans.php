@@ -25,14 +25,21 @@ final class Plans
      * Topping (add-on) berbayar, ditagih per bulan per unit dan mengikuti masa aktif layanan.
      * Nama kolom berasal dari konstanta ini (bukan input pengguna), jadi aman dipakai di SQL.
      *
-     * @var array<string, array{label: string, unit: string, price_month: int, max_qty: int, column: string, limit: string, table: string}>
+     * `limit` = kolom batas di tenants (sama dengan kunci di paket); `step` = tambahan batas per 1 unit topping
+     * (disk: 1 GB = 1024 MB); `table` = tabel pemakaian untuk mencegah pengurangan di bawah yang terpakai (null = tidak ada).
+     *
+     * @var array<string, array{label: string, unit: string, price_month: int, max_qty: int, column: string, limit: string, step: int, table: ?string}>
      */
     public const ADDONS = [
         'database' => ['label' => 'Database tambahan', 'unit' => 'database', 'price_month' => 5000, 'max_qty' => 10,
-            'column' => 'addon_databases', 'limit' => 'max_databases', 'table' => 'tenant_databases'],
+            'column' => 'addon_databases', 'limit' => 'max_databases', 'step' => 1, 'table' => 'tenant_databases'],
+        'domain' => ['label' => 'Domain tambahan', 'unit' => 'domain', 'price_month' => 5000, 'max_qty' => 10,
+            'column' => 'addon_domains', 'limit' => 'max_domains', 'step' => 1, 'table' => 'domains'],
+        'disk' => ['label' => 'Disk tambahan', 'unit' => 'GB disk', 'price_month' => 3000, 'max_qty' => 10,
+            'column' => 'addon_disk_gb', 'limit' => 'disk_mb', 'step' => 1024, 'table' => null],
     ];
 
-    /** @return array{label: string, unit: string, price_month: int, max_qty: int, column: string, limit: string, table: string} */
+    /** @return array{label: string, unit: string, price_month: int, max_qty: int, column: string, limit: string, step: int, table: ?string} */
     public static function addon(mixed $kind): array
     {
         if (!is_string($kind) || !isset(self::ADDONS[$kind])) {

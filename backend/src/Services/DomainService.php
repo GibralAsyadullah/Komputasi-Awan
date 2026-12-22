@@ -88,7 +88,7 @@ final class DomainService
             throw new HttpException(409, 'DOMAIN_EXISTS', 'Domain sudah terdaftar', ['field' => 'domain']);
         }
 
-        Plans::assertBelow(TenantService::countOf($this->pdo, 'domains', $tenantId), (int) $tenant['max_domains'], 'domain');
+        Plans::assertBelow(TenantService::countOf($this->pdo, 'domains', $tenantId), (int) $tenant['max_domains'], 'domain', 'Upgrade paket atau beli topping Domain tambahan untuk menambah.');
 
         $logId = $this->logger->start($userId, $tenantId, 'domain.create', $domain);
         try {

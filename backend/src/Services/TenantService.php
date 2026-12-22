@@ -133,8 +133,12 @@ final class TenantService
         $tenant = $this->find($tenantId);
         $plan = Plans::get($planKey);
         // Batas total = batas paket + topping yang sedang aktif (topping tidak hilang saat ganti paket).
+        $limits = ['disk_mb' => $plan['disk_mb'], 'max_domains' => $plan['max_domains'], 'max_databases' => $plan['max_databases'], 'max_ftp' => $plan['max_ftp']];
+        foreach (Plans::ADDONS as $a) {
+            $limits[$a['limit']] += (int) ($tenant[$a['column']] ?? 0) * $a['step'];
+        }
         $this->pdo->prepare('UPDATE tenants SET plan = ?, disk_mb = ?, max_domains = ?, max_databases = ?, max_ftp = ? WHERE id = ?')
-            ->execute([$planKey, $plan['disk_mb'], $plan['max_domains'], $plan['max_databases'] + (int) ($tenant['addon_databases'] ?? 0), $plan['max_ftp'], $tenantId]);
+            ->execute([$planKey, $limits['disk_mb'], $limits['max_domains'], $limits['max_databases'], $limits['max_ftp'], $tenantId]);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.plan', $tenant['slug']);
         $this->logger->success($logId, "paket {$tenant['plan']} → $planKey");
         return $this->find($tenantId);
@@ -150,7 +154,7 @@ final class TenantService
             throw new HttpException(409, 'ADDON_LIMIT', "Topping {$addon['label']} maksimal {$addon['max_qty']} per layanan (sekarang $current)");
         }
         $this->pdo->prepare("UPDATE tenants SET {$addon['column']} = {$addon['column']} + ?, {$addon['limit']} = {$addon['limit']} + ? WHERE id = ?")
-            ->execute([$qty, $qty, $tenantId]);
+            ->execute([$qty, $qty * $addon['step'], $tenantId]);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.addon', $tenant['slug']);
         $this->logger->success($logId, sprintf('%s +%d (jadi %d)', $addon['label'], $qty, $current + $qty));
         return $this->find($tenantId);
@@ -170,10 +174,12 @@ final class TenantService
         if ($newQty < 0 || $newQty >= $current) {
             throw new HttpException(422, 'VALIDATION_ERROR', "Jumlah baru harus antara 0 dan " . ($current - 1), ['field' => 'quantity']);
         }
-        $newLimit = (int) $tenant[$addon['limit']] - ($current - $newQty);
-        $used = self::countOf($this->pdo, $addon['table'], $tenantId);
-        if ($used > $newLimit) {
-            throw new HttpException(409, 'ADDON_IN_USE', "Masih ada $used {$addon['unit']} terpakai, batas baru hanya $newLimit. Hapus dulu {$addon['unit']} yang tidak dipakai.");
+        $newLimit = (int) $tenant[$addon['limit']] - ($current - $newQty) * $addon['step'];
+        if ($addon['table'] !== null) {
+            $used = self::countOf($this->pdo, $addon['table'], $tenantId);
+            if ($used > $newLimit) {
+                throw new HttpException(409, 'ADDON_IN_USE', "Masih ada $used {$addon['unit']} terpakai, batas baru hanya $newLimit. Hapus dulu {$addon['unit']} yang tidak dipakai.");
+            }
         }
         $this->pdo->prepare("UPDATE tenants SET {$addon['column']} = ?, {$addon['limit']} = ? WHERE id = ?")->execute([$newQty, $newLimit, $tenantId]);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.addon', $tenant['slug']);
