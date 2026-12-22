@@ -40,9 +40,12 @@ install -o "$ACCOUNT" -g nogroup -m 640 "$SRC/index.html" "$DOCROOT/index.html"
 for f in "$SRC"/assets/*; do
   install -o "$ACCOUNT" -g nogroup -m 640 "$f" "$DOCROOT/assets/"
 done
+for f in syarat.html privasi.html robots.txt sitemap.xml; do
+  [[ -f $SRC/$f ]] && install -o "$ACCOUNT" -g nogroup -m 640 "$SRC/$f" "$DOCROOT/$f"
+done
 # Penanda versi agar browser & cache Cloudflare tidak menyajikan style.css / mascot.js lama (hanya salinan di server).
 ver=$(date +%s)
-sed -i -e "s|assets/style.css\"|assets/style.css?v=$ver\"|" -e "s|assets/mascot.js\"|assets/mascot.js?v=$ver\"|" -e "s|assets/site.js\"|assets/site.js?v=$ver\"|" -e "s|assets/theme.js\"|assets/theme.js?v=$ver\"|" "$DOCROOT/index.html"
+sed -i -e "s|assets/style.css\"|assets/style.css?v=$ver\"|" -e "s|assets/mascot.js\"|assets/mascot.js?v=$ver\"|" -e "s|assets/site.js\"|assets/site.js?v=$ver\"|" -e "s|assets/theme.js\"|assets/theme.js?v=$ver\"|" "$DOCROOT/index.html" $( [[ -f $DOCROOT/syarat.html ]] && echo "$DOCROOT/syarat.html" "$DOCROOT/privasi.html" )
 
 echo "Web Official terpasang di $DOCROOT"
 echo -n "   uji lokal: "

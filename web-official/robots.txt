@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://cat-server.my.id/sitemap.xml

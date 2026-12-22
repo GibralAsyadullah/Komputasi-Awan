@@ -43,6 +43,22 @@ scp -r cat-server:/var/backups/catpanel/latest $env:USERPROFILE\Backup-CatServer
 ```
 Simpan juga di flashdisk. Backup berisi kredensial, jadi **jangan diunggah ke tempat publik**.
 
+## Salinan otomatis di luar PC (rclone, disarankan)
+Backup di disk yang sama tidak menolong bila SSD rusak, PC hilang, atau terkena listrik. Skrip `catpanel-offsite` menyalin tiap backup harian ke penyimpanan awan lewat **rclone**, memverifikasi ukuran, dan menghapus salinan lebih tua dari 14 hari. Kalau gagal, admin dikabari lewat WhatsApp.
+
+1. Di host: `sudo apt install rclone`, lalu `sudo rclone config` (jalankan sebagai root, karena cron berjalan sebagai root).
+   - Buat remote tujuan, mis. `gdrive` (Google Drive; di host tanpa browser pilih "headless" dan ikuti `rclone authorize` dari laptop).
+   - **Buat remote kedua bertipe `crypt`** yang membungkus `gdrive:catpanel-backup` (mis. `gdrive-crypt`). Backup berisi data dan kredensial pelanggan, jadi harus terenkripsi sebelum diunggah. **Simpan password crypt di tempat aman di luar server**; tanpa itu backup tidak bisa dibuka.
+2. Buat `/etc/catpanel-backup.env` (izin 600):
+   ```bash
+   echo 'OFFSITE_REMOTE=gdrive-crypt:catpanel' | sudo tee /etc/catpanel-backup.env
+   echo 'OFFSITE_KEEP_DAYS=14' | sudo tee -a /etc/catpanel-backup.env
+   sudo chmod 600 /etc/catpanel-backup.env
+   ```
+3. Pasang ulang skrip, lalu uji sekali: `sudo bash server/host/install-backup.sh --run`. Hasilnya muncul di `rclone ls gdrive-crypt:catpanel`.
+
+Tanpa `OFFSITE_REMOTE`, langkah ini dilewati dan backup berjalan seperti biasa.
+
 ## Pemulihan
 Semua perintah di host. Ganti `FOLDER` dengan nama folder backup, mis. `2026-12-18_0230`.
 

@@ -25,6 +25,11 @@ BACKUP_USER=${BACKUP_USER:-cat-server}
 MIN_FREE_MB=${MIN_FREE_MB:-1024}
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
+# Kabari admin lewat WhatsApp (memakai gateway panel di container). Gagal kirim tidak boleh menggagalkan backup.
+notify_admin() {
+  [[ $CONTAINER == local ]] && return 0
+  timeout 30 lxc exec "$CONTAINER" -- runuser -u catpanel -- /usr/local/lsws/lsphp83/bin/php /var/www/CatPanel-app/backend/scripts/notify-admin.php "$*" >/dev/null 2>&1 || true
+}
 die() { log "GAGAL: $*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die "jalankan sebagai root (sudo catpanel-backup)"
 [[ $KEEP =~ ^[0-9]+$ && $KEEP -ge 1 ]] || die "KEEP harus angka >= 1"
@@ -47,7 +52,7 @@ free_mb=$(df --output=avail -BM "$BACKUP_ROOT" | tail -n 1 | tr -dc '0-9')
 stamp=$(date +%Y-%m-%d_%H%M)
 dir=$BACKUP_ROOT/$stamp
 mkdir "$dir" || die "folder $dir sudah ada (tunggu semenit lalu ulangi)"
-trap 'rc=$?; if [[ $rc -ne 0 ]]; then log "GAGAL (kode $rc), folder $dir dihapus"; rm -rf -- "${dir:?}"; fi' EXIT
+trap 'rc=$?; if [[ $rc -ne 0 ]]; then log "GAGAL (kode $rc), folder $dir dihapus"; rm -rf -- "${dir:?}"; notify_admin "Backup harian GAGAL (kode $rc). Periksa /var/log/catpanel-backup.log di server."; fi' EXIT
 
 log "== backup mulai → $dir"
 
@@ -107,4 +112,14 @@ fi
 
 if id "$BACKUP_USER" &>/dev/null; then chown -R "$BACKUP_USER":"$BACKUP_USER" "$BACKUP_ROOT"; fi
 trap - EXIT
+
+# 5. Salinan di luar PC (opsional, aktif bila OFFSITE_REMOTE diisi di /etc/catpanel-backup.env). Gagal = peringatan, backup lokal tetap sah.
+OFFSITE_BIN=${OFFSITE_BIN:-/usr/local/sbin/catpanel-offsite}
+if [[ -x $OFFSITE_BIN ]]; then
+  log "5/5 salinan luar PC"
+  if ! "$OFFSITE_BIN" "$dir"; then
+    log "PERINGATAN: salinan luar PC gagal (backup lokal tetap tersimpan)"
+    notify_admin "Backup lokal berhasil, tetapi SALINAN LUAR PC GAGAL. Periksa /var/log/catpanel-backup.log."
+  fi
+fi
 log "== selesai: $(cat "$dir/info.txt" | tr '\n' ' ')"

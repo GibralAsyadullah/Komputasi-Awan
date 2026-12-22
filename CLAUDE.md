@@ -129,6 +129,7 @@ Komputasi-Awan/
 │   │   ├── catpanel-vhost-remove     <user> <domain>
 │   │   ├── catpanel-ftp              add|passwd|del <ftpuser> <user> [kuota_mb] [folder]
 │   │   ├── catpanel-service          status | restart <service>
+│   │   ├── catpanel-sitelog          <user> <domain> <error|access> [baris]  (log web server, dibaca dengan hak akun)
 │   │   └── catpanel-usage            <user>
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
 ├── server/host/                 # dijalankan di UBUNTU HOST: catpanel-backup, install-backup.sh, lxd-preseed.yaml
@@ -195,7 +196,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Editor teks | `GET {t}/files/content?path=` (baca file teks ≤ 1 MB; biner → `422 NOT_TEXT`, besar → `422 FILE_TOO_LARGE`), `PUT {t}/files/content` `{path, content, version?, create?}` (simpan; `version` dari GET untuk mendeteksi perubahan di tempat lain → `409 FILE_CHANGED`; `create` membuat file baru, tidak menimpa → `409 FILE_EXISTS`); tercatat `file.edit`/`file.create` | `TenantFilesystem::readText/writeText` |
 | Ekstrak ZIP | `POST {t}/files/extract` `{path, folder?, overwrite?, strip_root?, delete_zip?}` — ekstrak `.zip` yang sudah ada di public_html (bentrok → `409 EXTRACT_CONFLICT` + `details`; ZIP dipindah ke sampah bila `delete_zip`) | `TenantFilesystem::extract`, `ZipReader` |
 | Tempat sampah | `GET {t}/trash`, `POST {t}/trash/{item}/restore`, `DELETE {t}/trash/{item}` (permanen), `DELETE {t}/trash` (kosongkan) | `TenantFilesystem`, folder `.trash` di luar public_html |
-| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}`, `GET {t}/domains/{item}/check` (cek DNS domain milik sendiri: membaca DNS publik, tanpa membuka koneksi ke domain) | `catpanel-vhost-*` (+ DNS opsional), `Support/DomainCheck` |
+| Domain | `GET/POST {t}/domains` `{domain,document_root}`, `DELETE {t}/domains/{item}`, `GET {t}/domains/{item}/log?type=error\|access&lines=` (log web server domain itu, 10–500 baris, lewat `catpanel-sitelog`), `GET {t}/domains/{item}/check` (cek DNS domain milik sendiri: membaca DNS publik, tanpa membuka koneksi ke domain) | `catpanel-vhost-*` (+ DNS opsional), `Support/DomainCheck` |
 | DNS | `GET/POST {t}/dns-records`, `DELETE {t}/dns-records/{item}` | Cloudflare API |
 | Database | `GET/POST {t}/databases` `{name}`, `POST {t}/databases/{item}/reset-password`, `DELETE …` | PDO `catpanel_admin@127.0.0.1` |
 | Service | `GET /services`, `POST /services/{name}/restart` (admin) | `catpanel-service` |
@@ -285,6 +286,7 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 20. **Chat**: pesan otomatis dipicu `ChatAuto::trigger` yang tidak pernah menggagalkan aksi utama (galat ditelan dan dicatat); isi pesan hanya teks (frontend memakai `textContent`, tidak pernah HTML); pelanggan tidak bisa membaca/menulis percakapan orang lain (id diambil dari token, `customer_id` diabaikan); admin yang "masuk sebagai" pelanggan tidak bisa mengirim dan tidak menandai pesan terbaca; pembatas 20 pesan/menit.
 21. **Notifikasi WhatsApp**: alamat API gateway dikunci di kode (bukan input pengguna), token hanya di `.env` dan tidak masuk pesan error/log, jeda per percakapan (`WA_COOLDOWN_MIN`), pelanggan hanya dikabari tanpa isi pesan, kegagalan tidak menggagalkan chat (dicatat `chat.notify`).
 22. **Masuk dengan Google**: alamat Google dikunci di kode, client secret hanya di `.env`; `state` + PKCE + `nonce` disimpan di server (sekali pakai, 10 menit); ID token divalidasi (`iss`, `aud`, `exp`, `nonce`, `email_verified`); token login tidak lewat URL (hanya kode sekali pakai 2 menit); **tidak pernah** menyambungkan akun lama otomatis lewat kesamaan email (anti pembajakan akun); hanya role `customer`; ikut batas pendaftaran 5/jam/IP. Lihat `docs/login-google.md`.
+23. **Peringatan kesehatan**: `scripts/health-check.php` (cron 5 menit) memeriksa service, DB, disk, memori; WhatsApp ke admin hanya saat status berubah (`Support/HealthCheck`, `AdminNotifier`); `catpanel-backup` mengabari bila backup/salinan luar PC gagal; `server/host/catpanel-offsite` (rclone, remote `crypt` disarankan) menyalin backup ke luar PC dan memangkas >14 hari. Web Official punya `syarat.html`, `privasi.html`, `robots.txt`, `sitemap.xml`.
 
 ---
 

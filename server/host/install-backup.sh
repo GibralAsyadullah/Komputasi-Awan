@@ -10,6 +10,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 command -v lxc >/dev/null || die "ini harus dijalankan di Ubuntu Host (perintah lxc tidak ada). Di container, keluar dulu dengan: exit"
 
 install -m 755 "$SRC/catpanel-backup" /usr/local/sbin/catpanel-backup
+install -m 755 "$SRC/catpanel-offsite" /usr/local/sbin/catpanel-offsite
 cat > /etc/cron.d/catpanel-backup <<'CRON'
 # Backup harian CatPanel (database + file pelanggan + konfigurasi), simpan 7 hari. Log: /var/log/catpanel-backup.log
 30 2 * * * root /usr/local/sbin/catpanel-backup >> /var/log/catpanel-backup.log 2>&1

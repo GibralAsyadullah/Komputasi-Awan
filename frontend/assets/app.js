@@ -645,6 +645,7 @@ function renderRegister(params) {
   h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
   passwordField('password', 'new-password'),
   h('p', { class: 'small muted' }, 'Password minimal 8 karakter.'),
+  h('p', { class: 'small muted' }, 'Dengan mendaftar, Anda menyetujui ', h('a', { href: `https://${baseDomain()}/syarat.html`, target: '_blank', rel: 'noopener' }, 'Syarat Layanan'), ' dan ', h('a', { href: `https://${baseDomain()}/privasi.html`, target: '_blank', rel: 'noopener' }, 'Kebijakan Privasi'), '.'),
   h('button', { class: 'btn primary block', type: 'submit' }, 'Buat akun'));
   return authShell(form, h('p', { class: 'small muted center' }, 'Sudah punya akun? ', h('a', { href: '#login' }, 'Masuk')));
 }
@@ -1610,7 +1611,7 @@ async function renderHelp() {
           h('ul', { class: 'help-list' },
             h('li', {}, h('b', {}, '404 Not Found: '), 'file atau alamatnya tidak ada. Pastikan file ada di folder public_html dan namanya sama persis (huruf besar/kecil dibedakan).'),
             h('li', {}, h('b', {}, '403 Forbidden: '), 'biasanya belum ada halaman utama. Letakkan index.html atau index.php di public_html (folder tanpa index tidak ditampilkan).'),
-            h('li', {}, h('b', {}, '500 atau halaman putih: '), 'ada kesalahan di kode PHP atau file .htaccess. Coba ubah nama .htaccess sementara, atau pulihkan file lama dari Tempat sampah. Bila belum teratasi, hubungi kami lewat Chat dan sebutkan alamat serta kapan terjadinya.'),
+            h('li', {}, h('b', {}, '500 atau halaman putih: '), 'ada kesalahan di kode PHP atau file .htaccess. Buka Kelola → Domain → tombol ', h('b', {}, 'Log'), ' untuk membaca pesan error terakhir. Coba juga ubah nama .htaccess sementara, atau pulihkan file lama dari Tempat sampah. Bila belum teratasi, hubungi kami lewat Chat dan sebutkan alamat serta kapan terjadinya.'),
             h('li', {}, h('b', {}, 'Tidak bisa terhubung ke database: '), 'pakai Host 127.0.0.1, dan pastikan nama, user, serta password sama dengan di menu Database (password bisa diganti di sana).'),
             h('li', {}, h('b', {}, 'Perubahan belum tampil: '), 'tekan Ctrl+F5, karena browser dan Cloudflare menyimpan salinan sementara.'),
             h('li', {}, h('b', {}, 'Semua halaman mati: '), 'cek apakah layanan ditangguhkan karena masa aktif habis (lihat banner di Ringkasan) lalu perpanjang di menu Tagihan.'))),
@@ -2070,6 +2071,30 @@ async function renderFiles() {
 const DNS_STATE = { internal: ['ok', 'Otomatis'], live: ['ok', 'Tersambung'], ns_ok: ['info', 'Menunggu admin'], waiting: ['pend', 'Menunggu nameserver'], not_found: ['fail', 'Domain tidak ditemukan'] };
 const isOwnDomain = (name) => name !== baseDomain() && !name.endsWith(`.${baseDomain()}`);
 
+/** Catatan (log) web server untuk satu domain: error atau access, baris terakhir. */
+function showSiteLog(d, tenant) {
+  const type = h('select', { 'aria-label': 'Jenis log' }, h('option', { value: 'error' }, 'Log error'), h('option', { value: 'access' }, 'Log akses'));
+  const lines = h('select', { 'aria-label': 'Jumlah baris' }, [100, 200, 500].map((n) => h('option', { value: n, selected: n === 200 }, `${n} baris terakhir`)));
+  const box = h('pre', { class: 'codebox site-log', tabindex: '0', 'aria-label': 'Isi log' }, 'Memuat…');
+  const load = async (e) => {
+    box.textContent = 'Memuat…';
+    try {
+      const r = (await api('GET', `/tenants/${tenant.id}/domains/${d.id}/log?type=${type.value}&lines=${lines.value}`)).data;
+      box.textContent = r.content.trim() === '' ? '(kosong)' : r.content;
+      box.scrollTop = box.scrollHeight;
+    } catch (err) { box.textContent = err.message; }
+  };
+  type.addEventListener('change', load); lines.addEventListener('change', load);
+  const m = openModal(`Log ${d.name}`, h('div', { class: 'stack' },
+    h('p', { class: 'small muted' }, 'Log error berisi pesan kesalahan PHP dan web server (berguna saat muncul error 500). Log akses berisi daftar permintaan ke website.'),
+    h('div', { class: 'toolbar-inline' }, type, lines,
+      h('button', { class: 'btn sm', type: 'button', onclick: (e) => busy(e.currentTarget, load) }, 'Segarkan'),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => copyText(box.textContent) }, 'Salin')),
+    box), { wide: true });
+  load();
+  return m;
+}
+
 /** Panduan menyambungkan domain milik sendiri + pemeriksa DNS. */
 function showDomainGuide(d, tenant) {
   const close = () => bg.remove();
@@ -2145,6 +2170,7 @@ async function renderDomains() {
         d.dns_auto ? badge('auto') : h('span', { class: 'badge off' }, 'manual'), fmtDate(d.created_at),
         h('div', { class: 'actions' },
         isOwnDomain(d.name) ? h('button', { class: 'btn sm primary', onclick: () => showDomainGuide(d, currentTenant()) }, 'Sambungkan') : null,
+        h('button', { class: 'btn sm', onclick: () => showSiteLog(d, currentTenant()) }, 'Log'),
         h('button', { class: 'btn sm danger', onclick: async (e) => {
           const btn = e.currentTarget;
           if (!await confirmDialog({ title: `Hapus domain ${d.name}?`, danger: true, confirmText: 'Hapus domain',
