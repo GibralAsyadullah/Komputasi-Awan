@@ -36,6 +36,9 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Domain milik pelanggan belum tersambung | Nameserver belum ke Cloudflare kita | `docs/domain-sendiri.md` |
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
+## Topping (database tambahan)
+Pelanggan membeli sendiri di **Layanan Saya → Topping** (atau tombol di halaman Database saat batas tercapai): Rp5.000 per database per bulan, maksimal 10 tambahan per layanan. Biaya dihitung prorata untuk sisa masa aktif, jadi tagihan baru bertipe **Topping** muncul di menu Tagihan. **Batas database bertambah setelah Anda mengonfirmasi pembayaran.** Topping otomatis ikut tagihan perpanjangan (jumlahnya tertulis di deskripsi tagihan) dan masuk ke pendapatan bulanan. Pelanggan boleh mengurangi topping kapan saja selama database yang terpakai masih muat; tidak ada pengembalian dana. Harga dan batas diatur di `backend/src/Support/Plans.php` (`ADDONS`). Setelah `git pull` jalankan `install-panel.sh` agar migrasi 021 terpasang.
+
 ## Lupa password pelanggan
 Pelanggan mengatur ulang sendiri: **Lupa password?** di halaman masuk → kode 6 digit dikirim ke WhatsApp yang terdaftar di akunnya (berlaku 10 menit) → password baru. Tanpa admin. Syaratnya WhatsApp aktif dengan driver Fonnte (`WA_NOTIFY=1`, `docs/notifikasi-wa.md`); `WA_NOTIFY_CUSTOMERS` tidak perlu. Bila WhatsApp mati atau pelanggan tanpa nomor yang valid, permintaan masuk **antrean admin** (menu Pelanggan) seperti dulu. Riwayat pengiriman ada di Provisioning Logs (`auth.reset_code`, `auth.password_reset`). Kasus umum: kode tidak datang karena nomor di profil salah → admin mengatur ulang lewat tombol Reset password di Pelanggan.
 

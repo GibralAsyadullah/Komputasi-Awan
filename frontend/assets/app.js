@@ -1260,6 +1260,50 @@ async function startUpgrade(t) {
   }
 }
 
+/** Topping (database tambahan): lihat jumlah aktif, beli tambahan (ditagih prorata sisa masa aktif), atau kurangi. */
+async function startAddons(t) {
+  let info;
+  try { info = (await api('GET', `/tenants/${t.id}/addons`)).data; } catch (e) { toast(e.message, 'fail'); return; }
+  const body = h('div', { class: 'stack' });
+  let modal;
+  const render = () => {
+    const rows = info.items.map((a) => {
+      const qty = h('input', { type: 'number', min: 1, max: Math.max(1, a.can_add), value: 1, inputmode: 'numeric', 'aria-label': `Jumlah ${a.unit} tambahan`, class: 'addon-qty' });
+      const est = h('b', {});
+      const refresh = () => {
+        const n = Math.min(Math.max(1, Number(qty.value) || 1), Math.max(1, a.can_add));
+        est.textContent = info.available ? idr(Math.ceil(a.price_month * n * info.days_left / 30 / 1000) * 1000) : '—';
+      };
+      qty.addEventListener('input', refresh); refresh();
+      return h('div', { class: 'addon' },
+        h('div', { class: 'addon-head' },
+          h('div', {}, h('b', {}, a.label), h('div', { class: 'small muted' }, `${idr(a.price_month)} per ${a.unit} per bulan, mengikuti masa aktif layanan`)),
+          h('span', { class: `badge ${a.quantity ? 'ok' : 'off'}` }, a.quantity ? `+${a.quantity} aktif` : 'belum ada')),
+        h('p', { class: 'small muted' }, `Terpakai ${a.used} dari batas ${a.limit} ${a.unit} (paket + topping). Maksimal ${a.max_quantity} topping per layanan.`),
+        info.available && a.can_add > 0
+          ? h('div', { class: 'addon-buy' },
+            h('label', {}, 'Tambah', qty), h('span', { class: 'small muted' }, `${a.unit}. Biaya untuk sisa ${info.days_left} hari:`), est,
+            h('button', { class: 'btn primary', type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
+              const n = Math.min(Math.max(1, Number(qty.value) || 1), a.can_add);
+              const inv = (await api('POST', `/tenants/${t.id}/addons`, { kind: a.kind, quantity: n })).data;
+              modal.close(); store.payInvoice = inv.id; toast(`Tagihan ${inv.number} dibuat`); location.hash = 'billing';
+            }) }, 'Buat tagihan'))
+          : h('p', { class: 'small' }, info.available ? 'Jumlah topping sudah mencapai maksimal.' : info.reason),
+        a.quantity > 0 ? h('div', { class: 'actions' }, h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
+          const v = await promptDialog({ title: `Kurangi ${a.label.toLowerCase()}`, confirmText: 'Kurangi',
+            message: `Jumlah topping sekarang ${a.quantity}. Pengurangan berlaku langsung dan tidak ada pengembalian dana. Perpanjangan berikutnya ikut lebih murah.`,
+            input: { label: `Jumlah topping baru (0–${a.quantity - 1})`, type: 'number', value: String(a.quantity - 1) } });
+          if (v === null) return;
+          busy(e.currentTarget, async () => { info = (await api('PATCH', `/tenants/${t.id}/addons/${a.kind}`, { quantity: Number(v) })).data; toast('Topping dikurangi'); render(); refresh(); });
+        } }, 'Kurangi topping')) : null);
+    });
+    body.replaceChildren(...rows,
+      h('p', { class: 'small muted' }, 'Topping ditagih sekali untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi admin.'));
+  };
+  render();
+  modal = openModal(`Topping · ${t.slug}`, body);
+}
+
 function serviceCard(t) {
   const detail = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
   const canUpgrade = t.status === 'active' && t.expires_at && store.plans.some((p) => p.price_month > (store.plans.find((x) => x.key === t.plan)?.price_month ?? 0) && p.key !== 'utama');
@@ -1276,6 +1320,7 @@ function serviceCard(t) {
       h('button', { class: 'btn primary', onclick: () => { store.tenantId = t.id; saveSession(); location.hash = 'files'; } }, 'Kelola'),
       t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startRenew(t) }, 'Perpanjang') : null,
       canUpgrade ? h('button', { class: 'btn', onclick: () => startUpgrade(t) }, 'Upgrade paket') : null,
+      t.status === 'active' && t.expires_at && t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startAddons(t) }, t.addon_databases ? `Topping (+${t.addon_databases})` : 'Topping') : null,
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: () => renameService(t) }, 'Ubah nama'),
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: async (e) => {
         const btn = e.currentTarget;
@@ -1525,7 +1570,7 @@ async function renderBillingAdmin() {
   const confirmPay = (i) => async (e) => {
     const btn = e.currentTarget;
     if (!await confirmDialog({ title: `Konfirmasi pembayaran ${i.number}?`, confirmText: 'Konfirmasi lunas',
-      message: `${idr(i.amount)} dari ${i.customer_name}. ${i.kind === 'new' ? 'Akun hosting dibuat dan subdomain diaktifkan otomatis.' : 'Masa aktif layanan diperpanjang dan layanan diaktifkan kembali.'}` })) return;
+      message: `${idr(i.amount)} dari ${i.customer_name}. ${{ new: 'Akun hosting dibuat dan subdomain diaktifkan otomatis.', upgrade: 'Paket layanan dinaikkan sesuai tagihan.', addon: 'Topping langsung aktif: batas layanan bertambah.' }[i.kind] ?? 'Masa aktif layanan diperpanjang dan layanan diaktifkan kembali.'}` })) return;
     busy(btn, async () => {
       const r = (await api('POST', `/invoices/${i.id}/confirm`, {})).data;
       const rows = [['Pelanggan', r.customer_name], ['Layanan', r.description]];
@@ -1535,7 +1580,7 @@ async function renderBillingAdmin() {
         r.website_note ? h('div', { class: 'alert' }, r.website_note) : null,
         h('p', { class: 'small muted' }, r.kind === 'new'
           ? 'Beri tahu pelanggan lewat WhatsApp bahwa layanan sudah aktif. Mereka membuat password Web Terminal sendiri di menu Layanan Saya.'
-          : 'Layanan pelanggan sudah aktif kembali.'),
+          : r.kind === 'addon' ? 'Topping sudah aktif: batas database layanan pelanggan bertambah.' : 'Layanan pelanggan sudah aktif kembali.'),
         h('div', { class: 'actions end' }, r.customer_phone ? h('a', { class: 'btn', href: waLink(r.customer_phone), target: '_blank', rel: 'noopener' }, 'Kabari via WhatsApp') : null)));
       refresh();
     });
@@ -1711,6 +1756,8 @@ async function renderHelp() {
           h('p', {}, 'Setelah jatuh tempo ada masa tenggang 3 hari. Lewat itu layanan ', badge('suspended'), ' (website tidak bisa dibuka) tetapi ', h('b', {}, 'data tetap aman'), ' dan aktif kembali setelah pembayaran dikonfirmasi.')),
         topic('Bagaimana upgrade paket?',
           h('p', {}, 'Layanan Saya → Upgrade paket. Biaya hanya selisih harga untuk sisa masa aktif. Paket baru aktif setelah pembayaran dikonfirmasi; masa aktif tidak berubah.')),
+        topic('Database penuh, bagaimana menambah tanpa pindah paket?',
+          h('p', {}, 'Layanan Saya → Topping (atau tombol Tambah topping di halaman Database saat batas tercapai). Pilih jumlah database tambahan: Rp5.000 per database per bulan, dihitung untuk sisa masa aktif lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi. Topping bisa dikurangi kapan saja selama database yang terpakai masih muat, tanpa pengembalian dana.')),
         topic('File terhapus tidak sengaja, bisakah dipulihkan?',
           h('p', {}, 'Bisa. Files → Tempat sampah → Pulihkan. File disimpan di sana 30 hari sebelum dihapus permanen.')),
         topic('Saya lupa password.',
@@ -2322,7 +2369,10 @@ async function renderDatabases() {
   h('label', {}, 'Password (opsional)', h('input', { name: 'password', type: 'password', minlength: 8, maxlength: 72, autocomplete: 'new-password', placeholder: 'kosong = dibuat acak' })),
   h('button', { class: 'btn primary', type: 'submit' }, 'Buat database'));
 
+  const full = !isAdmin() && t && t.status === 'active' && t.plan !== 'utama' && t.expires_at && list.length >= (t.max_databases ?? Infinity);
   return h('div', { class: 'stack' },
+    full ? banner('info', `Batas database tercapai (${list.length} dari ${t.max_databases}). Butuh lebih banyak? Tambah topping database, mulai ${idr(5000)} per database per bulan.`,
+      { label: 'Tambah topping', onclick: () => startAddons(t) }) : null,
     h('section', { class: 'card' }, form,
       h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1. Password boleh Anda pilih sendiri (min. 8 karakter) atau dibuat acak; password tidak bisa dilihat lagi setelah dibuat, tapi bisa diganti kapan saja lewat Reset password. Dibatasi 15 koneksi & 5000 query/jam.`),
       h('details', { class: 'inline-help' }, h('summary', {}, 'Contoh menyambungkan dari PHP'),

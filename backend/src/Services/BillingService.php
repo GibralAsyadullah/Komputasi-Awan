@@ -81,8 +81,68 @@ final class BillingService
         $this->assertOpenLimit((int) $user['id']);
         $plan = Plans::get($tenant['plan']);
         return $this->createInvoice((int) $user['id'], null, (int) $tenant['id'], 'renewal', $tenant['plan'], $months,
-            Plans::amount($tenant['plan'], $months),
-            sprintf('Perpanjangan %s · %s · %d bulan', $plan['label'], $tenant['slug'], $months));
+            Plans::amount($tenant['plan'], $months) + Plans::addonsAmount($tenant, $months),
+            sprintf('Perpanjangan %s%s · %s · %d bulan', $plan['label'], Plans::addonsLabel($tenant), $tenant['slug'], $months));
+    }
+
+    /**
+     * Topping yang tersedia untuk layanan beserta harga prorata sisa masa aktif.
+     * Topping hanya untuk layanan aktif, berlangganan, dan bukan akun utama (sama seperti upgrade).
+     *
+     * @return array{available: bool, reason: ?string, days_left: ?int, expires_at: ?string, items: list<array<string, mixed>>}
+     */
+    public function addonOptions(array $tenant): array
+    {
+        $left = $tenant['expires_at'] === null ? null
+            : (int) (new \DateTimeImmutable('today'))->diff(new \DateTimeImmutable((string) $tenant['expires_at']))->format('%r%a');
+        $reason = match (true) {
+            $tenant['status'] !== 'active' => 'Layanan harus aktif',
+            !in_array($tenant['plan'], Plans::ORDERABLE, true) || $left === null => 'Akun ini tidak berlangganan sehingga tidak memakai topping',
+            $left < 1 => 'Masa aktif habis hari ini. Perpanjang dulu sebelum membeli topping.',
+            default => null,
+        };
+        $items = [];
+        foreach (Plans::ADDONS as $kind => $a) {
+            $qty = (int) $tenant[$a['column']];
+            $items[] = [
+                'kind' => $kind, 'label' => $a['label'], 'unit' => $a['unit'], 'price_month' => $a['price_month'],
+                'quantity' => $qty, 'max_quantity' => $a['max_qty'], 'can_add' => max(0, $a['max_qty'] - $qty),
+                'used' => TenantService::countOf($this->pdo, $a['table'], (int) $tenant['id']),
+                'limit' => (int) $tenant[$a['limit']],
+            ];
+        }
+        return ['available' => $reason === null, 'reason' => $reason, 'days_left' => $left, 'expires_at' => $tenant['expires_at'], 'items' => $items];
+    }
+
+    /** Kurangi topping (tanpa pengembalian dana). @return array<string, mixed> opsi topping terbaru */
+    public function reduceAddon(array $user, array $tenant, string $kind, int $newQty): array
+    {
+        return $this->addonOptions($this->tenants->reduceAddon((int) $user['id'], (int) $tenant['id'], $kind, $newQty));
+    }
+
+    /** @return array<string, mixed> invoice topping; batas bertambah setelah admin mengonfirmasi pembayaran */
+    public function buyAddon(array $user, array $tenant, string $kind, int $qty): array
+    {
+        $options = $this->addonOptions($tenant);
+        if (!$options['available']) {
+            throw new HttpException(422, 'NOT_ADDABLE', (string) $options['reason']);
+        }
+        $addon = Plans::addon($kind);
+        $current = (int) $tenant[$addon['column']];
+        if ($qty < 1 || $current + $qty > $addon['max_qty']) {
+            throw new HttpException(409, 'ADDON_LIMIT', "Topping {$addon['label']} maksimal {$addon['max_qty']} per layanan (sekarang $current)");
+        }
+        $stmt = $this->pdo->prepare("SELECT 1 FROM invoices WHERE tenant_id = ? AND kind = 'addon' AND status IN ('unpaid', 'verifying')");
+        $stmt->execute([$tenant['id']]);
+        if ($stmt->fetchColumn() !== false) {
+            throw new HttpException(409, 'INVOICE_OPEN', 'Masih ada tagihan topping yang belum selesai untuk layanan ini');
+        }
+        $this->assertOpenLimit((int) $user['id']);
+        $invoice = $this->createInvoice((int) $user['id'], null, (int) $tenant['id'], 'addon', (string) $tenant['plan'], 0,
+            Plans::addonAmount($kind, $qty, (int) $options['days_left']),
+            sprintf('Topping %d %s tambahan · %s · sisa %d hari', $qty, $addon['unit'], $tenant['slug'], $options['days_left']));
+        $this->pdo->prepare('UPDATE invoices SET addon_kind = ?, addon_qty = ? WHERE id = ?')->execute([$kind, $qty, $invoice['id']]);
+        return $this->invoice((int) $invoice['id']);
     }
 
     /**
@@ -316,6 +376,8 @@ final class BillingService
             $this->pdo->prepare("UPDATE orders SET status = 'approved', tenant_id = ?, handled_by = ?, handled_at = ? WHERE id = ?")
                 ->execute([$tenantId, $adminId, date('Y-m-d H:i:s'), $order['id']]);
             [$result['website'], $result['website_note']] = $this->createSubdomain($adminId, $tenantId, $order['slug']);
+        } elseif ($row['kind'] === 'addon') {
+            $this->tenants->applyAddon($adminId, (int) $tenantId, (string) $row['addon_kind'], (int) $row['addon_qty']);
         } elseif ($row['kind'] === 'upgrade') {
             $current = $this->tenants->find((int) $tenantId);
             if ($current['plan'] !== $row['plan']) {
@@ -374,7 +436,7 @@ final class BillingService
         $buckets = [];
         for ($i = 0; $i < $months; $i++) {
             $key = $first->modify("+$i months")->format('Y-m');
-            $buckets[$key] = ['month' => $key, 'paid_count' => 0, 'total' => 0, 'new' => 0, 'renewal' => 0, 'upgrade' => 0];
+            $buckets[$key] = ['month' => $key, 'paid_count' => 0, 'total' => 0, 'new' => 0, 'renewal' => 0, 'upgrade' => 0, 'addon' => 0];
         }
         $stmt = $this->pdo->prepare("SELECT paid_at, amount, kind FROM invoices WHERE status = 'paid' AND paid_at >= ?");
         $stmt->execute([$first->format('Y-m-d 00:00:00')]);
@@ -385,7 +447,7 @@ final class BillingService
             }
             $buckets[$key]['paid_count']++;
             $buckets[$key]['total'] += (int) $row['amount'];
-            $buckets[$key][in_array($row['kind'], ['renewal', 'upgrade'], true) ? $row['kind'] : 'new'] += (int) $row['amount'];
+            $buckets[$key][in_array($row['kind'], ['renewal', 'upgrade', 'addon'], true) ? $row['kind'] : 'new'] += (int) $row['amount'];
         }
         $list = array_values($buckets);
         $all = $this->pdo->query("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE status = 'paid'")->fetch(PDO::FETCH_NUM);
@@ -429,7 +491,7 @@ final class BillingService
         foreach ($stmt->fetchAll() as $r) {
             fputcsv($out, array_map($safe, [
                 $r['number'], $r['created_at'], $r['customer_name'] ?? '', $r['customer_username'], $r['customer_email'] ?? '', $r['customer_phone'] ?? '',
-                $r['description'], ['renewal' => 'Perpanjangan', 'upgrade' => 'Upgrade'][$r['kind']] ?? 'Baru', $r['plan'], $r['period_months'],
+                $r['description'], ['renewal' => 'Perpanjangan', 'upgrade' => 'Upgrade', 'addon' => 'Topping'][$r['kind']] ?? 'Baru', $r['plan'], $r['period_months'],
                 $r['amount'], $labels[$r['status']] ?? $r['status'], $r['due_date'] ?? '', $r['paid_at'] ?? '', $r['payment_method'] ?? '', $r['payer_name'] ?? '',
             ]), ',', '"', '');
         }
@@ -450,7 +512,7 @@ final class BillingService
     {
         $today = new \DateTimeImmutable('today');
         $stmt = $this->pdo->prepare(
-            "SELECT id, name, slug, plan, owner_id, expires_at FROM tenants
+            "SELECT id, name, slug, plan, owner_id, expires_at, addon_databases FROM tenants
               WHERE owner_id IS NOT NULL AND expires_at IS NOT NULL AND status IN ('active', 'suspended')
                 AND plan IN ('" . implode("','", Plans::ORDERABLE) . "') AND expires_at <= ?"
         );
@@ -469,14 +531,14 @@ final class BillingService
             }
             $plan = Plans::get($t['plan']);
             $due = max($expires, $today)->format('Y-m-d');
-            $invoice = $this->createInvoice((int) $t['owner_id'], null, (int) $t['id'], 'renewal', $t['plan'], 1,
-                Plans::amount($t['plan'], 1),
-                sprintf('Perpanjangan bulanan %s · %s · 1 bulan (otomatis)', $plan['label'], $t['slug']), $due);
+            $monthly = Plans::amount($t['plan'], 1) + Plans::addonsAmount($t, 1);
+            $invoice = $this->createInvoice((int) $t['owner_id'], null, (int) $t['id'], 'renewal', $t['plan'], 1, $monthly,
+                sprintf('Perpanjangan bulanan %s%s · %s · 1 bulan (otomatis)', $plan['label'], Plans::addonsLabel($t), $t['slug']), $due);
             $logId = $this->logger->start(null, (int) $t['id'], 'invoice.auto', (string) $invoice['number']);
             $this->logger->success($logId, 'tagihan perpanjangan otomatis, jatuh tempo ' . $due);
             (new ChatAuto($this->pdo))->trigger('renewal_invoice', (int) $t['owner_id'], [
                 'layanan' => (string) $t['name'], 'invoice' => (string) $invoice['number'],
-                'jumlah' => ChatAuto::idr(Plans::amount($t['plan'], 1)), 'tanggal' => ChatAuto::day((string) $t['expires_at']),
+                'jumlah' => ChatAuto::idr($monthly), 'tanggal' => ChatAuto::day((string) $t['expires_at']),
             ]);
             $created[] = (string) $invoice['number'];
         }
@@ -499,7 +561,7 @@ final class BillingService
             $open[(int) $inv['tenant_id']] = $inv;
         }
         $rows = $this->pdo->query(
-            "SELECT t.id, t.name, t.slug, t.plan, t.status, t.internal, t.expires_at, t.created_at,
+            "SELECT t.id, t.name, t.slug, t.plan, t.status, t.internal, t.expires_at, t.created_at, t.addon_databases,
                     COALESCE(u.full_name, u.username) AS owner_name, u.phone AS owner_phone
                FROM tenants t LEFT JOIN users u ON u.id = t.owner_id
               WHERE t.status IN ('active', 'suspended') ORDER BY t.expires_at IS NULL, t.expires_at, t.id"
@@ -516,7 +578,7 @@ final class BillingService
                 $left <= $remindDays => 'expiring',
                 default => 'active',
             };
-            $price = Plans::ALL[$t['plan']]['price_month'] ?? 0;
+            $price = (Plans::ALL[$t['plan']]['price_month'] ?? 0) + Plans::addonsAmount($t, 1);
             // Akun internal/demo (termasuk paket utama) tampil di daftar tetapi tidak dihitung sebagai langganan/pendapatan pelanggan.
             $internal = (int) $t['internal'] === 1 || $t['plan'] === 'utama';
             if ($internal) {
@@ -553,7 +615,7 @@ final class BillingService
 
     // ------------------------------------------------------------------ internal
 
-    private const SELECT = "SELECT i.id, i.number, i.user_id, i.order_id, i.tenant_id, i.kind, i.description, i.plan, i.period_months, i.amount,
+    private const SELECT = "SELECT i.id, i.number, i.user_id, i.order_id, i.tenant_id, i.kind, i.description, i.plan, i.period_months, i.addon_kind, i.addon_qty, i.amount,
             i.status, i.due_date, i.payer_name, i.payment_method, i.payment_note, i.proof_file, i.admin_note, i.paid_at, i.created_at,
             u.username AS customer_username, u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
             t.slug AS tenant_slug
@@ -569,7 +631,7 @@ final class BillingService
         foreach (['id', 'user_id', 'amount', 'period_months'] as $key) {
             $row[$key] = (int) $row[$key];
         }
-        foreach (['order_id', 'tenant_id'] as $key) {
+        foreach (['order_id', 'tenant_id', 'addon_qty'] as $key) {
             $row[$key] = $row[$key] !== null ? (int) $row[$key] : null;
         }
         return $row;

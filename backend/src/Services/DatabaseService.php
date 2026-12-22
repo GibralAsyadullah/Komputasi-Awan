@@ -57,7 +57,7 @@ final class DatabaseService
         if (strlen($dbUser) > 32) {
             throw new HttpException(422, 'VALIDATION_ERROR', "Nama terlalu panjang: '$dbUser' melebihi 32 karakter", ['field' => 'name']);
         }
-        Plans::assertBelow(TenantService::countOf($this->pdo, 'tenant_databases', (int) $tenant['id']), (int) $tenant['max_databases'], 'database');
+        Plans::assertBelow(TenantService::countOf($this->pdo, 'tenant_databases', (int) $tenant['id']), (int) $tenant['max_databases'], 'database', 'Upgrade paket atau beli topping Database tambahan untuk menambah.');
         $exists = $this->pdo->prepare('SELECT 1 FROM tenant_databases WHERE db_name = ? OR db_user = ?');
         $exists->execute([$dbName, $dbUser]);
         if ($exists->fetchColumn() !== false) {
