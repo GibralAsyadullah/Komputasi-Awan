@@ -10,6 +10,8 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountService;
 use App\Services\ChatAuto;
+use App\Services\PasswordResetService;
+use App\Support\ProvisioningLogger;
 use App\Support\Validator;
 
 final class AuthController
@@ -53,12 +55,28 @@ final class AuthController
     }
 
     /** GET /auth/me */
-    /** POST /auth/forgot {username} — publik. Admin menerima permintaan lalu menghubungi pelanggan lewat WhatsApp. */
+    /**
+     * POST /auth/forgot {username} — publik. Kode 6 digit dikirim ke WhatsApp terdaftar (bila aktif),
+     * kalau tidak permintaan masuk antrean admin. Respons selalu sama.
+     */
     public function forgot(Request $request): Response
     {
         $identifier = Validator::string($request->input('username'), 'username', 1, 190);
-        (new AccountService(Database::connection()))->requestPasswordReset($identifier, $request->clientIp());
-        return Response::json(['message' => 'Permintaan diterima. Jika akun ditemukan, admin akan menghubungi Anda lewat WhatsApp untuk mengatur ulang password.'], 202);
+        $pdo = Database::connection();
+        (new PasswordResetService($pdo, new ProvisioningLogger($pdo)))->request($identifier, $request->clientIp());
+        return Response::json(['message' => 'Permintaan diterima. Jika akun ditemukan, kode 6 digit dikirim ke WhatsApp yang terdaftar (atau admin akan menghubungi Anda bila WhatsApp tidak tersedia).'], 202);
+    }
+
+    /** POST /auth/reset {username, code, new_password} — publik. Kode benar → password baru, semua sesi lama dicabut. */
+    public function reset(Request $request): Response
+    {
+        $pdo = Database::connection();
+        (new PasswordResetService($pdo, new ProvisioningLogger($pdo)))->confirm(
+            Validator::string($request->input('username'), 'username', 1, 190),
+            Validator::string($request->input('code'), 'code', 1, 20),
+            AccountService::validatePassword($request->input('new_password'), 'new_password'),
+        );
+        return Response::json(['message' => 'Password berhasil diganti. Silakan masuk dengan password baru.']);
     }
 
     public function me(Request $request): Response

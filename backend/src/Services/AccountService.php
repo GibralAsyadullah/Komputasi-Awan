@@ -267,6 +267,12 @@ final class AccountService
         return self::publicUser($user);
     }
 
+    /** Dipakai alur reset mandiri setelah kode WhatsApp terbukti benar: ganti password dan cabut semua sesi. */
+    public function setPasswordAfterReset(int $userId, string $password): void
+    {
+        $this->setPassword($userId, $password, null);
+    }
+
     private function setPassword(int $userId, string $password, ?string $keepTokenHash): void
     {
         $this->pdo->prepare('UPDATE users SET password_hash = ?, password_set = 1 WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $userId]);

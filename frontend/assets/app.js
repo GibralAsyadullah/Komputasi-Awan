@@ -606,13 +606,56 @@ function renderLoginForm() {
     location.port === '5500' ? h('p', { class: 'small muted center' }, `API: ${API_BASE}`) : null);
 }
 
-/** Lupa password: permintaan dikirim ke admin (tanpa email); admin menghubungi lewat WhatsApp. */
-async function forgotPassword() {
-  const id = await promptDialog({ title: 'Lupa password', confirmText: 'Kirim permintaan',
-    message: 'Masukkan username atau email akun Anda. Admin akan menghubungi Anda lewat WhatsApp untuk mengatur ulang password.',
-    input: { label: 'Username atau email', placeholder: 'mis. budi123' } });
-  if (!id) return;
-  try { const r = await api('POST', '/auth/forgot', { username: id }); toast(r.message); } catch (e) { toast(e.message, 'fail'); }
+/** Lupa password: kode 6 digit dikirim ke WhatsApp terdaftar, lalu pelanggan mengatur password baru sendiri. */
+function forgotPassword() {
+  const body = h('div', { class: 'stack' });
+  const modal = openModal('Lupa password', body);
+
+  const stepRequest = (prefill = '') => {
+    const form = h('form', {
+      class: 'stack',
+      onsubmit: (e) => {
+        e.preventDefault();
+        const id = form.elements.username.value.trim();
+        busy(form.querySelector('button[type=submit]'), async () => {
+          await api('POST', '/auth/forgot', { username: id });
+          stepConfirm(id);
+        });
+      },
+    },
+    h('p', { class: 'small muted' }, 'Masukkan username atau email akun Anda. Kode 6 digit akan dikirim ke nomor WhatsApp yang terdaftar di akun.'),
+    h('label', {}, 'Username atau email', h('input', { name: 'username', required: true, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', value: prefill })),
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Kirim kode')));
+    body.replaceChildren(form);
+    form.elements.username.focus();
+  };
+
+  const stepConfirm = (id) => {
+    const form = h('form', {
+      class: 'stack',
+      onsubmit: (e) => {
+        e.preventDefault();
+        busy(form.querySelector('button[type=submit]'), async () => {
+          const r = await api('POST', '/auth/reset', { username: id, code: form.elements.code.value.trim(), new_password: form.elements.new_password.value });
+          modal.close(); toast(r.message);
+          const login = document.querySelector('.auth-form input[name=username]');
+          if (login) { login.value = id; document.querySelector('.auth-form input[name=password]')?.focus(); }
+        });
+      },
+    },
+    h('p', { class: 'small muted' }, 'Jika akun ditemukan, kode dikirim ke WhatsApp Anda (berlaku 10 menit). Masukkan kode itu dan password baru.'),
+    h('label', {}, 'Kode 6 digit', h('input', { name: 'code', required: true, inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, placeholder: '123456', class: 'mono' })),
+    passwordField('new_password', 'new-password', 'Password baru (min 8 karakter)'),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn link', type: 'button', onclick: () => stepRequest(id) }, 'Kirim ulang kode'),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Ganti password')),
+    h('p', { class: 'small muted' }, 'Tidak ada kode setelah beberapa menit? Nomor WhatsApp di akun mungkin salah atau layanan WhatsApp sedang bermasalah. Hubungi call center kami.'));
+    form.elements.new_password.minLength = 8;
+    body.replaceChildren(form);
+    form.elements.code.focus();
+  };
+
+  stepRequest();
 }
 
 function renderRegister(params) {
@@ -1654,7 +1697,7 @@ async function renderHelp() {
         topic('File terhapus tidak sengaja, bisakah dipulihkan?',
           h('p', {}, 'Bisa. Files → Tempat sampah → Pulihkan. File disimpan di sana 30 hari sebelum dihapus permanen.')),
         topic('Saya lupa password.',
-          h('p', {}, 'Di halaman masuk pilih "Lupa password?". Admin akan menghubungi Anda lewat WhatsApp untuk memastikan identitas, lalu memberi password sementara. Segera gantilah di menu Profil.')),
+          h('p', {}, 'Di halaman masuk pilih "Lupa password?", isi username atau email, lalu masukkan kode 6 digit yang dikirim ke WhatsApp terdaftar (berlaku 10 menit) dan buat password baru. Bila kode tidak datang, nomor WhatsApp di akun mungkin salah: hubungi call center agar admin membantu mengatur ulang.')),
         topic('Bagaimana menghentikan atau menghapus layanan?',
           h('p', {}, 'Hubungi kami lewat WhatsApp. Demi keamanan, penghapusan dilakukan admin setelah identitas Anda diverifikasi dan bersifat permanen.')))),
     h('section', { class: 'card contact' },

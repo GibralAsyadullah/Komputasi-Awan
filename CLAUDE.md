@@ -157,7 +157,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans, DomainCheck
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql, 019_chat_hide.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql, 019_chat_hide.sql, 020_password_reset_codes.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -175,7 +175,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 |-------|---------------|----------------|
 | Publik | `GET /health` (status + tautan terminal/phpMyAdmin), `GET /plans` | — |
 | Server | `GET /server` (admin) | CPU, RAM, disk, jumlah data |
-| Auth | `GET /auth/providers` (publik: tombol Google aktif?), `GET /auth/google/start` + `GET /auth/google/callback` (publik, OAuth Google + PKCE → redirect `#google=<kode sekali pakai>`), `POST /auth/google/exchange` `{code}` (publik → token), `POST /auth/google/link` (pelanggan: hubungkan akun, kembali `#profile?google=linked`), `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/forgot` (publik: antre permintaan reset ke admin, tanpa email; 5/jam/IP), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
+| Auth | `GET /auth/providers` (publik: tombol Google aktif?), `GET /auth/google/start` + `GET /auth/google/callback` (publik, OAuth Google + PKCE → redirect `#google=<kode sekali pakai>`), `POST /auth/google/exchange` `{code}` (publik → token), `POST /auth/google/link` (pelanggan: hubungkan akun, kembali `#profile?google=linked`), `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/forgot` (publik: kode 6 digit dikirim ke WhatsApp terdaftar; bila WhatsApp mati / tanpa nomor → antrean admin; respons selalu sama; 5/jam/IP), `POST /auth/reset` `{username, code, new_password}` (publik: kode benar → password baru, semua sesi dicabut), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password`, `GET {t}/usage` | password Linux (Web Terminal), `catpanel-usage` |
 | | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan), `{plan}` atau `{internal}` (admin; akun internal/demo tidak dihitung dalam pendapatan & ringkasan langganan) | `tenants` |
@@ -237,6 +237,7 @@ invoices          (id, number UNIQUE, user_id, order_id, tenant_id, kind [new|re
 chat_messages     (id, customer_id→users, sender_id [0 = pesan otomatis sistem], sender_role [admin|customer], body ≤1000, read_at NULL, notified_at NULL, hidden_customer [pelanggan membersihkan riwayat], created_at)   # chat dukungan
 chat_templates    (event PK, enabled, body ≤1000, updated_at)   # template pesan otomatis; bila belum diubah dipakai bawaan di kode
 oauth_flows       (id, kind [state|code], token_hash, verifier, nonce, mode [login|link], user_id NULL, expires_at, created_at)   # state OAuth 10 mnt / kode masuk 2 mnt, sekali pakai
+password_reset_codes (id, user_id→users, code_hash [sha256], attempts ≤5, expires_at [10 mnt], used_at, created_at)   # reset password mandiri lewat WhatsApp
 login_attempts    (id, ip, created_at)         # pembatas percobaan login gagal (10 / 15 menit / IP)
 migrations        (id, filename UNIQUE, applied_at)
 ```
@@ -280,7 +281,7 @@ Ambil `lastInsertId()` **langsung** setelah INSERT. Setiap aksi provisioning waj
 16. **Bukti pembayaran**: hanya JPG/PNG/WEBP ≤ 2 MB (dicek isi file, bukan ekstensi), disimpan dengan nama acak di
     `backend/storage/proofs/` (di luar document root), diunduh lewat endpoint ber-otorisasi.
 17. **Impersonate**: hanya admin → role `customer`, token 2 jam berpenanda `impersonated_by`, ubah profil/password diblokir (`403 IMPERSONATING`), tercatat di Provisioning Logs; sesi admin hanya disimpan di `sessionStorage`.
-18. **Lupa password**: respons selalu sama (tidak membocorkan akun terdaftar), tiap permintaan dicatat untuk pembatas 5/jam/IP; password baru hanya diberikan admin setelah memastikan identitas lewat WhatsApp.
+18. **Lupa password**: respons selalu sama (tidak membocorkan akun terdaftar) dan pengiriman WhatsApp dilakukan setelah respons (waktu tanggap sama); kode 6 digit disimpan sebagai hash, berlaku 10 menit, sekali pakai, hangus setelah 5 kali salah, maks 3 kode/jam & 8/hari per akun, 5 permintaan/jam/IP; hanya role customer (admin tidak bisa direset lewat sini); berhasil → semua sesi dicabut; kode tidak pernah masuk log. Bila WhatsApp mati atau pelanggan tanpa nomor valid → antrean admin (admin memastikan identitas lewat WhatsApp lalu memberi password sementara).
 19. Pendaftaran dibatasi 5/jam/IP, login gagal 10/15 menit/IP (IP asli dari `CF-Connecting-IP`); password 8–72 karakter;
     reset password admin mencabut semua sesi login pelanggan.
 20. **Chat**: pesan otomatis dipicu `ChatAuto::trigger` yang tidak pernah menggagalkan aksi utama (galat ditelan dan dicatat); isi pesan hanya teks (frontend memakai `textContent`, tidak pernah HTML); pelanggan tidak bisa membaca/menulis percakapan orang lain (id diambil dari token, `customer_id` diabaikan); admin yang "masuk sebagai" pelanggan tidak bisa mengirim dan tidak menandai pesan terbaca; pembatas 20 pesan/menit.
