@@ -48,6 +48,14 @@ final class DomainController
         return Response::json(['data' => $result]);
     }
 
+    /** GET /tenants/{id}/domains/{item}/log?type=error|access&lines=200 — catatan terakhir web server untuk domain ini. */
+    public function log(Request $request): Response
+    {
+        $type = (string) ($request->query['type'] ?? 'error');
+        $lines = (int) ($request->query['lines'] ?? 200);
+        return Response::json(['data' => $this->service()->siteLog($request->intParam('id'), $request->intParam('item'), $type, $lines)]);
+    }
+
     /** DELETE /tenants/{id}/domains/{item} */
     public function destroy(Request $request): Response
     {

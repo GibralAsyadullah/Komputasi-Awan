@@ -36,8 +36,16 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Domain milik pelanggan belum tersambung | Nameserver belum ke Cloudflare kita | `docs/domain-sendiri.md` |
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
+## Peringatan otomatis ke WhatsApp admin
+Cron di container memeriksa **tiap 5 menit**: 4 service stack, database panel, disk (batas 85%), dan memori (batas 92%). Pesan WhatsApp dikirim ke `WA_ADMIN_NUMBER` **hanya saat status berubah** (masalah muncul atau pulih) dan diulang tiap 6 jam bila belum selesai. Backup harian yang gagal, atau salinan luar PC yang gagal, juga dikabari. Pengaturan di `.env` (semua opsional): `HEALTH_ALERT=0` untuk mematikan, `HEALTH_DISK_PCT`, `HEALTH_MEM_PCT`, `HEALTH_REPEAT_HOURS`. Log: `/var/log/catpanel-health.log`. Syaratnya notifikasi WhatsApp sudah aktif (`docs/notifikasi-wa.md`).
+
+**Batasnya:** pemeriksa ini berjalan di dalam server, jadi **tidak bisa mengabari bila seluruh PC mati** (listrik padam, internet putus). Untuk itu pasang pemantau dari luar yang gratis, mis. UptimeRobot atau Better Stack: tambahkan monitor HTTPS untuk `https://panel.cat-server.my.id/api/v1/health` dan `https://cat-server.my.id`, lalu arahkan peringatannya ke email/HP Anda. Idealnya PC juga memakai UPS dan BIOS diatur "Restore on AC Power Loss".
+
+## Log website pelanggan
+Di panel hosting: **Domain → tombol Log** menampilkan log error atau akses terakhir (100–500 baris) untuk domain itu. Berguna saat pelanggan melapor halaman putih atau error 500. Admin dan pemilik layanan bisa membukanya.
+
 ## Backup dan pemulihan
-Backup harian berjalan di **host** (database + file, disimpan 7 hari, snapshot mingguan): `docs/backup.md`.
+Backup harian berjalan di **host** (database + file, disimpan 7 hari, snapshot mingguan) dan bisa disalin otomatis ke luar PC lewat rclone: `docs/backup.md`.
 File yang dihapus pelanggan lewat Files masuk **Tempat sampah** (30 hari) dan bisa dipulihkan sendiri oleh pelanggan.
 
 ## Keamanan singkat

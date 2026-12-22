@@ -20,6 +20,11 @@ final class DryRunDomainProvisioner implements DomainProvisioner
         return trim("[dryrun] sudo -n /usr/local/sbin/catpanel-vhost-add $slug $domain $documentRoot");
     }
 
+    public function tailLog(string $slug, string $domain, string $type, int $lines): string
+    {
+        return "[dryrun] belum ada catatan $type untuk $domain (mode dryrun tidak punya log web server)";
+    }
+
     public function removeDomain(string $slug, string $domain): string
     {
         return "[dryrun] sudo -n /usr/local/sbin/catpanel-vhost-remove $slug $domain";

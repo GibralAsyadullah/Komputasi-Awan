@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Baca catatan (log) website milik akun: error atau access, N baris terakhir.
+# Pemakaian: catpanel-sitelog <user> <domain> <error|access> [baris 10..500]
+# Aman terhadap symlink: berkas dibaca DENGAN HAK AKUN itu sendiri (runuser), jadi tidak bisa dipakai membaca
+# berkas milik pihak lain walau akun membuat symlink di folder logs-nya. Keluaran dibatasi 64 KB.
+. "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
+require_root
+user=${1:-}; domain=${2:-}; kind=${3:-}; lines=${4:-200}
+validate_user "$user"; require_account "$user"
+validate_domain "$domain"
+[[ $kind == error || $kind == access ]] || die "jenis log harus error atau access"
+validate_int "baris" "$lines" 10 500
+file=$HOME_ROOT/$user/logs/$domain.$kind.log
+[[ -f $file && ! -L $file ]] || { echo "(belum ada catatan $kind untuk $domain)"; exit 0; }
+runuser -u "$user" -- tail -n "$lines" -- "$file" 2>/dev/null | tail -c 65536

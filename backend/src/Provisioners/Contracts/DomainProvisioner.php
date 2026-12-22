@@ -11,4 +11,7 @@ interface DomainProvisioner
     public function addDomain(string $slug, string $domain, string $documentRoot): string;
 
     public function removeDomain(string $slug, string $domain): string;
+
+    /** Baris terakhir log website: $type 'error' atau 'access', $lines 10..500. */
+    public function tailLog(string $slug, string $domain, string $type, int $lines): string;
 }

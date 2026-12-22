@@ -49,6 +49,33 @@ final class DomainService
     }
 
     /**
+     * Log website (error atau access) untuk domain milik tenant.
+     *
+     * @return array{domain: string, type: string, lines: int, content: string}
+     */
+    public function siteLog(int $tenantId, int $domainId, string $type, int $lines): array
+    {
+        $domain = $this->find($tenantId, $domainId);
+        if (!in_array($type, ['error', 'access'], true)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'type harus error atau access', ['field' => 'type']);
+        }
+        $lines = max(10, min(500, $lines));
+        try {
+            $content = $this->provisioner->tailLog((string) $this->slugOf($tenantId), (string) $domain['name'], $type, $lines);
+        } catch (ProvisionException $e) {
+            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membaca log: ' . $e->getMessage());
+        }
+        return ['domain' => (string) $domain['name'], 'type' => $type, 'lines' => $lines, 'content' => $content];
+    }
+
+    private function slugOf(int $tenantId): string
+    {
+        $stmt = $this->pdo->prepare('SELECT slug FROM tenants WHERE id = ?');
+        $stmt->execute([$tenantId]);
+        return (string) $stmt->fetchColumn();
+    }
+
+    /**
      * @param array<string, mixed> $tenant
      * @return array{domain: array<string, mixed>, dns: array{status: string, message: string}}
      */

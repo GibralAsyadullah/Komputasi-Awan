@@ -97,6 +97,7 @@ $r->add('DELETE', "$t/trash", [FileController::class, 'emptyTrash'], $own);
 // Domain
 $r->add('GET', "$t/domains", [DomainController::class, 'index'], $own);
 $r->add('POST', "$t/domains", [DomainController::class, 'store'], $own);
+$r->add('GET', "$t/domains/{item}/log", [DomainController::class, 'log'], $own);
 $r->add('GET', "$t/domains/{item}/check", [DomainController::class, 'check'], $own);
 $r->add('DELETE', "$t/domains/{item}", [DomainController::class, 'destroy'], $own);
 

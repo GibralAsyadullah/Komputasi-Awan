@@ -27,4 +27,9 @@ final class LiveDomainProvisioner implements DomainProvisioner
     {
         return $this->runner->sudo('catpanel-vhost-remove', [$slug, $domain])->orFail();
     }
+
+    public function tailLog(string $slug, string $domain, string $type, int $lines): string
+    {
+        return $this->runner->sudo('catpanel-sitelog', [$slug, $domain, $type, (string) $lines])->orFail();
+    }
 }

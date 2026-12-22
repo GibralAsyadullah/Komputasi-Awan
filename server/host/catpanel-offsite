@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Salin satu folder backup harian ke penyimpanan DI LUAR PC (rclone), verifikasi, lalu pangkas salinan lama.
+# Dipanggil otomatis oleh catpanel-backup; bisa juga manual:  sudo catpanel-offsite /var/backups/catpanel/2026-12-22_0230
+#
+# Konfigurasi di /etc/catpanel-backup.env (izin 600, milik root):
+#   OFFSITE_REMOTE=gdrive-crypt:catpanel     # remote rclone + folder KHUSUS backup (kosong = fitur mati)
+#   OFFSITE_KEEP_DAYS=14                     # umur salinan luar PC yang disimpan (hari)
+# Disarankan memakai remote rclone bertipe "crypt" supaya backup (berisi data pelanggan) terenkripsi sebelum diunggah.
+# Pemangkasan hanya menyentuh folder berpola YYYY-MM-DD_HHMM di remote itu, tidak berkas lain.
+set -euo pipefail
+umask 077
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [offsite] $*"; }
+die() { log "GAGAL: $*" >&2; exit 1; }
+
+[[ -r /etc/catpanel-backup.env ]] && . /etc/catpanel-backup.env
+OFFSITE_REMOTE=${OFFSITE_REMOTE:-}
+KEEP_DAYS=${OFFSITE_KEEP_DAYS:-14}
+
+[[ -n $OFFSITE_REMOTE ]] || { log "OFFSITE_REMOTE belum diisi: salinan luar PC dilewati"; exit 0; }
+[[ $OFFSITE_REMOTE == *:* && ${OFFSITE_REMOTE#*:} != "" ]] || die "OFFSITE_REMOTE harus berbentuk remote:folder (folder khusus backup), mis. gdrive-crypt:catpanel"
+[[ $KEEP_DAYS =~ ^[0-9]+$ ]] && (( KEEP_DAYS >= 1 )) || die "OFFSITE_KEEP_DAYS harus angka >= 1"
+command -v rclone >/dev/null || die "rclone belum terpasang (sudo apt install rclone)"
+
+dir=${1:-}
+[[ -d $dir ]] || die "folder backup tidak ada: '$dir'"
+name=$(basename "$dir")
+[[ $name =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$ ]] || die "nama folder bukan backup CatPanel: '$name'"
+
+log "unggah $name → $OFFSITE_REMOTE/$name"
+rclone copy "$dir" "$OFFSITE_REMOTE/$name" --transfers 2 --retries 3 --low-level-retries 5 --stats 0
+log "verifikasi ukuran berkas"
+rclone check "$dir" "$OFFSITE_REMOTE/$name" --size-only --one-way >/dev/null 2>&1 || die "verifikasi gagal: salinan di luar PC tidak lengkap"
+
+log "pangkas salinan lebih tua dari $KEEP_DAYS hari"
+rclone delete "$OFFSITE_REMOTE" --min-age "${KEEP_DAYS}d" --include "/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9]/**" --rmdirs
+log "selesai"

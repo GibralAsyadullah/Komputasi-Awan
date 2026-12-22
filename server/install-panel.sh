@@ -56,7 +56,8 @@ catpanel ALL=(root) NOPASSWD: /usr/local/sbin/catpanel-account-create, \
   /usr/local/sbin/catpanel-account-delete, /usr/local/sbin/catpanel-account-passwd, \
   /usr/local/sbin/catpanel-account-suspend, /usr/local/sbin/catpanel-account-unsuspend, \
   /usr/local/sbin/catpanel-vhost-add, /usr/local/sbin/catpanel-vhost-remove, \
-  /usr/local/sbin/catpanel-ftp, /usr/local/sbin/catpanel-service, /usr/local/sbin/catpanel-usage
+  /usr/local/sbin/catpanel-ftp, /usr/local/sbin/catpanel-service, /usr/local/sbin/catpanel-usage, \
+  /usr/local/sbin/catpanel-sitelog
 SUDO
 chmod 440 /etc/sudoers.d/catpanel
 visudo -cf /etc/sudoers.d/catpanel >/dev/null
@@ -190,6 +191,8 @@ cat > /etc/cron.d/catpanel <<CRON
 15 2 * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/check-expiry.php >> /var/log/catpanel-expiry.log 2>&1
 # Setiap hari 02:45: isi tempat sampah file manager yang melewati masa simpan dihapus permanen.
 45 2 * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/purge-trash.php >> /var/log/catpanel-expiry.log 2>&1
+# Setiap 5 menit: periksa service, database, disk, memori; kabari admin lewat WhatsApp hanya saat status berubah (HEALTH_ALERT=0 untuk mematikan).
+*/5 * * * * root runuser -u catpanel -- $PHP_CLI $APP/backend/scripts/health-check.php >> /var/log/catpanel-health.log 2>&1
 CRON
 chmod 644 /etc/cron.d/catpanel
 systemctl enable --now cron >/dev/null 2>&1 || true
