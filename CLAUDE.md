@@ -368,4 +368,5 @@ composer install && vendor/bin/phpunit
 - Operasi root = skrip `server/sbin/catpanel-*` baru (validasi di skrip + daftar di sudoers
   pada `install-panel.sh`), bukan memperluas sudo. Di skrip root, `rm` wajib memakai `${VAR:?}`.
 - Jalankan `vendor/bin/phpunit`, `php -l`, `bash -n`, `node --check frontend/assets/app.js` sebelum selesai.
+- Desain publik (web-official dan halaman masuk/daftar panel): **"kertas & tinta"** dari warna maskot (tinta hitam, kertas krem, satu aksen merah kerah). Hindari teks gradien, emoji sebagai ikon, ikon pastel warna-warni, kartu identik yang melayang saat disentuh, dan hiasan yang berdenyut; pakai ikon garis SVG yang konsisten, judul serif sistem, dan garis tipis sebagai pemisah. Isi panel setelah login tetap memakai gaya panel (biru).
 - Jangan commit `.env`, kunci, atau kredensial.

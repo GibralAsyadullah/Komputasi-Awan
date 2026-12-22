@@ -716,3 +716,47 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .menu-list button:disabled { opacity: .45; cursor: not-allowed; }
 [data-theme="dark"] .addon-summary, [data-theme="dark"] .addon-note { --soft-bg: #16203a; }
 [data-theme="dark"] .step-btn:hover:not(:disabled), [data-theme="dark"] .menu-list button:hover:not(:disabled) { --soft-bg: #1b2a4a; }
+
+/* =====================================================================
+   Halaman masuk/daftar: "kertas & tinta" (selaras dengan web official)
+   ===================================================================== */
+.login { background: #fbf9f5; }
+.login-side { background: #121419; border-right: 1px solid #2a2f3a; }
+.login-side .brand-name { font-weight: 700; }
+.side-copy h2 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-size: 2.3rem; line-height: 1.1; letter-spacing: -.02em; max-width: 14ch; }
+.side-copy p { color: #a9aeb9; }
+.side-art::before { width: 290px; height: 290px; background: #1b1f27; border: 1px solid #2d323d; }
+.side-art::after { background: radial-gradient(closest-side, rgba(0, 0, 0, .45), transparent); }
+.side-art img { animation: none; }
+.side-copy ul.points { gap: 0; border-top: 1px solid #2a2f3a; }
+.points li { align-items: flex-start; gap: 16px; padding: 16px 0; border-radius: 0; background: none; border: 0; border-bottom: 1px solid #2a2f3a; backdrop-filter: none; }
+.points li:hover { transform: none; background: none; }
+.points li .ico { width: 26px; height: 26px; padding: 0; border-radius: 0; background: none; color: #f3efe6; stroke-width: 1.6; }
+.points li b { color: #f3efe6; }
+.points li span { color: #9ea3ae; }
+.status-chip { background: none; border: 0; padding: 0; margin-top: 26px; color: #c9ccd4; border-radius: 0; font-size: 13px; }
+.status-chip i { background: #5ad17f; animation: none; }
+.status-chip.bad { background: none; color: #ff9d8e; }
+.status-chip.bad i { background: #ff6b57; }
+.mascot-say { border-radius: 6px; box-shadow: none; border: 1px solid #16181d; }
+.login-card { border-radius: 8px; box-shadow: none; border: 1px solid #ddd6c8; background: #fffdf9; }
+.login-card .auth-form h1 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-size: 2rem; letter-spacing: -.02em; }
+.login-card input, .login-card select { border-radius: 6px; }
+.login-card .btn.primary { background: #16181d; border-color: #16181d; color: #fbf9f5; border-radius: 6px; box-shadow: none; }
+.login-card .btn.primary:hover { background: #c93a26; border-color: #c93a26; color: #fff; }
+.login-card a, .login-card .btn.link { color: #16181d; text-decoration: underline; text-decoration-color: #ddd6c8; text-underline-offset: 3px; }
+.login-card a:hover, .login-card .btn.link:hover { text-decoration-color: #c93a26; }
+.login-card .pw-toggle { color: #16181d; }
+.field-hint { display: block; margin-top: 5px; font-size: 12.5px; font-weight: 400; color: var(--muted); line-height: 1.4; }
+.auth-form .legal { margin: 2px 0 0; }
+[data-theme="dark"] .login, [data-theme="dark"] .login-main { background: #101216; }
+[data-theme="dark"] .login-card { background: #191d24; border-color: #2b303b; }
+[data-theme="dark"] .login-card .btn.primary { background: #ede9e0; border-color: #ede9e0; color: #16181d; }
+[data-theme="dark"] .login-card .btn.primary:hover { background: #ff7a63; border-color: #ff7a63; color: #1a0d0a; }
+[data-theme="dark"] .login-card a, [data-theme="dark"] .login-card .btn.link, [data-theme="dark"] .login-card .pw-toggle { color: #ede9e0; text-decoration-color: #3a3f4b; }
+[data-theme="dark"] .login-side { border-right-color: #2b303b; }
+.login-side::before, .login-side::after { display: none; }
+[data-theme="dark"] .login-side { background: #0c0e12; }
+.side-art { right: 28px; }
+.side-art img { width: 250px; }
+.side-art::before { width: 270px; height: 270px; }
