@@ -75,7 +75,8 @@ lock_ols() { exec 9>/run/catpanel-ols.lock; flock -w 30 9 || die "konfigurasi Op
 # Terapkan perubahan httpd_config.conf: cek -> restart -> pastikan jalan, jika gagal kembalikan backup.
 ols_apply() {
   local backup=$1
-  if timeout 15 "$LSWS/bin/openlitespeed" -t 2>&1 | grep -q '\[ERROR\]'; then
+  local ols_test; ols_test=$(timeout 15 "$LSWS/bin/openlitespeed" -t 2>&1 || true)   # tanpa pipa: pipefail akan menyembunyikan [ERROR]
+  if grep -q '\[ERROR\]' <<<"$ols_test"; then
     cp "$backup" "$HTTPD_CONF"; die "konfigurasi OpenLiteSpeed tidak valid, perubahan dibatalkan"
   fi
   "$LSWS/bin/lswsctrl" restart >/dev/null 2>&1 || true

@@ -83,6 +83,28 @@ fi
 "$PHP_CLI" -r 'exit(extension_loaded("zlib") ? 0 : 1);' || echo "   PERINGATAN: ekstensi zlib lsphp83 tidak aktif, fitur Ekstrak ZIP tidak akan jalan"
 [[ -d /var/www/phpmyadmin/tmp ]] && chown -R catpanel:nogroup /var/www/phpmyadmin/tmp
 
+say "4b. Batas PHP website pelanggan: unggah 64 MB, memori 256 MB (vhost yang sudah ada ikut diperbarui)"
+patched=()
+for f in "$LSWS"/conf/vhosts/*/vhconf.conf; do
+  [[ -f $f && $f != "$UI_CONF" ]] || continue
+  grep -q 'php_admin_value open_basedir' "$f" || continue     # hanya vhost pelanggan
+  grep -q 'upload_max_filesize' "$f" && continue              # sudah diperbarui
+  cp --update=none "$f" "$f.bak-limit" 2>/dev/null || true
+  sed -i '/php_admin_value open_basedir/a\  php_admin_value upload_max_filesize 64M\n  php_admin_value post_max_size 70M\n  php_admin_value memory_limit 256M\n  php_admin_value max_execution_time 60' "$f"
+  patched+=("$f")
+done
+if (( ${#patched[@]} )); then
+  ols_test=$(timeout 15 "$LSWS/bin/openlitespeed" -t 2>&1 || true)   # tanpa pipa: pipefail akan menyembunyikan [ERROR]
+  if grep -q '\[ERROR\]' <<<"$ols_test"; then
+    for f in "${patched[@]}"; do cp "$f.bak-limit" "$f"; done
+    echo "   PERINGATAN: konfigurasi OpenLiteSpeed tidak valid, perubahan batas PHP dibatalkan"
+  else
+    echo "   ${#patched[@]} vhost pelanggan diperbarui (OpenLiteSpeed di-restart di akhir)"
+  fi
+else
+  echo "   semua vhost pelanggan sudah memakai batas baru"
+fi
+
 say "5. Database panel (catpanel_core) + akun admin MariaDB"
 if [[ -f $APP/.env ]]; then
   echo "   $APP/.env sudah ada, kredensial lama dipakai"
