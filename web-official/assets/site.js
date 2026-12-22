@@ -20,6 +20,20 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  // Maskot 3D (Three.js ±600 KB + model ±1 MB) dimuat belakangan dan hanya di layar lebar, perangkat kuat, dan koneksi baik.
+  // Selain itu tetap tampil gambar statis ringan (mascot.webp), jadi halaman cepat terbuka di HP dan koneksi lambat.
+  const mascot = document.querySelector('[data-mascot]');
+  if (mascot && mascot.dataset.src) {
+    const net = navigator.connection || {};
+    const weak = net.saveData || /(^|-)2g$/.test(net.effectiveType || '') || (navigator.hardwareConcurrency || 4) <= 2 || (navigator.deviceMemory || 4) <= 2
+      || window.matchMedia('(max-width: 860px)').matches;   // HP: cukup gambar statis, hemat kuota ±1,6 MB
+    const loadMascot = () => { const s = document.createElement('script'); s.src = mascot.dataset.src; document.head.append(s); };
+    if (!weak) {
+      const start = () => ('requestIdleCallback' in window ? requestIdleCallback(loadMascot, { timeout: 2500 }) : setTimeout(loadMascot, 1200));
+      document.readyState === 'complete' ? start() : window.addEventListener('load', start, { once: true });
+    }
+  }
+
   // tema terang/gelap
   const themeBtn = document.querySelector('.theme-btn');
   if (themeBtn) themeBtn.addEventListener('click', () => {

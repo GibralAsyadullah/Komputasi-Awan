@@ -151,7 +151,7 @@ final class ChatService
     }
 
     /**
-     * Daftar percakapan untuk admin, yang terbaru di atas.
+     * Daftar percakapan untuk admin, yang terbaru di atas (satu query, tanpa N+1).
      *
      * @return list<array<string, mixed>>
      */
@@ -159,20 +159,16 @@ final class ChatService
     {
         $rows = $this->pdo->query(
             "SELECT u.id, u.username, u.full_name,
-                    (SELECT COUNT(*) FROM chat_messages m WHERE m.customer_id = u.id AND m.sender_role = 'customer' AND m.read_at IS NULL) AS unread,
-                    (SELECT MAX(m.id) FROM chat_messages m WHERE m.customer_id = u.id) AS last_id
-             FROM users u WHERE u.role = 'customer' AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.customer_id = u.id)
-             ORDER BY last_id DESC"
+                    (SELECT COUNT(*) FROM chat_messages c WHERE c.customer_id = u.id AND c.sender_role = 'customer' AND c.read_at IS NULL) AS unread,
+                    m.body AS last_body, m.sender_role AS last_from, m.created_at AS last_at
+             FROM users u
+             JOIN chat_messages m ON m.id = (SELECT MAX(x.id) FROM chat_messages x WHERE x.customer_id = u.id)
+             WHERE u.role = 'customer'
+             ORDER BY m.id DESC"
         )->fetchAll();
-        $last = $this->pdo->prepare('SELECT body, sender_role, created_at FROM chat_messages WHERE id = ?');
         foreach ($rows as &$row) {
-            $last->execute([(int) $row['last_id']]);
-            $m = $last->fetch() ?: ['body' => '', 'sender_role' => 'customer', 'created_at' => null];
             $row['unread'] = (int) $row['unread'];
-            $row['last_body'] = mb_substr((string) $m['body'], 0, 80);
-            $row['last_from'] = $m['sender_role'];
-            $row['last_at'] = $m['created_at'];
-            unset($row['last_id']);
+            $row['last_body'] = mb_substr((string) $row['last_body'], 0, 80);
         }
         unset($row);
         return $rows;
