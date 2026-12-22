@@ -166,6 +166,10 @@ details p { margin: 10px 0 0; color: var(--muted); }
 [data-theme="dark"] .mark.yes { background: #14532d; color: #bbf7d0; }
 [data-theme="dark"] .mark.no { background: #7f1d1d; color: #fecaca; }
 
+.tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .01em; vertical-align: 1px; background: #dcfce7; color: #166534; }
+.tag.soft { background: var(--soft); color: var(--blue-d); }
+[data-theme="dark"] .tag { background: #14532d; color: #bbf7d0; }
+
 /* Layar kecil (HP) */
 @media (max-width: 860px) {
   .hero-in, .g3, .foot-grid { grid-template-columns: 1fr; }

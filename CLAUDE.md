@@ -81,7 +81,7 @@ PC Server: Ubuntu Server 24.04 (Ubuntu Host)          ← diinstal langsung, men
 | 1. Container | LXD `hosting-server`: `limits.cpu 2`, `limits.memory`, kuota disk ZFS |
 | 2. User Linux | 1 akun = 1 user di grup `hostingusers`, home `chmod 750`, grup `nogroup` |
 | 3. PAM limits | `nproc 64`, `nofile 1024`, `as 768 MB`, `priority 10` (anti fork bomb) |
-| 4. PHP per akun | pool lsphp sendiri (`extUser`), maks 5 worker, `memHardLimit 512M`, `open_basedir` |
+| 4. PHP per akun | pool lsphp sendiri (`extUser`), maks 5 worker, `memHardLimit 512M`, `open_basedir`; batas PHP `memory_limit 256M`, unggah 64 MB (`post_max_size 70M`), `max_execution_time 60` di `phpIniOverride` (`install-panel.sh` langkah 4b memperbarui vhost yang sudah ada) |
 | 5. DB & FTP | user DB per akun (`MAX_USER_CONNECTIONS 15`…), FTP chroot + kuota + bandwidth |
 | + Panel | PHP panel jalan sebagai user `catpanel` (bukan `nobody`), sudo hanya ke skrip `catpanel-*`, ACL untuk file manager, `disable_functions` di vhost buatan panel |
 
