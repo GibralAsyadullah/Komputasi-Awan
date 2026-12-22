@@ -134,7 +134,7 @@ Komputasi-Awan/
 ├── server/host/                 # dijalankan di UBUNTU HOST: catpanel-backup, install-backup.sh, lxd-preseed.yaml
 ├── web-official/                # company profile + price list → public_html user1 (server/deploy-web-official.sh)
 │   ├── src/mascot.js, build-mascot.sh, assets/mascot.js (hasil build, di-commit), assets/mascot.glb (opsional) → maskot 3D Three.js, lihat docs/maskot-3d.md
-│   ├── assets/theme.js (tema terang/gelap, dimuat di <head>), site.js (menu HP, scrollspy, tab pratinjau panel, harga per periode), panel-*-light/dark.webp (tangkapan layar panel dengan data contoh, ikut tema), og.png (gambar bagikan sosial)
+│   ├── assets/theme.js (tema terang/gelap, dimuat di <head>), site.js (menu HP, scrollspy, tab pratinjau panel, harga per periode, pemuat maskot 3D yang malas: hanya layar lebar + perangkat/koneksi baik, selain itu gambar statis mascot.webp), panel-*-light/dark.webp (tangkapan layar panel dengan data contoh, ikut tema), og.png (gambar bagikan sosial)
 ├── frontend/                    # → /var/www/CatPanel (document root port 8080)
 │   ├── index.html               # satu halaman, Content-Security-Policy ketat
 │   └── assets/                  # app.css, app.js, logo.svg, mascot.webp (gambar maskot dirender dari web-official/assets/mascot.glb)
