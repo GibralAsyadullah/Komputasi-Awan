@@ -760,3 +760,15 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .side-art { right: 28px; }
 .side-art img { width: 250px; }
 .side-art::before { width: 270px; height: 270px; }
+
+/* Halaman masuk/daftar: isian dan teks selaras dengan palet tinta (bukan biru-navy panel) */
+.login-card input:focus, .login-card select:focus { outline: none; border-color: #16181d; box-shadow: 0 0 0 3px rgba(201, 58, 38, .2); }
+[data-theme="dark"] .login-card input, [data-theme="dark"] .login-card select, [data-theme="dark"] .login-card textarea { background: #0f1115; border-color: #2e3340; color: #ede9e0; }
+[data-theme="dark"] .login-card input::placeholder { color: #6f747e; }
+[data-theme="dark"] .login-card input:focus, [data-theme="dark"] .login-card select:focus { border-color: #ff7a63; box-shadow: 0 0 0 3px rgba(255, 122, 99, .22); }
+[data-theme="dark"] .login-card label, [data-theme="dark"] .login-card h1 { color: #ede9e0; }
+[data-theme="dark"] .login-card .muted, [data-theme="dark"] .login-card .small, [data-theme="dark"] .login-card .field-hint { color: #a4a8b2; }
+[data-theme="dark"] .login-card .divider, [data-theme="dark"] .login-card hr { border-color: #2e3340; }
+[data-theme="dark"] .login-card .alert { background: #2a1613; border-color: #6b2a21; color: #ffb4a8; }
+[data-theme="dark"] .login-main { background: #101216; }
+.login-card .btn:not(.primary):not(.link) { border-radius: 6px; }
