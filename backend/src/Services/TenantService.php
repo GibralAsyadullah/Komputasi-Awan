@@ -160,10 +160,19 @@ final class TenantService
         return $this->find($tenantId);
     }
 
-    public function resetPassword(int $userId, int $tenantId): array
+    /**
+     * Password Linux (login Web Terminal). $chosen = pilihan pemilik (kosong = dibuat acak dan ditampilkan sekali).
+     *
+     * @return array{slug: string, password: ?string} password null bila memakai pilihan sendiri
+     */
+    public function resetPassword(int $userId, int $tenantId, ?string $chosen = null): array
     {
         $tenant = $this->find($tenantId);
-        $password = DatabaseService::generatePassword();
+        $chosen = DatabaseService::chosenPassword($chosen);
+        if ($chosen !== null && str_contains($chosen, ':')) {
+            throw new HttpException(422, 'VALIDATION_ERROR', "Password terminal tidak boleh mengandung ':'", ['field' => 'password']);
+        }
+        $password = $chosen ?? DatabaseService::generatePassword();
         $logId = $this->logger->start($userId, $tenantId, 'tenant.reset_password', $tenant['slug']);
         try {
             $output = $this->provisioner->changePassword($tenant['slug'], $password);
@@ -171,8 +180,8 @@ final class TenantService
             $this->logger->fail($logId, $e->getMessage());
             throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
         }
-        $this->logger->success($logId, $output);
-        return ['slug' => $tenant['slug'], 'password' => $password];
+        $this->logger->success($logId, $output . ($chosen === null ? '' : ' (password pilihan pemilik)'));
+        return ['slug' => $tenant['slug'], 'password' => $chosen === null ? $password : null];
     }
 
     /** @return array<string, mixed> */

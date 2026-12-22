@@ -1265,11 +1265,14 @@ function serviceCard(t) {
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: () => renameService(t) }, 'Ubah nama'),
       h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: async (e) => {
         const btn = e.currentTarget;
-        if (!await confirmDialog({ title: 'Buat password Web Terminal?', confirmText: 'Buat password',
-          message: `Password Linux untuk ${t.slug} dibuat baru dan ditampilkan sekali. Dipakai untuk login Web Terminal.` })) return;
+        const pw = await promptDialog({ title: 'Password Web Terminal', confirmText: 'Simpan password',
+          message: `Password Linux untuk ${t.slug}, dipakai login Web Terminal. Ketik password pilihan Anda (min. 8 karakter, tanpa tanda titik dua), atau kosongkan agar dibuat acak dan ditampilkan sekali.`,
+          input: { label: 'Password (opsional)', type: 'password', minlength: 8, optional: true, placeholder: 'kosong = dibuat acak' } });
+        if (pw === null) return;
         busy(btn, async () => {
-          const r = (await api('POST', `/tenants/${t.id}/reset-password`)).data;
-          showSecret('Password Web Terminal', [['Username', r.slug], ['Password', r.password], ['Alamat', store.links.terminal || '—']]);
+          const r = (await api('POST', `/tenants/${t.id}/reset-password`, pw ? { password: pw } : {})).data;
+          if (r.password) showSecret('Password Web Terminal', [['Username', r.slug], ['Password', r.password], ['Alamat', store.links.terminal || '—']]);
+          else toast('Password Web Terminal disimpan');
         });
       } }, 'Password terminal')));
 }
@@ -1849,11 +1852,14 @@ async function renderTenants() {
   };
   const resetPw = (t) => async (e) => {
     const btn = e.currentTarget;
-    if (!await confirmDialog({ title: 'Buat password baru?', confirmText: 'Buat password baru',
-      message: `Password Linux (login Web Terminal) milik ${t.slug} diganti. Password lama tidak berlaku lagi. Login CatPanel tidak berubah.` })) return;
+    const pw = await promptDialog({ title: 'Password baru Web Terminal', confirmText: 'Simpan password',
+      message: `Password Linux (login Web Terminal) milik ${t.slug} diganti. Password lama tidak berlaku lagi. Login CatPanel tidak berubah. Kosongkan agar dibuat acak.`,
+      input: { label: 'Password (opsional)', type: 'password', minlength: 8, optional: true, placeholder: 'kosong = dibuat acak' } });
+    if (pw === null) return;
     busy(btn, async () => {
-      const r = (await api('POST', `/tenants/${t.id}/reset-password`)).data;
-      showSecret('Password Linux baru', [['Username', r.slug], ['Password', r.password]]);
+      const r = (await api('POST', `/tenants/${t.id}/reset-password`, pw ? { password: pw } : {})).data;
+      if (r.password) showSecret('Password Linux baru', [['Username', r.slug], ['Password', r.password]]);
+      else toast('Password Linux disimpan');
     });
   };
 
