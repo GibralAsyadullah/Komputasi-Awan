@@ -1273,13 +1273,31 @@ function moreMenu(label, items) {
   const list = h('div', { class: 'menu-list', role: 'menu', hidden: true }, items.filter(Boolean).map(([text, fn, opts]) =>
     h('button', { type: 'button', role: 'menuitem', disabled: opts?.disabled ?? false, onclick: (e) => { close(); fn(e); } }, text)));
   const wrap = h('div', { class: 'menu' }, btn, list);
-  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  const outside = (e) => { if (!wrap.contains(e.target) && !list.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === 'Escape') { close(); btn.focus(); } };
-  function close() { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); document.removeEventListener('keydown', onKey); }
+  // Menu dipindah ke <body> saat terbuka: induknya punya animasi transform yang membuat posisi fixed salah acuan.
+  // Menu memakai posisi fixed (dihitung dari tombol) agar tidak menambah tinggi halaman dan tidak menggeser sidebar;
+  // membuka ke atas bila ruang di bawah tidak cukup, dan tidak pernah keluar dari layar.
+  const place = () => {
+    const r = btn.getBoundingClientRect();
+    const w = list.offsetWidth; const hgt = list.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    let top = r.bottom + 6;
+    if (top + hgt > window.innerHeight - 8) top = Math.max(8, r.top - hgt - 6);
+    list.style.left = `${left}px`; list.style.top = `${top}px`;
+  };
+  function close() {
+    list.hidden = true; btn.setAttribute('aria-expanded', 'false'); wrap.append(list);
+    document.removeEventListener('click', outside); document.removeEventListener('keydown', onKey);
+    window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close);
+  }
   btn.addEventListener('click', () => {
     if (!list.hidden) { close(); return; }
-    list.hidden = false; btn.setAttribute('aria-expanded', 'true');
-    setTimeout(() => { document.addEventListener('click', outside); document.addEventListener('keydown', onKey); });
+    document.body.append(list); list.hidden = false; btn.setAttribute('aria-expanded', 'true'); place();
+    setTimeout(() => {
+      document.addEventListener('click', outside); document.addEventListener('keydown', onKey);
+      window.addEventListener('scroll', close, true); window.addEventListener('resize', close);
+    });
   });
   return wrap;
 }
