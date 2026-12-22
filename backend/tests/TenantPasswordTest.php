@@ -8,6 +8,7 @@ use App\Http\HttpException;
 use App\Provisioners\DryRun\DryRunTenantProvisioner;
 use App\Services\TenantService;
 use App\Support\ProvisioningLogger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TenantPasswordTest extends TestCase
@@ -34,7 +35,7 @@ final class TenantPasswordTest extends TestCase
         self::assertNull($this->tenants->resetPassword(1, 501, 'Terminal#2027')['password']);
     }
 
-    /** @dataProvider badPasswords */
+    #[DataProvider('badPasswords')]
     public function testInvalidChosenPasswordRejected(string $bad): void
     {
         $this->expectException(HttpException::class);
