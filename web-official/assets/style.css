@@ -146,6 +146,26 @@ details p { margin: 10px 0 0; color: var(--muted); }
 .foot-bottom { border-top: 1px solid #1e293b; padding-top: 16px; padding-bottom: 22px; }
 .foot-bottom p { margin: 0; max-width: none; font-size: .85rem; }
 
+/* ---- Topping, dukungan teknologi, tentang ---- */
+.addons-block { margin-top: 44px; }
+.addons-title { text-align: center; font-size: 1.2rem; margin: 0 0 18px; }
+.addon .addon-price { margin: 2px 0 8px; color: var(--muted); font-size: .92rem; }
+.addon .addon-price b { font-size: 1.45rem; color: var(--blue-d); letter-spacing: -.01em; margin-right: 4px; }
+.support { align-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 900px; margin-inline: auto; }
+.support h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-weight: 800; }
+.mark.yes { background: #dcfce7; color: #166534; }
+.mark.no { background: #fee2e2; color: #991b1b; }
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.checklist li { position: relative; padding-left: 26px; color: var(--muted); line-height: 1.5; }
+.checklist li b { color: var(--ink); }
+.checklist li::before { position: absolute; left: 0; top: 0; font-weight: 800; }
+.checklist.yes li::before { content: "✓"; color: #16a34a; }
+.checklist.no li::before { content: "–"; color: #dc2626; }
+.support .small-note { margin: 18px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: .9rem; color: var(--muted); }
+[data-theme="dark"] .mark.yes { background: #14532d; color: #bbf7d0; }
+[data-theme="dark"] .mark.no { background: #7f1d1d; color: #fecaca; }
+
 /* Layar kecil (HP) */
 @media (max-width: 860px) {
   .hero-in, .g3, .foot-grid { grid-template-columns: 1fr; }
@@ -300,7 +320,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px soli
   .wa { padding: 14px; }
   .browser-bar span { display: none; }
 }
-@media (max-width: 520px) { .stats, .g4 { grid-template-columns: 1fr; } .seg button { padding: 7px 11px; } }
+@media (max-width: 520px) { .g4 { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr 1fr; gap: 10px; } .stat { padding: 12px 14px; } .stat b { font-size: 1.35rem; } .seg button { padding: 7px 11px; } }
 
 /* ================= Ikon berwarna & pemolesan ================= */
 .tone-blue { --fg: #1d4ed8; --soft: #dbeafe; --g1: #60a5fa; --g2: #1d4ed8; }

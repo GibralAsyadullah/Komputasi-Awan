@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0b1220">
   <meta name="color-scheme" content="light dark">
   <link rel="canonical" href="https://cat-server.my.id/">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Cat-Server Hosting","url":"https://cat-server.my.id/","logo":"https://cat-server.my.id/assets/logo.svg","contactPoint":{"@type":"ContactPoint","telephone":"+6281285201568","contactType":"customer support","areaServed":"ID","availableLanguage":"Indonesian"}},{"@type":"Product","name":"Starter Mahasiswa","description":"Shared hosting 1 GB, 1 subdomain, 2 database MariaDB, 1 akun FTP, SSL gratis.","brand":{"@type":"Brand","name":"Cat-Server Hosting"},"offers":{"@type":"Offer","price":"20000","priceCurrency":"IDR","availability":"https://schema.org/InStock","url":"https://cat-server.my.id/#harga"}},{"@type":"Product","name":"Bisnis UMKM","description":"Shared hosting 5 GB, 3 subdomain, 5 database MariaDB, 3 akun FTP, SSL gratis.","brand":{"@type":"Brand","name":"Cat-Server Hosting"},"offers":{"@type":"Offer","price":"45000","priceCurrency":"IDR","availability":"https://schema.org/InStock","url":"https://cat-server.my.id/#harga"}}]}</script>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Cat-Server Hosting">
   <meta property="og:locale" content="id_ID">
@@ -186,7 +187,15 @@
         <a class="btn" href="https://panel.cat-server.my.id/#register?paket=bisnis">Pesan Bisnis</a>
       </article>
     </div>
-    <p class="note"><b>Topping:</b> butuh lebih banyak tanpa pindah paket? Tambah <b>database</b> (Rp5.000), <b>domain</b> (Rp5.000), atau <b>disk per GB</b> (Rp3.000), semuanya per bulan dan maksimal 10 tambahan per jenis. Dipesan sendiri di CatPanel dan ikut masa aktif layanan.</p>
+    <div class="addons-block">
+      <h3 class="addons-title">Topping: tambah kapasitas tanpa pindah paket</h3>
+      <div class="grid g3">
+        <article class="card use addon tone-violet"><span class="emoji" aria-hidden="true">🗄️</span><h3>Database</h3><p class="addon-price"><b>Rp5.000</b> per database / bulan</p><p>Database MariaDB tambahan untuk aplikasi atau website lain di akun yang sama.</p></article>
+        <article class="card use addon tone-teal"><span class="emoji" aria-hidden="true">🌐</span><h3>Domain</h3><p class="addon-price"><b>Rp5.000</b> per domain / bulan</p><p>Pasang subdomain atau domain milik sendiri tambahan untuk website berikutnya.</p></article>
+        <article class="card use addon tone-amber"><span class="emoji" aria-hidden="true">💾</span><h3>Disk</h3><p class="addon-price"><b>Rp3.000</b> per GB / bulan</p><p>Tambah kuota penyimpanan akun per 1 GB bila file dan unggahan makin banyak.</p></article>
+      </div>
+      <p class="note">Maksimal 10 tambahan per jenis. Dipesan sendiri di CatPanel, dihitung untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan.</p>
+    </div>
     <p class="note">Langganan 12 bulan cukup membayar 10 bulan. Pembayaran lewat transfer, QRIS, atau e-wallet; layanan aktif setelah pembayaran dikonfirmasi.</p>
   </div>
 </section>
@@ -219,6 +228,51 @@
       <article class="card tone-blue"><b>1</b><h3>Daftar akun</h3><p>Buat akun di Area Klien, gratis. Pilih paket Starter atau Bisnis.</p></article>
       <article class="card tone-violet"><b>2</b><h3>Pesan &amp; bayar</h3><p>Pilih lama berlangganan, bayar lewat transfer atau QRIS, lalu unggah bukti pembayaran.</p></article>
       <article class="card tone-green"><b>3</b><h3>Website online</h3><p>Setelah pembayaran dikonfirmasi, layanan aktif otomatis. Kelola website dari Area Klien.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="dukungan" class="sec alt">
+  <div class="wrap">
+    <p class="eyebrow">Teknologi</p>
+    <h2>Apa yang bisa dipasang?</h2>
+    <p class="sub">Kami jujur soal yang didukung dan yang belum, supaya Anda tidak salah memilih.</p>
+    <div class="grid g2 support">
+      <article class="card support-yes">
+        <h3><span class="mark yes" aria-hidden="true">✓</span> Bisa dipasang</h3>
+        <ul class="checklist yes">
+          <li><b>WordPress</b> dan CMS PHP lain, lewat unggah ZIP</li>
+          <li><b>Laravel</b> dan framework PHP lain (Laravel sudah kami uji bersama Filament); proyek disiapkan di komputer Anda lalu diunggah</li>
+          <li><b>PHP biasa</b> + MariaDB, PHP 8.3</li>
+          <li><b>Website statis</b>: HTML, CSS, JavaScript</li>
+          <li>Subdomain gratis dan <b>domain milik sendiri</b></li>
+          <li>Web Terminal dan phpMyAdmin untuk pengguna mahir</li>
+        </ul>
+      </article>
+      <article class="card support-no">
+        <h3><span class="mark no" aria-hidden="true">–</span> Belum tersedia</h3>
+        <ul class="checklist no">
+          <li>Aplikasi yang berjalan terus-menerus: <b>Node.js, Python, Go</b></li>
+          <li>Tugas terjadwal (<b>cron</b>) dan antrean (queue worker)</li>
+          <li><b>Email hosting</b> (kotak surat dengan domain sendiri)</li>
+          <li>Akses <b>SSH</b> penuh (yang ada: Web Terminal terbatas)</li>
+          <li>Layanan <b>GPU</b> atau komputasi berat</li>
+        </ul>
+        <p class="small-note">Butuh salah satunya? Tanyakan lewat WhatsApp, kami catat sebagai bahan pengembangan.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="tentang" class="sec">
+  <div class="wrap">
+    <p class="eyebrow">Tentang kami</p>
+    <h2>Dibangun sendiri, dijalankan dengan terbuka</h2>
+    <p class="sub">Cat-Server adalah layanan baru. Beginilah kami bekerja.</p>
+    <div class="grid g3">
+      <article class="card feature tone-blue"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5zM6 11v5c0 1.5 2.7 3 6 3s6-1.5 6-3v-5"/></svg><h3>Siapa kami</h3><p>Dibuat oleh mahasiswa UBP Karawang sebagai proyek akhir Komputasi Awan. Panel CatPanel, tagihan, dan chat bantuan ditulis sendiri, bukan memakai panel jadi.</p></article>
+      <article class="card feature tone-teal"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 13h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM7 8h.01M7 16h.01"/></svg><h3>Infrastruktur</h3><p>Berjalan di server milik tim sendiri dengan Ubuntu, container LXD, dan OpenLiteSpeed. Lalu lintas lewat Cloudflare dengan HTTPS.</p></article>
+      <article class="card feature tone-amber"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"/></svg><h3>Janji kami</h3><p>Backup harian dan disimpan 7 hari, bantuan lewat chat dan WhatsApp pada jam layanan, serta tagihan yang jelas. Ketersediaan kami usahakan sebaik mungkin, tetapi belum ada jaminan SLA formal; lihat <a href="syarat.html">Syarat Layanan</a>.</p></article>
     </div>
   </div>
 </section>
@@ -260,7 +314,7 @@
     </div>
     <div>
       <h4>Layanan</h4>
-      <a href="#layanan">Fitur</a><a href="#harga">Harga</a><a href="#teknologi">Keamanan</a><a href="#faq">FAQ</a>
+      <a href="#layanan">Fitur</a><a href="#harga">Harga</a><a href="#teknologi">Keamanan</a><a href="#dukungan">Teknologi</a><a href="#tentang">Tentang</a><a href="#faq">FAQ</a>
     </div>
     <div>
       <h4>Akun</h4>
