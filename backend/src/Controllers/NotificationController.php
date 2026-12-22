@@ -43,7 +43,7 @@ final class NotificationController
             (new WhatsApp())->send((string) Config::get('WA_ADMIN_NUMBER', ''), "✅ Tes notifikasi CatPanel\nBila pesan ini sampai, notifikasi chat ke WhatsApp sudah berfungsi.");
         } catch (\Throwable $e) {
             $logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'WA_FAILED', $e->getMessage());
+            throw new HttpException(500, 'WA_FAILED', $e->getMessage());
         }
         $logger->success($logId, 'pesan tes terkirim');
         return Response::json(['data' => ['sent' => true]]);

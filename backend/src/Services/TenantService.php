@@ -119,7 +119,7 @@ final class TenantService
         } catch (ProvisionException $e) {
             $this->setStatus($tenantId, 'failed');
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat akun di server: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membuat akun di server: ' . $e->getMessage(), ['log_id' => $logId]);
         }
 
         $this->setStatus($tenantId, 'active');
@@ -178,7 +178,7 @@ final class TenantService
             $output = $this->provisioner->changePassword($tenant['slug'], $password);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output . ($chosen === null ? '' : ' (password pilihan pemilik)'));
         return ['slug' => $tenant['slug'], 'password' => $chosen === null ? $password : null];
@@ -191,7 +191,7 @@ final class TenantService
         try {
             $usage = $this->provisioner->usage($tenant['slug']);
         } catch (ProvisionException $e) {
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membaca pemakaian: ' . $e->getMessage());
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membaca pemakaian: ' . $e->getMessage());
         }
         return $usage + [
             'disk_quota_bytes' => (int) $tenant['disk_mb'] * 1048576,
@@ -228,7 +228,7 @@ final class TenantService
             $notes[] = $this->provisioner->deleteTenant($tenant['slug']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus akun di server: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menghapus akun di server: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('DELETE FROM tenants WHERE id = ?')->execute([$tenantId]);
         $this->logger->success($logId, implode("\n", $notes));
@@ -246,7 +246,7 @@ final class TenantService
             $output = $this->provisioner->suspendTenant($tenant['slug']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menangguhkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menangguhkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->setStatus($tenantId, 'suspended');
         $this->logger->success($logId, $output);
@@ -264,7 +264,7 @@ final class TenantService
             $output = $this->provisioner->unsuspendTenant($tenant['slug']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengaktifkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal mengaktifkan akun: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->setStatus($tenantId, 'active');
         $this->logger->success($logId, $output);

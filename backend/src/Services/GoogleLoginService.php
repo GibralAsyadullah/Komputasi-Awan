@@ -65,7 +65,7 @@ final class GoogleLoginService
         try {
             $claims = ($this->google ?? new GoogleOAuth())->claimsFromCode($authCode, (string) $flow['verifier'], (string) $flow['nonce']);
         } catch (RuntimeException $e) {
-            throw new HttpException(502, 'GOOGLE_FAILED', $e->getMessage());
+            throw new HttpException(500, 'GOOGLE_FAILED', $e->getMessage());
         }
 
         return $flow['mode'] === 'link'

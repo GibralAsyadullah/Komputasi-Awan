@@ -63,7 +63,7 @@ final class FtpService
             $output = $this->provisioner->addAccount($username, $tenant['slug'], $folder, $password, (int) $tenant['disk_mb']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat akun FTP: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membuat akun FTP: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('INSERT INTO ftp_accounts (tenant_id, username, home_dir) VALUES (?, ?, ?)')
             ->execute([$tenant['id'], $username, $folder]);
@@ -87,7 +87,7 @@ final class FtpService
             $output = $this->provisioner->changePassword($account['username'], $tenant['slug'], $password);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengganti password FTP: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal mengganti password FTP: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output);
         return ['username' => $account['username']] + ($generated ? ['password' => $password] : []);
@@ -102,7 +102,7 @@ final class FtpService
             $output = $this->provisioner->deleteAccount($account['username'], $tenant['slug']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus akun FTP: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menghapus akun FTP: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('DELETE FROM ftp_accounts WHERE id = ?')->execute([$id]);
         $this->logger->success($logId, $output);
