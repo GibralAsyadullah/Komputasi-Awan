@@ -15,7 +15,7 @@ use App\Http\HttpException;
  */
 final class ZipReader
 {
-    public const MAX_ENTRIES = 10000;
+    public const MAX_ENTRIES = 40000;   // Laravel + Filament ≈ 17.000; di bawah 65.535 (batas ZIP biasa, tanpa ZIP64)
     private const CHUNK = 16384;
 
     /** @var resource */

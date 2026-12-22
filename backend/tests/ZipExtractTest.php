@@ -190,6 +190,28 @@ final class ZipExtractTest extends TestCase
         $this->fs->extract($zip, '', false);
     }
 
+    public function testAcceptsProjectSizedZipButRejectsAboveLimit(): void
+    {
+        $files = [];
+        for ($i = 0; $i < 12000; $i++) {   // di atas batas lama (10.000), mis. proyek Laravel + Filament
+            $files["vendor/p$i.php"] = '';
+        }
+        $res = $this->fs->extract($this->zip($files, [], 0), 'ok', false);
+        self::assertSame(12000, $res['files']);
+        clearstatcache();   // ZIP kedua memakai nama berkas yang sama dalam satu proses
+
+        $tooMany = [];
+        for ($i = 0; $i <= \App\Provisioners\ZipReader::MAX_ENTRIES; $i++) {
+            $tooMany["x/f$i"] = '';
+        }
+        try {
+            $this->fs->extract($this->zip($tooMany, [], 0), 'no', false);
+            self::fail('seharusnya ditolak');
+        } catch (HttpException $e) {
+            self::assertSame("ZIP_TOO_MANY", $e->errorCode, $e->getMessage());
+        }
+    }
+
     public function testRejectsTooLargeDeclaredTotal(): void
     {
         $zip = $this->zip(['besar.bin' => 'x'], [], 8, TenantFilesystem::ZIP_MAX_FILE + 1);
