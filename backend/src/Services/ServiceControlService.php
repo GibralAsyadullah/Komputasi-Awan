@@ -24,7 +24,7 @@ final class ServiceControlService
         try {
             $states = $this->provisioner->status();
         } catch (ProvisionException $e) {
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membaca status service: ' . $e->getMessage());
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membaca status service: ' . $e->getMessage());
         }
         $list = [];
         foreach (ServiceProvisioner::SERVICES as $name => $label) {
@@ -43,7 +43,7 @@ final class ServiceControlService
             $output = $this->provisioner->restart($service);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', "Gagal restart $service: " . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', "Gagal restart $service: " . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output);
         return $output;

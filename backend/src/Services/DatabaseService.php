@@ -70,7 +70,7 @@ final class DatabaseService
             $output = $this->provisioner->createDatabase($dbName, $dbUser, $password);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat database: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membuat database: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('INSERT INTO tenant_databases (tenant_id, db_name, db_user) VALUES (?, ?, ?)')
             ->execute([$tenant['id'], $dbName, $dbUser]);
@@ -90,7 +90,7 @@ final class DatabaseService
             $output = $this->provisioner->dropDatabase($db['db_name'], $db['db_user']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus database: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menghapus database: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('DELETE FROM tenant_databases WHERE id = ?')->execute([$id]);
         $this->logger->success($logId, $output);
@@ -110,7 +110,7 @@ final class DatabaseService
             $output = $this->provisioner->resetPassword($db['db_user'], $password);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal mengganti password: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->logger->success($logId, $output);
         return ['db_user' => $db['db_user'], 'password' => $chosen === null ? $password : null];

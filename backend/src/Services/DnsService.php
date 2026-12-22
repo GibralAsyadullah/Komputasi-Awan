@@ -86,7 +86,7 @@ final class DnsService
             $this->provisioner->deleteRecord((string) $record['cf_record_id']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus record DNS: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menghapus record DNS: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('DELETE FROM dns_records WHERE id = ?')->execute([$recordId]);
         $this->logger->success($logId, "record {$record['type']} {$record['name']} dihapus");
@@ -124,7 +124,7 @@ final class DnsService
             $cfId = $this->provisioner->createRecord($type, $name, $content, $ttl, $proxied, $priority);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat record DNS: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membuat record DNS: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare(
             'INSERT INTO dns_records (tenant_id, domain_id, cf_record_id, type, name, content, ttl, proxied, priority, source)

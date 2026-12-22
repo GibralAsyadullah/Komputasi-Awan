@@ -243,7 +243,10 @@ async function api(method, path, body) {
   if (!res.ok) {
     if (res.status === 401 && store.token && path !== '/auth/login') { logout(); toast('Sesi berakhir, silakan login lagi', 'fail'); }
     const err = data?.error || {};
-    throw new ApiError(res.status, err.code, err.message || `HTTP ${res.status}`, err.details);
+    const fallback = res.status >= 500
+      ? `Server tidak memberi rincian (HTTP ${res.status}). Periksa menu Provisioning Logs untuk penyebabnya, atau coba lagi sebentar lagi.`
+      : `HTTP ${res.status}`;
+    throw new ApiError(res.status, err.code, err.message || fallback, err.details);
   }
   return data;
 }

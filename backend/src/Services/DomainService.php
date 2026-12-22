@@ -63,7 +63,7 @@ final class DomainService
         try {
             $content = $this->provisioner->tailLog((string) $this->slugOf($tenantId), (string) $domain['name'], $type, $lines);
         } catch (ProvisionException $e) {
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membaca log: ' . $e->getMessage());
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membaca log: ' . $e->getMessage());
         }
         return ['domain' => (string) $domain['name'], 'type' => $type, 'lines' => $lines, 'content' => $content];
     }
@@ -95,7 +95,7 @@ final class DomainService
             $output = $this->provisioner->addDomain($tenant['slug'], $domain, $documentRoot);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal membuat domain: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal membuat domain: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('INSERT INTO domains (tenant_id, name, document_root) VALUES (?, ?, ?)')
             ->execute([$tenantId, $domain, $documentRoot]);
@@ -137,7 +137,7 @@ final class DomainService
             $output = $this->provisioner->removeDomain($tenant['slug'], $domain['name']);
         } catch (ProvisionException $e) {
             $this->logger->fail($logId, $e->getMessage());
-            throw new HttpException(502, 'PROVISION_FAILED', 'Gagal menghapus domain: ' . $e->getMessage(), ['log_id' => $logId]);
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal menghapus domain: ' . $e->getMessage(), ['log_id' => $logId]);
         }
         $this->pdo->prepare('DELETE FROM domains WHERE id = ?')->execute([$domainId]);
         $this->logger->success($logId, trim("$output\n$dnsCount record DNS otomatis dihapus"));

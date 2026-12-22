@@ -204,7 +204,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Logs | `GET /logs?tenant_id=&action=&status=&page=&per_page=` | `provisioning_logs` |
 
 Password akun/DB/FTP yang dibuat acak hanya muncul **sekali** di respons. Batas paket
-terlampaui → `409 PLAN_LIMIT`. Layanan ditangguhkan: hanya `GET` dan `renew` → `403 TENANT_SUSPENDED`. Format error: `{ "error": { "code", "message", "details"? } }`.
+terlampaui → `409 PLAN_LIMIT`. Layanan ditangguhkan: hanya `GET` dan `renew` → `403 TENANT_SUSPENDED`. Format error: `{ "error": { "code", "message", "details"? } }`. Kegagalan provisioning/gateway memakai status **500**, bukan 502/504: Cloudflare mengganti 502/504 dari server asal dengan halaman errornya sendiri sehingga pesan JSON hilang.
 
 ### Paket (`Support/Plans.php`, sesuai price list Web Official)
 
