@@ -57,6 +57,31 @@ final class BillingController
         return Response::json(['data' => $this->service()->upgrade($request->user, $tenant, $plan)], 201);
     }
 
+    /** GET /tenants/{id}/addons — topping yang tersedia, jumlah aktif, dan batas. */
+    public function addons(Request $request): Response
+    {
+        $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
+        return Response::json(['data' => $this->service()->addonOptions($tenant)]);
+    }
+
+    /** POST /tenants/{id}/addons {kind, quantity} → invoice topping (quantity = jumlah yang DITAMBAH). */
+    public function buyAddon(Request $request): Response
+    {
+        $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
+        $kind = Validator::oneOf($request->input('kind'), 'kind', array_keys(Plans::ADDONS));
+        $qty = Validator::intRange($request->input('quantity'), 'quantity', 1, 100);
+        return Response::json(['data' => $this->service()->buyAddon($request->user, $tenant, $kind, $qty)], 201);
+    }
+
+    /** PATCH /tenants/{id}/addons/{kind} {quantity} → kurangi topping ke jumlah baru (tanpa pengembalian dana). */
+    public function reduceAddon(Request $request): Response
+    {
+        $tenant = TenantService::findById(Database::connection(), $request->intParam('id'));
+        $kind = Validator::oneOf($request->param('kind'), 'kind', array_keys(Plans::ADDONS));
+        $qty = Validator::intRange($request->input('quantity'), 'quantity', 0, 100);
+        return Response::json(['data' => $this->service()->reduceAddon($request->user, $tenant, $kind, $qty)]);
+    }
+
     /** GET /client/summary — ringkasan Area Klien. */
     public function summary(Request $request): Response
     {

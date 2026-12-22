@@ -78,6 +78,9 @@ $r->add('POST', "$t/unsuspend", [TenantController::class, 'unsuspend'], ['role' 
 $r->add('POST', "$t/renew", [BillingController::class, 'renew'], $own);
 $r->add('GET', "$t/upgrade-quote", [BillingController::class, 'upgradeQuote'], $own);
 $r->add('POST', "$t/upgrade", [BillingController::class, 'upgrade'], $own);
+$r->add('GET', "$t/addons", [BillingController::class, 'addons'], $own);
+$r->add('POST', "$t/addons", [BillingController::class, 'buyAddon'], $own);
+$r->add('PATCH', "$t/addons/{kind}", [BillingController::class, 'reduceAddon'], $own);
 $r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 
 // Files

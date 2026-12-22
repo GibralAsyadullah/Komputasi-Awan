@@ -22,7 +22,7 @@ final class TestDatabase
             password_hash TEXT, password_set INT DEFAULT 1, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT, impersonated_by INT)");
         $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
-            max_domains INT, max_databases INT, max_ftp INT, status TEXT, internal INT DEFAULT 0, expires_at TEXT, created_at TEXT $now)");
+            max_domains INT, max_databases INT, max_ftp INT, addon_databases INT DEFAULT 0, status TEXT, internal INT DEFAULT 0, expires_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE domains (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, name TEXT UNIQUE, document_root TEXT, ssl_enabled INT DEFAULT 0, created_at TEXT $now)");
         $pdo->exec('CREATE TABLE tenant_databases (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, db_name TEXT UNIQUE, db_user TEXT UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');
         $pdo->exec('CREATE TABLE ftp_accounts (id INTEGER PRIMARY KEY, tenant_id INT)');
@@ -33,7 +33,7 @@ final class TestDatabase
         $pdo->exec("CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, name TEXT, email TEXT, phone TEXT, plan TEXT, period_months INT DEFAULT 1,
             slug TEXT, note TEXT, status TEXT DEFAULT 'pending', tenant_id INT, handled_by INT, ip TEXT, created_at TEXT $now, handled_at TEXT)");
         $pdo->exec("CREATE TABLE invoices (id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT UNIQUE, user_id INT, order_id INT, tenant_id INT, kind TEXT,
-            description TEXT, plan TEXT, period_months INT, amount INT, status TEXT DEFAULT 'unpaid', due_date TEXT, payer_name TEXT, payment_method TEXT,
+            description TEXT, plan TEXT, period_months INT, addon_kind TEXT, addon_qty INT, amount INT, status TEXT DEFAULT 'unpaid', due_date TEXT, payer_name TEXT, payment_method TEXT,
             payment_note TEXT, proof_file TEXT, admin_note TEXT, paid_at TEXT, handled_by INT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, ip TEXT, status TEXT DEFAULT 'pending', created_at TEXT $now, handled_at TEXT)");
         $pdo->exec("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INT, sender_id INT, sender_role TEXT, body TEXT, read_at TEXT, notified_at TEXT, hidden_customer INT DEFAULT 0, created_at TEXT $now)");

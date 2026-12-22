@@ -132,10 +132,52 @@ final class TenantService
     {
         $tenant = $this->find($tenantId);
         $plan = Plans::get($planKey);
+        // Batas total = batas paket + topping yang sedang aktif (topping tidak hilang saat ganti paket).
         $this->pdo->prepare('UPDATE tenants SET plan = ?, disk_mb = ?, max_domains = ?, max_databases = ?, max_ftp = ? WHERE id = ?')
-            ->execute([$planKey, $plan['disk_mb'], $plan['max_domains'], $plan['max_databases'], $plan['max_ftp'], $tenantId]);
+            ->execute([$planKey, $plan['disk_mb'], $plan['max_domains'], $plan['max_databases'] + (int) ($tenant['addon_databases'] ?? 0), $plan['max_ftp'], $tenantId]);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.plan', $tenant['slug']);
         $this->logger->success($logId, "paket {$tenant['plan']} → $planKey");
+        return $this->find($tenantId);
+    }
+
+    /** Tambahkan $qty unit topping setelah pembayarannya dikonfirmasi. @return array<string, mixed> */
+    public function applyAddon(int $userId, int $tenantId, string $kind, int $qty): array
+    {
+        $addon = Plans::addon($kind);
+        $tenant = $this->find($tenantId);
+        $current = (int) $tenant[$addon['column']];
+        if ($qty < 1 || $current + $qty > $addon['max_qty']) {
+            throw new HttpException(409, 'ADDON_LIMIT', "Topping {$addon['label']} maksimal {$addon['max_qty']} per layanan (sekarang $current)");
+        }
+        $this->pdo->prepare("UPDATE tenants SET {$addon['column']} = {$addon['column']} + ?, {$addon['limit']} = {$addon['limit']} + ? WHERE id = ?")
+            ->execute([$qty, $qty, $tenantId]);
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.addon', $tenant['slug']);
+        $this->logger->success($logId, sprintf('%s +%d (jadi %d)', $addon['label'], $qty, $current + $qty));
+        return $this->find($tenantId);
+    }
+
+    /**
+     * Kurangi topping ke jumlah $newQty (tanpa pengembalian dana). Ditolak bila jumlah yang sudah dipakai
+     * melebihi batas baru, supaya data pelanggan tidak ikut terpotong.
+     *
+     * @return array<string, mixed>
+     */
+    public function reduceAddon(int $userId, int $tenantId, string $kind, int $newQty): array
+    {
+        $addon = Plans::addon($kind);
+        $tenant = $this->find($tenantId);
+        $current = (int) $tenant[$addon['column']];
+        if ($newQty < 0 || $newQty >= $current) {
+            throw new HttpException(422, 'VALIDATION_ERROR', "Jumlah baru harus antara 0 dan " . ($current - 1), ['field' => 'quantity']);
+        }
+        $newLimit = (int) $tenant[$addon['limit']] - ($current - $newQty);
+        $used = self::countOf($this->pdo, $addon['table'], $tenantId);
+        if ($used > $newLimit) {
+            throw new HttpException(409, 'ADDON_IN_USE', "Masih ada $used {$addon['unit']} terpakai, batas baru hanya $newLimit. Hapus dulu {$addon['unit']} yang tidak dipakai.");
+        }
+        $this->pdo->prepare("UPDATE tenants SET {$addon['column']} = ?, {$addon['limit']} = ? WHERE id = ?")->execute([$newQty, $newLimit, $tenantId]);
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.addon', $tenant['slug']);
+        $this->logger->success($logId, sprintf('%s dikurangi %d → %d', $addon['label'], $current, $newQty));
         return $this->find($tenantId);
     }
 

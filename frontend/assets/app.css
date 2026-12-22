@@ -668,3 +668,11 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 }
 .grid.stats .stat-value { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) { .grid.stats .stat-value { font-size: 20px; } }
+
+/* ---- Topping (add-on) ---- */
+.addon { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 8px; }
+.addon-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.addon-buy { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 4px; }
+.addon-buy label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.addon-qty { width: 72px; min-height: 36px; padding: 6px 10px; text-align: center; }
+@media (max-width: 700px) { .addon-buy .btn { width: 100%; } }

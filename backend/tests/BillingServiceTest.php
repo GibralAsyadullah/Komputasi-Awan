@@ -555,4 +555,106 @@ final class BillingServiceTest extends TestCase
             }
         }
     }
+
+    private function starter(int $days = 30): array
+    {
+        return $this->tenants->create(1, ['name' => 'Toko Budi', 'slug' => 'tokobudi', 'plan' => 'starter', 'owner_id' => 2, 'expires_at' => $this->dayOffset($days)]);
+    }
+
+    public function testAddonAmountIsProratedAndRoundedUp(): void
+    {
+        self::assertSame(5000, Plans::addonAmount('database', 1, 30));
+        self::assertSame(10000, Plans::addonAmount('database', 2, 30));
+        self::assertSame(2000, Plans::addonAmount('database', 1, 10), '5.000 × 10/30 = 1.667 → 2.000');
+        self::assertSame(15000, Plans::addonAmount('database', 3, 30));
+    }
+
+    public function testAddonInvoiceRaisesDatabaseLimitWhenConfirmed(): void
+    {
+        $t = $this->starter();
+        self::assertSame(2, (int) $this->tenants->find((int) $t['id'])['max_databases']);
+        $invoice = $this->billing->buyAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 3);
+        self::assertSame(['addon', 15000, 'database', 3], [$invoice['kind'], $invoice['amount'], $invoice['addon_kind'], $invoice['addon_qty']]);
+        self::assertSame(2, (int) $this->tenants->find((int) $t['id'])['max_databases'], 'belum berubah sebelum dibayar');
+
+        $this->pay($invoice['id']);
+        $this->billing->confirm(1, $invoice['id'], null);
+        $after = $this->tenants->find((int) $t['id']);
+        self::assertSame([5, 3], [(int) $after['max_databases'], (int) $after['addon_databases']]);
+        self::assertSame(15000, $this->billing->revenueReport(1)['months'][0]['addon']);
+    }
+
+    public function testAddonRejectedWhenAboveMaxOrInvoiceOpenOrNotEligible(): void
+    {
+        $t = $this->starter();
+        $fresh = fn () => $this->tenants->find((int) $t['id']);
+        try {
+            $this->billing->buyAddon($this->user(), $fresh(), 'database', 11);
+            self::fail('melebihi maksimal');
+        } catch (HttpException $e) {
+            self::assertSame('ADDON_LIMIT', $e->errorCode);
+        }
+        $this->billing->buyAddon($this->user(), $fresh(), 'database', 1);
+        try {
+            $this->billing->buyAddon($this->user(), $fresh(), 'database', 1);
+            self::fail('tagihan topping ganda');
+        } catch (HttpException $e) {
+            self::assertSame('INVOICE_OPEN', $e->errorCode);
+        }
+        $this->pdo->exec("UPDATE tenants SET expires_at = '" . $this->dayOffset(0) . "'");
+        self::assertFalse($this->billing->addonOptions($fresh())['available']);
+        $this->expectException(HttpException::class);
+        $this->billing->buyAddon($this->user(), $fresh(), 'database', 1);
+    }
+
+    public function testPlanChangeKeepsAddonAndRenewalIncludesIt(): void
+    {
+        $t = $this->starter();
+        $inv = $this->billing->buyAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 2);
+        $this->pay($inv['id']);
+        $this->billing->confirm(1, $inv['id'], null);
+
+        $up = $this->billing->upgrade($this->user(), $this->tenants->find((int) $t['id']), 'bisnis');
+        $this->pay($up['id']);
+        $this->billing->confirm(1, $up['id'], null);
+        self::assertSame(7, (int) $this->tenants->find((int) $t['id'])['max_databases'], 'bisnis 5 + topping 2');
+
+        $renew = $this->billing->renew($this->user(), $this->tenants->find((int) $t['id']), 3);
+        self::assertSame(45000 * 3 + 2 * 5000 * 3, $renew['amount']);
+        self::assertStringContainsString('2 database tambahan', $renew['description']);
+        self::assertSame(45000 * 10 + 2 * 5000 * 10, Plans::amount('bisnis', 12) + Plans::addonsAmount(['addon_databases' => 2], 12), '12 bulan bayar 10 bulan juga untuk topping');
+    }
+
+    public function testAutoRenewalInvoiceIncludesAddonAndSubscriptionsCountIt(): void
+    {
+        $t = $this->starter(3);
+        $inv = $this->billing->buyAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 1);
+        $this->pay($inv['id']);
+        $this->billing->confirm(1, $inv['id'], null);
+
+        $created = $this->billing->generateRenewalInvoices(7);
+        self::assertCount(1, $created);
+        $renewal = $this->billing->invoices(2, 'unpaid')[0];
+        self::assertSame(25000, $renewal['amount'], 'starter 20.000 + 1 database 5.000');
+        self::assertSame(25000, $this->billing->subscriptions(7, 3)['summary']['monthly_revenue']);
+    }
+
+    public function testReduceAddonRefusedWhileDatabasesInUseThenAllowed(): void
+    {
+        $t = $this->starter();
+        $this->pdo->exec("UPDATE tenants SET addon_databases = 2, max_databases = 4 WHERE id = " . (int) $t['id']);
+        foreach (['a', 'b', 'c'] as $n) {
+            $this->pdo->exec("INSERT INTO tenant_databases (tenant_id, db_name, db_user) VALUES (" . (int) $t['id'] . ", 'tokobudi_$n', 'tokobudi_$n')");
+        }
+        try {
+            $this->billing->reduceAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 0);
+            self::fail('3 database terpakai, batas baru 2');
+        } catch (HttpException $e) {
+            self::assertSame('ADDON_IN_USE', $e->errorCode);
+        }
+        $opts = $this->billing->reduceAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 1);
+        self::assertSame([1, 3], [$opts['items'][0]['quantity'], $opts['items'][0]['limit']]);
+        $this->expectException(HttpException::class);
+        $this->billing->reduceAddon($this->user(), $this->tenants->find((int) $t['id']), 'database', 1);   // harus lebih kecil dari sekarang
+    }
 }
