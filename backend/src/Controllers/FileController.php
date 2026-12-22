@@ -91,6 +91,34 @@ final class FileController
         return Response::json(['data' => $result]);
     }
 
+    /** GET /tenants/{id}/files/content?path= — isi file teks untuk editor (maks 1 MB). */
+    public function content(Request $request): Response
+    {
+        $path = Validator::filePath($request->query['path'] ?? '');
+        if ($path === '') {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'path wajib diisi', ['field' => 'path']);
+        }
+        return Response::json(['data' => $this->service($request)->readText($path)]);
+    }
+
+    /** PUT /tenants/{id}/files/content  {path, content, version?, create?} */
+    public function saveContent(Request $request): Response
+    {
+        $path = Validator::filePath($request->input('path', ''));
+        $content = $request->input('content');
+        if (!is_string($content)) {
+            throw new HttpException(422, 'VALIDATION_ERROR', 'content harus berupa teks', ['field' => 'content']);
+        }
+        $version = $request->input('version');
+        $result = $this->service($request)->writeText(
+            $path,
+            $content,
+            is_string($version) && $version !== '' ? $version : null,
+            Validator::bool($request->input('create')),
+        );
+        return Response::json(['data' => $result]);
+    }
+
     /** POST /tenants/{id}/files/mkdir  {path, name} */
     public function mkdir(Request $request): Response
     {

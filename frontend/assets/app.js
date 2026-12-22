@@ -1595,8 +1595,9 @@ async function renderHelp() {
         topic('Bagaimana cara mengunggah website saya?',
           h('p', {}, h('b', {}, 'Cara termudah: File Manager. '), 'Layanan Saya → Kelola → Files → Upload file. Letakkan ', h('span', { class: 'mono' }, 'index.html'), ' atau ', h('span', { class: 'mono' }, 'index.php'), ' langsung di folder ', h('span', { class: 'mono' }, 'public_html'), '.'),
           h('p', {}, h('b', {}, 'Banyak file / satu proyek? '), 'Jadikan satu file .zip (isinya langsung index.php dan folder-foldernya), unggah lewat Upload file, lalu klik ', h('b', {}, 'Ekstrak'), '. File dalam ZIP keluar ke folder website dan ZIP-nya otomatis masuk Tempat sampah. Batas unggahan 64 MB; ZIP berpassword tidak didukung.'),
+          h('p', {}, h('b', {}, 'Mengubah isi file: '), 'di Files klik ', h('b', {}, 'Edit'), ' pada file teks (html, php, css, js, dll.) untuk mengubahnya langsung di panel, atau ', h('b', {}, 'File baru'), ' untuk membuat file kosong. Batas 1 MB per file.'),
           h('p', {}, h('b', {}, 'Web Terminal: '), 'untuk pengguna lanjutan. Buat password di Layanan Saya → Password terminal, lalu login di halaman Web Terminal.'),
-          h('p', {}, h('b', {}, 'FTP (FileZilla): '), 'hanya dari jaringan yang sama dengan server. Dari internet gunakan File Manager.')),
+          h('p', {}, h('b', {}, 'FTP: '), 'hanya dari jaringan yang sama dengan server. Dari internet gunakan File Manager.')),
         topic('Apa alamat website saya?',
           h('p', {}, 'Alamat gratis Anda: ', h('b', { class: 'mono' }, `username.${baseDomain()}`), ' (username = yang Anda pilih saat memesan). Aktif setelah pembayaran dikonfirmasi. Subdomain lain bisa ditambah di menu Domain sesuai batas paket.')),
         topic('Bisakah memakai domain sendiri (mis. tokoku.com)?',
@@ -1888,6 +1889,54 @@ async function uploadFiles(files, dir, tid) {
   }
 }
 
+/** File yang wajar diedit sebagai teks di panel (maks 1 MB). */
+const EDIT_EXT = new Set(['html', 'htm', 'php', 'css', 'js', 'json', 'txt', 'md', 'xml', 'svg', 'sql', 'csv', 'ini', 'yml', 'yaml', 'env', 'log', 'htaccess', 'conf', 'py', 'ts', 'vue', 'map']);
+const isEditable = (f) => f.type === 'file' && f.size <= 1048576 && (f.name.startsWith('.') || EDIT_EXT.has((f.name.split('.').pop() || '').toLowerCase()));
+
+/** Editor teks sederhana (tanpa pustaka luar): Ctrl+S menyimpan, Tab = dua spasi, peringatan bila ada perubahan belum disimpan. */
+async function openEditor({ tid, path, create = false }) {
+  let version = null; let content = '';
+  if (!create) {
+    try { const r = (await api('GET', `/tenants/${tid}/files/content?path=${encodeURIComponent(path)}`)).data; content = r.content; version = r.version; }
+    catch (e) { toast(e.message, 'fail'); return; }
+  }
+  const prev = document.activeElement;
+  const area = h('textarea', { class: 'code-editor', spellcheck: 'false', autocapitalize: 'none', wrap: 'off', 'aria-label': `Isi ${path}` });
+  area.value = content;
+  let saved = content; let isNew = create;
+  const status = h('span', { class: 'small muted' }, isNew ? 'File baru, belum disimpan' : 'Tersimpan');
+  const size = h('span', { class: 'small muted' });
+  const refreshInfo = () => {
+    const dirty = area.value !== saved;
+    status.textContent = dirty ? '● Belum disimpan' : (isNew ? 'File baru, belum disimpan' : 'Tersimpan');
+    status.classList.toggle('dirty', dirty);
+    size.textContent = `${fmtBytes(new Blob([area.value]).size)} · ${area.value.split('\n').length} baris`;
+  };
+  const save = async () => {
+    const r = await api('PUT', `/tenants/${tid}/files/content`, { path, content: area.value, version, create: isNew });
+    version = r.data.version; saved = area.value; isNew = false; refreshInfo(); toast(`${path.split('/').pop()} disimpan`);
+  };
+  const saveBtn = h('button', { class: 'btn primary', type: 'button', onclick: (e) => busy(e.currentTarget, save).catch?.(() => {}) }, 'Simpan');
+  const close = async () => {
+    if (area.value !== saved && !await confirmDialog({ title: 'Tutup tanpa menyimpan?', danger: true, confirmText: 'Tutup tanpa menyimpan', message: 'Perubahan yang belum disimpan akan hilang.' })) return;
+    bg.remove(); document.removeEventListener('keydown', onKey); prev?.focus?.(); refresh();
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && document.querySelectorAll('.modal-bg').length === 1) close(); };
+  area.addEventListener('input', refreshInfo);
+  area.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveBtn.click(); return; }
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); area.setRangeText('  ', area.selectionStart, area.selectionEnd, 'end'); refreshInfo(); }
+  });
+  const bg = h('div', { class: 'modal-bg' },
+    h('div', { class: 'modal editor', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Edit ${path}` },
+      h('div', { class: 'editor-head' }, h('div', {}, h('b', { class: 'mono' }, path), h('div', {}, status, ' · ', size)),
+        h('div', { class: 'actions' }, saveBtn, h('button', { class: 'btn', type: 'button', onclick: close }, 'Tutup'))),
+      area,
+      h('div', { class: 'small muted' }, 'Ctrl+S menyimpan · Tab menyisipkan dua spasi · maksimal 1 MB, hanya file teks.')));
+  document.body.append(bg); document.addEventListener('keydown', onKey);
+  refreshInfo(); area.focus();
+}
+
 async function renderFiles() {
   if (store.filesView === 'trash') return renderTrash();
   const tid = store.tenantId;
@@ -1929,6 +1978,7 @@ async function renderFiles() {
     ...(showPerm ? [h('span', { class: 'mono' }, f.permissions)] : []),
     h('div', { class: 'actions' },
       f.type === 'file' && /\.zip$/i.test(f.name) ? h('button', { class: 'btn sm primary', onclick: () => extractZip(f.path, tid) }, 'Ekstrak') : null,
+      isEditable(f) ? h('button', { class: 'btn sm', onclick: () => openEditor({ tid, path: f.path }) }, 'Edit') : null,
       f.type === 'file' ? h('button', { class: 'btn sm', onclick: (e) => busy(e.currentTarget, () => downloadFile(f.path)) }, 'Unduh') : null,
       h('button', { class: 'btn sm', onclick: async (e) => {
         const btn = e.currentTarget;
@@ -1956,6 +2006,10 @@ async function renderFiles() {
             if (!name) return;
             busy(btn, async () => { await api('POST', `/tenants/${tid}/files/mkdir`, { path, name }); toast('Folder dibuat'); refresh(); });
           } }, 'Folder baru'),
+          h('button', { class: 'btn', onclick: async () => {
+            const name = await promptDialog({ title: 'File baru', confirmText: 'Buat dan edit', input: { label: 'Nama file', placeholder: 'mis. index.php atau style.css' } });
+            if (name) openEditor({ tid, path: path ? `${path}/${name}` : name, create: true });
+          } }, 'File baru'),
           h('button', { class: 'btn', onclick: () => { store.filesView = 'trash'; refresh(); } }, trashCount ? `Tempat sampah (${trashCount})` : 'Tempat sampah'),
           h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), picker))),
     listing.entries.length === 0 && !path
@@ -2239,7 +2293,7 @@ async function renderFtp() {
         h('details', { class: 'inline-help' }, h('summary', {}, 'Cara memakai FileZilla'),
           h('ol', { class: 'help-steps' },
             h('li', {}, 'Buat akun FTP di formulir sebelah, lalu catat username dan password-nya.'),
-            h('li', {}, 'Pasang FileZilla Client (gratis, filezilla-project.org) di komputer yang satu jaringan dengan server.'),
+            h('li', {}, 'Pasang FileZilla Client (gratis, filezilla-project.org) di komputer yang satu jaringan dengan server. Di halaman unduhnya pilih "Show additional download options" dan ambil installer tanpa kata "sponsored" (atau versi ZIP), karena installer bawaan menyertakan program tambahan. Alternatif: WinSCP, atau ketik ftp://alamat-server di Windows Explorer.'),
             h('li', {}, 'File → Site Manager → New site. Protocol: FTP. Host: alamat server lokal. Port: 21. Encryption: "Use explicit FTP over TLS if available". Logon Type: Normal, isi username dan password.'),
             h('li', {}, 'Klik Connect. Panel kanan adalah folder website Anda: seret file dari panel kiri (komputer) ke kanan.'),
             h('li', {}, 'Dari luar jaringan server, FTP tidak bisa tersambung. Pakai menu Files (unggah dan seret file di browser).')))),
