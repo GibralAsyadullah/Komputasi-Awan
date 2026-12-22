@@ -41,6 +41,13 @@ Cron di container memeriksa **tiap 5 menit**: 4 service stack, database panel, d
 
 **Batasnya:** pemeriksa ini berjalan di dalam server, jadi **tidak bisa mengabari bila seluruh PC mati** (listrik padam, internet putus). Untuk itu pasang pemantau dari luar yang gratis, mis. UptimeRobot atau Better Stack: tambahkan monitor HTTPS untuk `https://panel.cat-server.my.id/api/v1/health` dan `https://cat-server.my.id`, lalu arahkan peringatannya ke email/HP Anda. Idealnya PC juga memakai UPS dan BIOS diatur "Restore on AC Power Loss".
 
+## Memeriksa dukungan Laravel / framework PHP
+Jalankan sekali di container untuk memastikan extension yang dibutuhkan Laravel ada:
+```bash
+/usr/local/lsws/lsphp83/bin/php -m | grep -iE "pdo_mysql|mysqli|mbstring|xml|curl|zip|openssl|fileinfo|tokenizer|ctype|bcmath|intl|gd"
+```
+Yang minimal harus muncul: `pdo_mysql`, `mbstring`, `xml`, `curl`, `zip`, `openssl`, `fileinfo`, `tokenizer`, `ctype`. Bila ada yang kurang: `apt install lsphp83-mysql lsphp83-common lsphp83-curl lsphp83-intl` lalu `lswsctrl restart`. Catatan: `exec`, `proc_open`, dan `shell_exec` sengaja dimatikan di vhost pelanggan (jangan dilonggarkan), jadi artisan/composer/queue tidak bisa dijalankan pelanggan; panduan untuk pelanggan ada di menu Bantuan.
+
 ## Log website pelanggan
 Di panel hosting: **Domain → tombol Log** menampilkan log error atau akses terakhir (100–500 baris) untuk domain itu. Berguna saat pelanggan melapor halaman putih atau error 500. Admin dan pemilik layanan bisa membukanya.
 
