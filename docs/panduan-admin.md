@@ -48,6 +48,8 @@ Jalankan sekali di container untuk memastikan extension yang dibutuhkan Laravel 
 ```
 Yang minimal harus muncul: `pdo_mysql`, `mbstring`, `xml`, `curl`, `zip`, `openssl`, `fileinfo`, `tokenizer`, `ctype`. Bila ada yang kurang: `apt install lsphp83-mysql lsphp83-common lsphp83-curl lsphp83-intl` lalu `lswsctrl restart`. Catatan: `exec`, `proc_open`, dan `shell_exec` sengaja dimatikan di vhost pelanggan (jangan dilonggarkan), jadi artisan/composer/queue tidak bisa dijalankan pelanggan; panduan untuk pelanggan ada di menu Bantuan.
 
+**Hasil uji Laravel 13 (di sandbox, PHP 8.3 dengan `open_basedir` + `disable_functions` yang sama seperti vhost pelanggan, MariaDB):** halaman utama, koneksi database, sesi dan cache (driver `file`) berjalan; `.env` tidak bisa dibuka dari web (404); ZIP hasil `composer install --no-dev` setelah folder tests/docs dibuang ±30 MB dan 9.903 entri (batas panel 10.000), ekstrak 0,9 detik. Dua kegagalan yang pasti terjadi bila panduan dilewati: `APP_KEY` kosong dan sesi/cache `database` tanpa tabel (keduanya 500, tercatat di `storage/logs/laravel.log`). **Belum teruji di server asli:** hak tulis `storage/` dan `bootstrap/cache` oleh user akun setelah ekstrak lewat panel, dan apakah `php` CLI tersedia bagi pelanggan di Web Terminal.
+
 ## Log website pelanggan
 Di panel hosting: **Domain → tombol Log** menampilkan log error atau akses terakhir (100–500 baris) untuk domain itu. Berguna saat pelanggan melapor halaman putih atau error 500. Admin dan pemilik layanan bisa membukanya.
 
