@@ -637,3 +637,34 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .toolbar-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .toolbar-inline select { width: auto; min-height: 32px; padding: 4px 10px; }
 .site-log { max-height: 55vh; min-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+
+/* ---- Penyempurnaan UI: kartu statistik, bar peringatan, tabel responsif ---- */
+.grid.stats { grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
+.bar.warn > span { background: #f59e0b; }
+.bar.danger > span { background: #dc2626; }
+.stat-card .small.muted { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid.stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .grid.stats .stat-card { padding: 12px 14px; }
+  .grid.stats .stat-value { font-size: 21px; }
+  .grid.stats .stat-ico { top: 10px; right: 10px; }
+  .grid.stats .stat-ico .chip-ico { width: 28px; height: 28px; border-radius: 9px; }
+  .grid.stats .stat-ico .chip-ico .ico { width: 16px; height: 16px; }
+
+  /* Tabel menjadi daftar kartu: setiap sel menampilkan labelnya sendiri. */
+  .table-wrap { overflow-x: visible; }
+  table.resp, table.resp tbody, table.resp tr, table.resp td { display: block; width: 100%; }
+  table.resp thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.resp tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  table.resp tbody tr:last-child { border-bottom: 0; }
+  table.resp td { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 6px 0; border: 0; text-align: right; min-width: 0; }
+  table.resp td::before { content: attr(data-label); flex: 0 0 auto; max-width: 42%; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; text-align: left; }
+  table.resp td:empty { display: none; }
+  table.resp td[data-label=""]::before { display: none; }
+  table.resp td:first-child { font-size: 15px; padding-top: 2px; }
+  table.resp td .actions { justify-content: flex-end; }
+  table.resp tbody tr:hover td { background: none; }
+}
+.grid.stats .stat-value { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .grid.stats .stat-value { font-size: 20px; } }

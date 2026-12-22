@@ -196,10 +196,16 @@ function fmtDate(value) {
 
 function table(headers, rows, emptyText = 'Belum ada data.') {
   if (!rows.length) return h('div', { class: 'empty' }, emptyText);
+  // data-label dipakai CSS agar di layar kecil tiap baris tampil sebagai kartu (label: nilai).
+  const cell = (c, i) => {
+    const td = (c instanceof Node && c.tagName === 'TD') ? c : h('td', {}, c);
+    if (!td.hasAttribute('data-label')) td.setAttribute('data-label', headers[i] ?? '');
+    return td;
+  };
   return h('div', { class: 'table-wrap' },
-    h('table', {},
+    h('table', { class: 'resp' },
       h('thead', {}, h('tr', {}, headers.map((t) => h('th', {}, t)))),
-      h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map((c) => (c instanceof Node && c.tagName === 'TD') ? c : h('td', {}, c)))))));
+      h('tbody', {}, rows.map((cells) => h('tr', {}, cells.map(cell))))));
 }
 
 /** Jalankan aksi dengan tombol dinonaktifkan sementara; error tampil sebagai toast. */
@@ -1100,10 +1106,15 @@ async function renderDashboard() {
     isAdmin() ? api('GET', '/reports/revenue?months=6').then((r) => r.data) : Promise.resolve(null),
   ]);
 
+  /** "209 GB / 252 GB" → "209 / 252 GB" (satuan sama tidak diulang agar muat di kartu). */
+  const pair = (used, total) => {
+    const u = fmtBytes(used); const t = fmtBytes(total); const unit = t.split(' ')[1];
+    return u.endsWith(` ${unit}`) ? `${u.split(' ')[0]} / ${t}` : `${u} / ${t}`;
+  };
   const stat = (label, value, pct, note, ico) => h('div', { class: 'card stat-card' },
     ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, iconChip(ico)) : null,
     h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value),
-    pct === null ? null : (() => { const s = h('span'); s.style.width = `${Math.min(100, Math.max(0, pct))}%`; return h('div', { class: 'bar' }, s); })(),
+    pct === null ? null : (() => { const s = h('span'); s.style.width = `${Math.min(100, Math.max(0, pct))}%`; return h('div', { class: `bar${pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : ''}`, role: 'img', 'aria-label': `${Math.round(pct)} persen terpakai` }, s); })(),
     h('div', { class: 'small muted' }, note));
 
   const stats = [];
@@ -1113,10 +1124,10 @@ async function renderDashboard() {
     stats.push(stat('Pelanggan', `${customers.length}`, null, `${server.counts.tenants} akun hosting · ${server.counts.domains} domain`, 'customers'));
     stats.push(stat('Perlu diverifikasi', `${verifying.length}`, null, verifying.length ? 'pembayaran menunggu konfirmasi' : 'tidak ada antrean', 'billing'));
     stats.push(stat('Beban CPU (1 menit)', load ?? '—', load !== undefined && server.cpu_count ? (load / server.cpu_count) * 100 : null, `${server.cpu_count ?? '?'} thread · ${server.os}`, 'cpu'));
-    stats.push(stat('RAM terpakai', mem ? `${fmtBytes(mem.total_bytes - mem.available_bytes)} / ${fmtBytes(mem.total_bytes)}` : '—',
+    stats.push(stat('RAM terpakai', mem ? pair(mem.total_bytes - mem.available_bytes, mem.total_bytes) : '—',
       mem ? ((mem.total_bytes - mem.available_bytes) / mem.total_bytes) * 100 : null, mem ? 'dari /proc/meminfo' : 'tidak tersedia di sistem ini', 'memory'));
-    stats.push(stat('Disk terpakai', disk.total_bytes ? `${fmtBytes(disk.total_bytes - disk.free_bytes)} / ${fmtBytes(disk.total_bytes)}` : '—',
-      disk.total_bytes ? ((disk.total_bytes - disk.free_bytes) / disk.total_bytes) * 100 : null, disk.path, 'disk'));
+    stats.push(stat('Disk terpakai', disk.total_bytes ? pair(disk.total_bytes - disk.free_bytes, disk.total_bytes) : '—',
+      disk.total_bytes ? ((disk.total_bytes - disk.free_bytes) / disk.total_bytes) * 100 : null, disk.total_bytes ? `${fmtBytes(disk.free_bytes)} masih kosong` : 'tidak tersedia', 'disk'));
   } else {
     const t = currentTenant();
     if (t) {
@@ -1134,7 +1145,7 @@ async function renderDashboard() {
     h('button', { class: 'btn ghost-light', onclick: () => { location.hash = 'tenants'; } }, 'Akun hosting')) : null;
   return h('div', { class: 'stack' },
     hello,
-    h('div', { class: 'grid' }, stats),
+    h('div', { class: 'grid stats' }, stats),
     subs ? subscriptionsCard(subs) : null,
     revenue ? revenueCard(revenue) : null,
     h('div', { class: 'row' },
@@ -1209,7 +1220,7 @@ async function renderClientHome() {
       h('button', { class: 'btn ghost-light', onclick: () => { location.hash = 'billing'; } }, 'Lihat tagihan')),
     alerts.length ? h('div', { class: 'stack tight' }, alerts) : null,
     onboarding,
-    h('div', { class: 'grid' },
+    h('div', { class: 'grid stats' },
       statCard('Layanan aktif', `${s.services.active}`, s.services.suspended ? `${s.services.suspended} ditangguhkan` : `dari ${s.services.total} layanan`, () => { location.hash = 'services'; }, 'tenants'),
       statCard('Domain', `${s.domains}`, 'terpasang di layanan Anda', () => { location.hash = 'services'; }, 'domains'),
       statCard('Tagihan belum dibayar', s.unpaid.count ? idr(s.unpaid.total) : 'Lunas', s.unpaid.count ? `${s.unpaid.count} tagihan` : 'Tidak ada tagihan', () => { location.hash = 'billing'; }, 'billing')),
