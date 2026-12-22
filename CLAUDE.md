@@ -157,7 +157,7 @@ Komputasi-Awan/
     │   │   ├── CommandRunner.php     # proc_open([...]) + stdin — satu-satunya pemanggil program
     │   │   └── ProvisionerFactory.php
     │   └── Support/             # Validator, ProvisioningLogger, Plans, DomainCheck
-    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql, 019_chat_hide.sql, 020_password_reset_codes.sql, 021_addons.sql
+    ├── migrations/              # 001 … 011_client_area.sql, 012_customer_note.sql, 013_upgrade_impersonate.sql, 014_chat.sql, 015_chat_notify.sql, 016_tenant_internal.sql, 017_google_login.sql, 018_chat_templates.sql, 019_chat_hide.sql, 020_password_reset_codes.sql, 021_addons.sql, 022_addons_domain_disk.sql
     ├── scripts/                 # migrate.php, create-user.php, import-account.php, check-expiry.php (cron 02:15: tagihan otomatis + tangguhkan), purge-trash.php (cron 02:45)
     └── storage/, tests/, requests.http, composer.json (hanya PHPUnit)
 ```
@@ -179,7 +179,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password` `{password?}` (password Linux untuk Web Terminal; kosong = acak tampil sekali, diisi = pilihan pemilik 8–72 karakter tanpa `:`), `GET {t}/usage` | `catpanel-account-passwd`, `catpanel-usage` |
 | | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan), `{plan}` atau `{internal}` (admin; akun internal/demo tidak dihitung dalam pendapatan & ringkasan langganan) | `tenants` |
-| | `GET {t}/addons` (topping: jumlah aktif, batas, sisa hari, `available`), `POST {t}/addons` `{kind, quantity}` (pemilik: beli topping, invoice `kind=addon`, harga = harga/bulan × jumlah × sisa hari ÷ 30, dibulatkan ke Rp1.000; batas bertambah saat admin mengonfirmasi), `PATCH {t}/addons/{kind}` `{quantity}` (kurangi, tanpa pengembalian dana; `409 ADDON_IN_USE` bila database terpakai melebihi batas baru) | invoice `kind=addon`, `tenants.addon_databases` |
+| | `GET {t}/addons` (topping: jumlah aktif, batas, sisa hari, `available`, `open_invoice`), `POST {t}/addons` `{kind, quantity}` (pemilik: beli topping, invoice `kind=addon`, harga = harga/bulan × jumlah × sisa hari ÷ 30, dibulatkan ke Rp1.000; batas bertambah saat admin mengonfirmasi), `PATCH {t}/addons/{kind}` `{quantity}` (kurangi, tanpa pengembalian dana; `409 ADDON_IN_USE` bila database terpakai melebihi batas baru) | invoice `kind=addon`, `tenants.addon_databases` |
 | | `GET {t}/upgrade-quote`, `POST {t}/upgrade` `{plan}` (pemilik: upgrade paket, biaya = selisih harga × sisa hari ÷ 30, dibulatkan ke Rp1.000; paket berubah saat admin mengonfirmasi) | invoice `kind=upgrade` |
 | | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
 | Area Klien | `GET /client/summary`, `POST /orders` `{plan,slug,period_months,note}` (pelanggan) | ringkasan, pesanan + invoice |
@@ -215,7 +215,7 @@ terlampaui → `409 PLAN_LIMIT`. Layanan ditangguhkan: hanya `GET` dan `renew` �
 | `bisnis` Bisnis UMKM | Rp45.000/bln | 5 GB | 3 | 5 | 3 |
 | `utama` Akun Utama (base domain) | — | 20 GB | 10 | 10 | 10 |
 
-Lama berlangganan 1/3/6/12 bulan (`Plans::PERIODS`); **12 bulan bayar 10 bulan**; upgrade paket (starter → bisnis) ditagih prorata untuk sisa masa aktif. **Topping** (`Plans::ADDONS`, kini hanya `database`: Rp5.000/bulan per unit, maks 10 per layanan) ditagih prorata saat dibeli, ikut tagihan perpanjangan (manual dan otomatis; 12 bulan bayar 10 bulan) dan dihitung dalam pendapatan bulanan; batas total = paket + topping dan tidak hilang saat ganti paket. Menambah jenis topping = satu entri di `Plans::ADDONS` + kolom `addon_*` di `tenants`. Hanya `starter` dan `bisnis`
+Lama berlangganan 1/3/6/12 bulan (`Plans::PERIODS`); **12 bulan bayar 10 bulan**; upgrade paket (starter → bisnis) ditagih prorata untuk sisa masa aktif. **Topping** (`Plans::ADDONS`: `database` Rp5.000, `domain` Rp5.000, `disk` Rp3.000 per GB — semuanya per bulan per unit, maks 10 per jenis per layanan; `step` = tambahan batas per unit, disk 1024 MB) ditagih prorata saat dibeli, ikut tagihan perpanjangan (manual dan otomatis; 12 bulan bayar 10 bulan) dan dihitung dalam pendapatan bulanan; batas total = paket + topping dan tidak hilang saat ganti paket. Menambah jenis topping = satu entri di `Plans::ADDONS` + kolom `addon_*` di `tenants` + entri `ADDON_UI` di frontend. Disk tambahan hanya menaikkan `disk_mb` (kuota akun FTP baru dan batas tampilan), unggahan web tidak dipaksa. Hanya `starter` dan `bisnis`
 yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) tidak pernah kedaluwarsa.
 
 ---
@@ -226,7 +226,7 @@ yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) 
 users             (id, username, full_name, email, google_sub NULL UNIQUE, phone, admin_note NULL, password_hash, password_set [0 = akun Google tanpa password panel], role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
 api_tokens        (id, user_id, token_hash, expires_at, impersonated_by NULL [admin yang "masuk sebagai"], created_at)
 password_resets   (id, user_id NULL, ip, status [pending|done], created_at, handled_at)   # antrean lupa password
-tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases [batas TOTAL = paket + topping], max_ftp, addon_databases [topping database aktif], status [provisioning|active|suspended|failed], internal [akun internal/demo, tidak dihitung pendapatan; user1/user2/paket utama], expires_at NULL, created_at)
+tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, disk_mb, max_domains, max_databases [batas TOTAL = paket + topping], max_ftp, addon_databases, addon_domains, addon_disk_gb [topping aktif], status [provisioning|active|suspended|failed], internal [akun internal/demo, tidak dihitung pendapatan; user1/user2/paket utama], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases  (id, tenant_id, db_name UNIQUE, db_user UNIQUE, created_at)
 ftp_accounts      (id, tenant_id, username UNIQUE, home_dir, created_at)

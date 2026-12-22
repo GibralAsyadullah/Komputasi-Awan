@@ -676,3 +676,43 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .addon-buy label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .addon-qty { width: 72px; min-height: 36px; padding: 6px 10px; text-align: center; }
 @media (max-width: 700px) { .addon-buy .btn { width: 100%; } }
+
+/* ---- Topping: dialog, stepper, menu "Lainnya", kartu layanan ---- */
+.addons { display: flex; flex-direction: column; gap: 14px; }
+.addon-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 14px; border-radius: 12px; background: var(--soft-bg, #eef2ff); }
+.addon-card { border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--card); transition: border-color .2s, box-shadow .2s; }
+.addon-card.focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59, 130, 246, .18); }
+.addon-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.addon-top .chip-ico { width: 44px; height: 44px; border-radius: 13px; }
+.addon-title h3 { margin: 0 0 2px; font-size: 15px; }
+.addon-title p { margin: 0; }
+.addon-price { text-align: right; display: flex; flex-direction: column; line-height: 1.25; }
+.addon-price b { font-size: 16px; }
+.addon-usage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.addon-usage .bar { flex: 1 1 140px; margin: 0; height: 8px; }
+.addon-buy { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding-top: 12px; border-top: 1px dashed var(--line); }
+.addon-sum { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.addon-total { font-size: 20px; letter-spacing: -.01em; }
+.addon-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--soft-bg, #f3f4f6); color: var(--muted); }
+.addon-foot { display: flex; justify-content: flex-end; }
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+.step-btn { width: 40px; height: 40px; border: 0; background: transparent; color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+.step-btn:hover:not(:disabled) { background: var(--soft-bg, #eef2ff); }
+.step-btn:disabled { opacity: .35; cursor: not-allowed; }
+.stepper-val { min-width: 44px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .addon-top { grid-template-columns: auto minmax(0, 1fr); }
+  .addon-price { grid-column: 1 / -1; text-align: left; flex-direction: row; align-items: baseline; gap: 6px; }
+  .addon-buy { grid-template-columns: 1fr; }
+  .addon-buy .btn { width: 100%; }
+  .stepper { justify-self: start; }
+}
+.svc-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.menu { position: relative; display: inline-block; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 190px; z-index: 30; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 14px 34px rgba(15, 23, 42, .18); display: flex; flex-direction: column; }
+.menu-list[hidden] { display: none; }
+.menu-list button { text-align: left; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.menu-list button:hover:not(:disabled) { background: var(--soft-bg, #eef2ff); }
+.menu-list button:disabled { opacity: .45; cursor: not-allowed; }
+[data-theme="dark"] .addon-summary, [data-theme="dark"] .addon-note { --soft-bg: #16203a; }
+[data-theme="dark"] .step-btn:hover:not(:disabled), [data-theme="dark"] .menu-list button:hover:not(:disabled) { --soft-bg: #1b2a4a; }

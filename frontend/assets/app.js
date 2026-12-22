@@ -1260,80 +1260,142 @@ async function startUpgrade(t) {
   }
 }
 
-/** Topping (database tambahan): lihat jumlah aktif, beli tambahan (ditagih prorata sisa masa aktif), atau kurangi. */
-async function startAddons(t) {
+/** Tampilan tiap jenis topping: ikon, deskripsi singkat, dan cara menyebut batas yang berlaku. */
+const ADDON_UI = {
+  database: { ico: 'databases', blurb: 'Database sendiri untuk website atau aplikasi tambahan di akun yang sama.' },
+  domain: { ico: 'domains', blurb: 'Pasang domain atau subdomain lain ke akun yang sama.' },
+  disk: { ico: 'disk', blurb: 'Menambah kuota penyimpanan akun per 1 GB. Berlaku untuk akun FTP yang dibuat sesudahnya.' },
+};
+
+/** Menu kecil "Lainnya ▾" (tutup saat klik di luar atau tekan Esc). items: [teks, fungsi, {disabled}] */
+function moreMenu(label, items) {
+  const btn = h('button', { class: 'btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, label, h('span', { 'aria-hidden': 'true' }, ' ▾'));
+  const list = h('div', { class: 'menu-list', role: 'menu', hidden: true }, items.filter(Boolean).map(([text, fn, opts]) =>
+    h('button', { type: 'button', role: 'menuitem', disabled: opts?.disabled ?? false, onclick: (e) => { close(); fn(e); } }, text)));
+  const wrap = h('div', { class: 'menu' }, btn, list);
+  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { close(); btn.focus(); } };
+  function close() { list.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside); document.removeEventListener('keydown', onKey); }
+  btn.addEventListener('click', () => {
+    if (!list.hidden) { close(); return; }
+    list.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    setTimeout(() => { document.addEventListener('click', outside); document.addEventListener('keydown', onKey); });
+  });
+  return wrap;
+}
+
+/** Topping layanan: lihat pemakaian, beli tambahan (ditagih prorata sisa masa aktif), atau kurangi. */
+async function startAddons(t, focusKind = null) {
   let info;
   try { info = (await api('GET', `/tenants/${t.id}/addons`)).data; } catch (e) { toast(e.message, 'fail'); return; }
-  const body = h('div', { class: 'stack' });
+  const body = h('div', { class: 'addons' });
   let modal;
   const render = () => {
-    const rows = info.items.map((a) => {
-      const qty = h('input', { type: 'number', min: 1, max: Math.max(1, a.can_add), value: 1, inputmode: 'numeric', 'aria-label': `Jumlah ${a.unit} tambahan`, class: 'addon-qty' });
-      const est = h('b', {});
-      const refresh = () => {
-        const n = Math.min(Math.max(1, Number(qty.value) || 1), Math.max(1, a.can_add));
-        est.textContent = info.available ? idr(Math.ceil(a.price_month * n * info.days_left / 30 / 1000) * 1000) : '—';
+    const open = info.open_invoice;
+    const cards = info.items.map((a) => {
+      const ui = ADDON_UI[a.kind] || { ico: 'services', blurb: '' };
+      const canBuy = info.available && a.can_add > 0 && !open;
+      let n = 1;
+      const qtyOut = h('output', { class: 'stepper-val', 'aria-live': 'polite' }, '1');
+      const total = h('b', { class: 'addon-total' });
+      const monthly = h('span', { class: 'small muted' });
+      const minus = h('button', { class: 'step-btn', type: 'button', 'aria-label': `Kurangi jumlah ${a.unit}`, disabled: true }, '−');
+      const plus = h('button', { class: 'step-btn', type: 'button', 'aria-label': `Tambah jumlah ${a.unit}`, disabled: a.can_add <= 1 }, '+');
+      const buy = h('button', { class: 'btn primary', type: 'button', disabled: !canBuy });
+      const sync = () => {
+        qtyOut.textContent = String(n);
+        minus.disabled = n <= 1; plus.disabled = n >= a.can_add;
+        const price = info.days_left ? Math.ceil(a.price_month * n * info.days_left / 30 / 1000) * 1000 : 0;
+        total.textContent = canBuy ? idr(price) : '—';
+        monthly.textContent = canBuy ? `Perpanjangan berikutnya +${idr(a.price_month * n)} per bulan` : '';
+        buy.textContent = canBuy ? `Buat tagihan ${idr(price)}` : 'Buat tagihan';
       };
-      qty.addEventListener('input', refresh); refresh();
-      return h('div', { class: 'addon' },
-        h('div', { class: 'addon-head' },
-          h('div', {}, h('b', {}, a.label), h('div', { class: 'small muted' }, `${idr(a.price_month)} per ${a.unit} per bulan, mengikuti masa aktif layanan`)),
-          h('span', { class: `badge ${a.quantity ? 'ok' : 'off'}` }, a.quantity ? `+${a.quantity} aktif` : 'belum ada')),
-        h('p', { class: 'small muted' }, `Terpakai ${a.used} dari batas ${a.limit} ${a.unit} (paket + topping). Maksimal ${a.max_quantity} topping per layanan.`),
-        info.available && a.can_add > 0
+      minus.addEventListener('click', () => { n = Math.max(1, n - 1); sync(); });
+      plus.addEventListener('click', () => { n = Math.min(a.can_add, n + 1); sync(); });
+      buy.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+        const inv = (await api('POST', `/tenants/${t.id}/addons`, { kind: a.kind, quantity: n })).data;
+        modal.close(); store.payInvoice = inv.id; toast(`Tagihan ${inv.number} dibuat`); location.hash = 'billing';
+      }));
+      sync();
+
+      const pct = a.used !== null && a.limit ? Math.min(100, (a.used / a.limit) * 100) : null;
+      const fill = h('span'); if (pct !== null) fill.style.width = `${pct}%`;
+      return h('section', { class: `addon-card${focusKind === a.kind ? ' focus' : ''}`, 'data-kind': a.kind },
+        h('div', { class: 'addon-top' },
+          iconChip(ui.ico, 'lg'),
+          h('div', { class: 'addon-title' }, h('h3', {}, a.label), h('p', { class: 'small muted' }, ui.blurb)),
+          h('div', { class: 'addon-price' }, h('b', {}, idr(a.price_month)), h('span', { class: 'small muted' }, `per ${a.unit} / bulan`))),
+        h('div', { class: 'addon-usage' },
+          pct !== null ? h('div', { class: `bar${pct >= 90 ? ' full' : ''}` }, fill) : null,
+          h('span', { class: 'small' }, a.used !== null ? `Terpakai ${a.used} dari ${a.limit} ${a.unit}` : `Kuota sekarang ${a.limit} GB`),
+          a.quantity ? h('span', { class: 'badge ok' }, `+${a.quantity} topping`) : h('span', { class: 'small muted' }, `Maks. ${a.max_quantity} topping`)),
+        canBuy
           ? h('div', { class: 'addon-buy' },
-            h('label', {}, 'Tambah', qty), h('span', { class: 'small muted' }, `${a.unit}. Biaya untuk sisa ${info.days_left} hari:`), est,
-            h('button', { class: 'btn primary', type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
-              const n = Math.min(Math.max(1, Number(qty.value) || 1), a.can_add);
-              const inv = (await api('POST', `/tenants/${t.id}/addons`, { kind: a.kind, quantity: n })).data;
-              modal.close(); store.payInvoice = inv.id; toast(`Tagihan ${inv.number} dibuat`); location.hash = 'billing';
-            }) }, 'Buat tagihan'))
-          : h('p', { class: 'small' }, info.available ? 'Jumlah topping sudah mencapai maksimal.' : info.reason),
-        a.quantity > 0 ? h('div', { class: 'actions' }, h('button', { class: 'btn sm', type: 'button', onclick: async (e) => {
+            h('div', { class: 'stepper', role: 'group', 'aria-label': `Jumlah ${a.unit} tambahan` }, minus, qtyOut, plus),
+            h('div', { class: 'addon-sum' }, h('span', { class: 'small muted' }, `Biaya untuk sisa ${info.days_left} hari`), total, monthly),
+            buy)
+          : h('p', { class: 'small addon-note' }, open ? 'Selesaikan tagihan topping yang masih terbuka dulu.' : info.available ? 'Jumlah topping sudah mencapai maksimal.' : info.reason),
+        a.quantity > 0 ? h('div', { class: 'addon-foot' }, h('button', { class: 'btn link sm', type: 'button', onclick: async (e) => {
           const v = await promptDialog({ title: `Kurangi ${a.label.toLowerCase()}`, confirmText: 'Kurangi',
-            message: `Jumlah topping sekarang ${a.quantity}. Pengurangan berlaku langsung dan tidak ada pengembalian dana. Perpanjangan berikutnya ikut lebih murah.`,
-            input: { label: `Jumlah topping baru (0–${a.quantity - 1})`, type: 'number', value: String(a.quantity - 1) } });
+            message: `Topping aktif sekarang ${a.quantity}. Pengurangan berlaku langsung dan tidak ada pengembalian dana; perpanjangan berikutnya ikut lebih murah.`,
+            input: { label: `Jumlah topping baru (0 sampai ${a.quantity - 1})`, type: 'number', value: String(a.quantity - 1) } });
           if (v === null) return;
           busy(e.currentTarget, async () => { info = (await api('PATCH', `/tenants/${t.id}/addons/${a.kind}`, { quantity: Number(v) })).data; toast('Topping dikurangi'); render(); refresh(); });
         } }, 'Kurangi topping')) : null);
     });
-    body.replaceChildren(...rows,
-      h('p', { class: 'small muted' }, 'Topping ditagih sekali untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi admin.'));
+    const parts = [
+      h('div', { class: 'addon-summary' },
+        h('div', {}, h('b', {}, planLabel(t.plan)), h('span', { class: 'muted' }, ` · ${t.name}`)),
+        h('div', { class: 'small muted' }, info.expires_at ? `Aktif sampai ${fmtDay(info.expires_at)} (sisa ${info.days_left} hari)` : 'Tanpa batas waktu')),
+      open ? banner('warn', `Ada tagihan topping yang belum selesai: ${open.number} (${idr(open.amount)}).`,
+        { label: 'Buka tagihan', onclick: () => { modal.close(); store.payInvoice = open.id; location.hash = 'billing'; } }) : null,
+      ...cards,
+      h('p', { class: 'small muted' }, 'Topping ditagih sekali untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi admin.')];
+    body.replaceChildren(...parts.filter(Boolean));
   };
   render();
-  modal = openModal(`Topping · ${t.slug}`, body);
+  modal = openModal(`Topping · ${t.slug}`, body, { wide: true });
+  if (focusKind) body.querySelector(`[data-kind="${focusKind}"]`)?.scrollIntoView({ block: 'nearest' });
 }
 
 function serviceCard(t) {
   const detail = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
   const canUpgrade = t.status === 'active' && t.expires_at && store.plans.some((p) => p.price_month > (store.plans.find((x) => x.key === t.plan)?.price_month ?? 0) && p.key !== 'utama');
+  const canAddon = t.status === 'active' && t.expires_at && t.plan !== 'utama';
+  const toppings = [['addon_databases', 'database'], ['addon_domains', 'domain'], ['addon_disk_gb', 'GB disk']]
+    .filter(([key]) => Number(t[key]) > 0).map(([key, unit]) => h('span', { class: 'badge ok' }, `+${t[key]} ${unit}`));
+  const terminalPassword = async (e) => {
+    const btn = e.currentTarget;
+    const pw = await promptDialog({ title: 'Password Web Terminal', confirmText: 'Simpan password',
+      message: `Password Linux untuk ${t.slug}, dipakai login Web Terminal. Ketik password pilihan Anda (min. 8 karakter, tanpa tanda titik dua), atau kosongkan agar dibuat acak dan ditampilkan sekali.`,
+      input: { label: 'Password (opsional)', type: 'password', minlength: 8, optional: true, placeholder: 'kosong = dibuat acak' } });
+    if (pw === null) return;
+    busy(btn, async () => {
+      const r = (await api('POST', `/tenants/${t.id}/reset-password`, pw ? { password: pw } : {})).data;
+      if (r.password) showSecret('Password Web Terminal', [['Username', r.slug], ['Password', r.password], ['Alamat', store.links.terminal || '—']]);
+      else toast('Password Web Terminal disimpan');
+    });
+  };
   return h('article', { class: `card svc${t.status === 'suspended' ? ' off' : ''}` },
     h('div', { class: 'svc-head' },
       h('div', {}, h('h3', {}, t.name), h('div', { class: 'mono muted' }, t.slug)), badge(t.status)),
     h('dl', { class: 'kv' },
       detail('Paket', planLabel(t.plan)),
       detail('Masa aktif', expiryText(t)),
+      detail('Disk', `${fmtBytes(Number(t.disk_mb) * 1048576)}`),
       quota('Domain', t.used_domains, t.max_domains),
       quota('Database', t.used_databases, t.max_databases),
       quota('FTP', t.used_ftp, t.max_ftp)),
+    toppings.length ? h('div', { class: 'svc-tags', 'aria-label': 'Topping aktif' }, h('span', { class: 'small muted' }, 'Topping:'), ...toppings) : null,
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary', onclick: () => { store.tenantId = t.id; saveSession(); location.hash = 'files'; } }, 'Kelola'),
       t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startRenew(t) }, 'Perpanjang') : null,
-      canUpgrade ? h('button', { class: 'btn', onclick: () => startUpgrade(t) }, 'Upgrade paket') : null,
-      t.status === 'active' && t.expires_at && t.plan !== 'utama' ? h('button', { class: 'btn', onclick: () => startAddons(t) }, t.addon_databases ? `Topping (+${t.addon_databases})` : 'Topping') : null,
-      h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: () => renameService(t) }, 'Ubah nama'),
-      h('button', { class: 'btn', disabled: t.status === 'suspended', onclick: async (e) => {
-        const btn = e.currentTarget;
-        const pw = await promptDialog({ title: 'Password Web Terminal', confirmText: 'Simpan password',
-          message: `Password Linux untuk ${t.slug}, dipakai login Web Terminal. Ketik password pilihan Anda (min. 8 karakter, tanpa tanda titik dua), atau kosongkan agar dibuat acak dan ditampilkan sekali.`,
-          input: { label: 'Password (opsional)', type: 'password', minlength: 8, optional: true, placeholder: 'kosong = dibuat acak' } });
-        if (pw === null) return;
-        busy(btn, async () => {
-          const r = (await api('POST', `/tenants/${t.id}/reset-password`, pw ? { password: pw } : {})).data;
-          if (r.password) showSecret('Password Web Terminal', [['Username', r.slug], ['Password', r.password], ['Alamat', store.links.terminal || '—']]);
-          else toast('Password Web Terminal disimpan');
-        });
-      } }, 'Password terminal')));
+      canAddon ? h('button', { class: 'btn', onclick: () => startAddons(t) }, 'Topping') : null,
+      moreMenu('Lainnya', [
+        canUpgrade ? ['Upgrade paket', () => startUpgrade(t)] : null,
+        ['Ubah nama', () => renameService(t), { disabled: t.status === 'suspended' }],
+        ['Password terminal', terminalPassword, { disabled: t.status === 'suspended' }],
+      ])));
 }
 
 async function renderMyServices() {
@@ -1756,8 +1818,8 @@ async function renderHelp() {
           h('p', {}, 'Setelah jatuh tempo ada masa tenggang 3 hari. Lewat itu layanan ', badge('suspended'), ' (website tidak bisa dibuka) tetapi ', h('b', {}, 'data tetap aman'), ' dan aktif kembali setelah pembayaran dikonfirmasi.')),
         topic('Bagaimana upgrade paket?',
           h('p', {}, 'Layanan Saya → Upgrade paket. Biaya hanya selisih harga untuk sisa masa aktif. Paket baru aktif setelah pembayaran dikonfirmasi; masa aktif tidak berubah.')),
-        topic('Database penuh, bagaimana menambah tanpa pindah paket?',
-          h('p', {}, 'Layanan Saya → Topping (atau tombol Tambah topping di halaman Database saat batas tercapai). Pilih jumlah database tambahan: Rp5.000 per database per bulan, dihitung untuk sisa masa aktif lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi. Topping bisa dikurangi kapan saja selama database yang terpakai masih muat, tanpa pengembalian dana.')),
+        topic('Database atau domain penuh, bagaimana menambah tanpa pindah paket?',
+          h('p', {}, 'Layanan Saya → Topping (atau tombol Tambah topping di halaman Database dan Domain saat batas tercapai). Tersedia database tambahan (Rp5.000 per database per bulan), domain tambahan (Rp5.000 per domain per bulan), dan disk tambahan (Rp3.000 per GB per bulan). Biaya dihitung untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi. Topping bisa dikurangi kapan saja selama yang terpakai masih muat, tanpa pengembalian dana. Disk tambahan berlaku untuk kuota akun FTP yang dibuat sesudahnya.')),
         topic('File terhapus tidak sengaja, bisakah dipulihkan?',
           h('p', {}, 'Bisa. Files → Tempat sampah → Pulihkan. File disimpan di sana 30 hari sebelum dihapus permanen.')),
         topic('Saya lupa password.',
@@ -2277,7 +2339,11 @@ async function renderDomains() {
   h('label', {}, 'Folder di public_html (opsional)', h('input', { name: 'document_root', placeholder: 'kosong = public_html, atau mis. blog' })),
   h('button', { class: 'btn primary', type: 'submit' }, 'Tambah domain'));
 
+  const tn = currentTenant();
+  const full = !isAdmin() && tn && tn.status === 'active' && tn.plan !== 'utama' && tn.expires_at && list.length >= (tn.max_domains ?? Infinity);
   return h('div', { class: 'stack' },
+    full ? banner('info', `Batas domain tercapai (${list.length} dari ${tn.max_domains}). Butuh lebih banyak? Tambah topping domain, ${idr(5000)} per domain per bulan.`,
+      { label: 'Tambah topping', onclick: () => startAddons(tn, 'domain') }) : null,
     hint('Setiap layanan mendapat alamat gratis ', h('b', { class: 'mono' }, `${currentTenant()?.slug ?? 'namaanda'}.${baseDomain()}`),
       ' (aktif otomatis setelah pembayaran dikonfirmasi). Gunakan menu ini untuk menambah ', h('b', {}, 'subdomain lain'),
       ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) bisa dipakai: tambahkan di sini lalu klik ', h('b', {}, 'Sambungkan'), ' untuk panduan lengkapnya.'),
@@ -2372,7 +2438,7 @@ async function renderDatabases() {
   const full = !isAdmin() && t && t.status === 'active' && t.plan !== 'utama' && t.expires_at && list.length >= (t.max_databases ?? Infinity);
   return h('div', { class: 'stack' },
     full ? banner('info', `Batas database tercapai (${list.length} dari ${t.max_databases}). Butuh lebih banyak? Tambah topping database, mulai ${idr(5000)} per database per bulan.`,
-      { label: 'Tambah topping', onclick: () => startAddons(t) }) : null,
+      { label: 'Tambah topping', onclick: () => startAddons(t, 'database') }) : null,
     h('section', { class: 'card' }, form,
       h('p', { class: 'small muted' }, `User DB bernama sama (${t.slug}_<nama>), host 127.0.0.1. Password boleh Anda pilih sendiri (min. 8 karakter) atau dibuat acak; password tidak bisa dilihat lagi setelah dibuat, tapi bisa diganti kapan saja lewat Reset password. Dibatasi 15 koneksi & 5000 query/jam.`),
       h('details', { class: 'inline-help' }, h('summary', {}, 'Contoh menyambungkan dari PHP'),

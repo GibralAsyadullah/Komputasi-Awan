@@ -89,7 +89,7 @@ final class BillingService
      * Topping yang tersedia untuk layanan beserta harga prorata sisa masa aktif.
      * Topping hanya untuk layanan aktif, berlangganan, dan bukan akun utama (sama seperti upgrade).
      *
-     * @return array{available: bool, reason: ?string, days_left: ?int, expires_at: ?string, items: list<array<string, mixed>>}
+     * @return array{available: bool, reason: ?string, days_left: ?int, expires_at: ?string, open_invoice: ?array<string, mixed>, items: list<array<string, mixed>>}
      */
     public function addonOptions(array $tenant): array
     {
@@ -107,11 +107,19 @@ final class BillingService
             $items[] = [
                 'kind' => $kind, 'label' => $a['label'], 'unit' => $a['unit'], 'price_month' => $a['price_month'],
                 'quantity' => $qty, 'max_quantity' => $a['max_qty'], 'can_add' => max(0, $a['max_qty'] - $qty),
-                'used' => TenantService::countOf($this->pdo, $a['table'], (int) $tenant['id']),
-                'limit' => (int) $tenant[$a['limit']],
+                'used' => $a['table'] === null ? null : TenantService::countOf($this->pdo, $a['table'], (int) $tenant['id']),
+                'limit' => intdiv((int) $tenant[$a['limit']], $a['step']),
             ];
         }
-        return ['available' => $reason === null, 'reason' => $reason, 'days_left' => $left, 'expires_at' => $tenant['expires_at'], 'items' => $items];
+        $open = $this->pdo->prepare("SELECT id, number, amount, status, description FROM invoices WHERE tenant_id = ? AND kind = 'addon' AND status IN ('unpaid', 'verifying') ORDER BY id DESC LIMIT 1");
+        $open->execute([$tenant['id']]);
+        $openInvoice = $open->fetch() ?: null;
+        if ($openInvoice !== null) {
+            $openInvoice['id'] = (int) $openInvoice['id'];
+            $openInvoice['amount'] = (int) $openInvoice['amount'];
+        }
+        return ['available' => $reason === null, 'reason' => $reason, 'days_left' => $left, 'expires_at' => $tenant['expires_at'],
+            'open_invoice' => $openInvoice, 'items' => $items];
     }
 
     /** Kurangi topping (tanpa pengembalian dana). @return array<string, mixed> opsi topping terbaru */
@@ -140,7 +148,7 @@ final class BillingService
         $this->assertOpenLimit((int) $user['id']);
         $invoice = $this->createInvoice((int) $user['id'], null, (int) $tenant['id'], 'addon', (string) $tenant['plan'], 0,
             Plans::addonAmount($kind, $qty, (int) $options['days_left']),
-            sprintf('Topping %d %s tambahan · %s · sisa %d hari', $qty, $addon['unit'], $tenant['slug'], $options['days_left']));
+            sprintf('Topping +%d %s · %s · sisa %d hari', $qty, $addon['unit'], $tenant['slug'], $options['days_left']));
         $this->pdo->prepare('UPDATE invoices SET addon_kind = ?, addon_qty = ? WHERE id = ?')->execute([$kind, $qty, $invoice['id']]);
         return $this->invoice((int) $invoice['id']);
     }
