@@ -83,6 +83,8 @@ $r->add('GET', "$t/usage", [TenantController::class, 'usage'], $own);
 $r->add('GET', "$t/files", [FileController::class, 'index'], $own);
 $r->add('GET', "$t/files/download", [FileController::class, 'download'], $own);
 $r->add('POST', "$t/files/upload", [FileController::class, 'upload'], $own);
+$r->add('GET', "$t/files/content", [FileController::class, 'content'], $own);
+$r->add('PUT', "$t/files/content", [FileController::class, 'saveContent'], $own);
 $r->add('POST', "$t/files/extract", [FileController::class, 'extract'], $own);
 $r->add('POST', "$t/files/mkdir", [FileController::class, 'mkdir'], $own);
 $r->add('POST', "$t/files/rename", [FileController::class, 'rename'], $own);

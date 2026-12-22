@@ -103,6 +103,88 @@ final class TenantFilesystem
         return ['path' => ltrim("$relDir/$name", '/'), 'size' => (int) filesize($target)];
     }
 
+    // ------------------------------------------------------------------ editor teks
+
+    public const EDIT_MAX = 1048576;   // 1 MB
+
+    /**
+     * Baca file teks untuk editor di panel.
+     *
+     * @return array{path: string, content: string, size: int, version: string}
+     */
+    public function readText(string $relPath): array
+    {
+        $file = $this->existing($relPath);
+        if (!is_file($file)) {
+            throw new HttpException(422, 'NOT_A_FILE', 'Path bukan file');
+        }
+        $size = (int) filesize($file);
+        if ($size > self::EDIT_MAX) {
+            throw new HttpException(422, 'FILE_TOO_LARGE', 'File lebih dari 1 MB. Unduh dan ubah di komputer, lalu unggah kembali.');
+        }
+        $content = (string) file_get_contents($file);
+        if (!self::isText($content)) {
+            throw new HttpException(422, 'NOT_TEXT', 'File ini bukan teks (mis. gambar atau arsip) sehingga tidak bisa diedit di panel');
+        }
+        return ['path' => $relPath, 'content' => $content, 'size' => $size, 'version' => self::version($file)];
+    }
+
+    /**
+     * Simpan isi file teks. Bila $create, file baru dibuat (tidak menimpa). Bila tidak, $version dari readText
+     * dicocokkan supaya perubahan dari tempat lain (mis. unggahan) tidak tertimpa diam-diam.
+     *
+     * @return array{path: string, size: int, version: string}
+     */
+    public function writeText(string $relPath, string $content, ?string $version, bool $create): array
+    {
+        if (strlen($content) > self::EDIT_MAX) {
+            throw new HttpException(422, 'FILE_TOO_LARGE', 'Isi file maksimal 1 MB');
+        }
+        if (!self::isText($content)) {
+            throw new HttpException(422, 'NOT_TEXT', 'Isi tidak valid (harus teks UTF-8)');
+        }
+        if ($create) {
+            if ($relPath === '') {
+                throw new HttpException(422, 'VALIDATION_ERROR', 'Nama file wajib diisi', ['field' => 'path']);
+            }
+            $parent = str_contains($relPath, '/') ? substr($relPath, 0, (int) strrpos($relPath, '/')) : '';
+            $name = str_contains($relPath, '/') ? substr($relPath, (int) strrpos($relPath, '/') + 1) : $relPath;
+            Validator::fileName($name);
+            $target = $this->newChild($parent, $name);
+            if (file_exists($target) || is_link($target)) {
+                throw new HttpException(409, 'FILE_EXISTS', "$name sudah ada");
+            }
+        } else {
+            $target = $this->existing($relPath);
+            if (!is_file($target)) {
+                throw new HttpException(422, 'NOT_A_FILE', 'Path bukan file');
+            }
+            if ($version !== null && $version !== self::version($target)) {
+                throw new HttpException(409, 'FILE_CHANGED', 'File ini berubah sejak Anda membukanya. Tutup lalu buka lagi agar tidak menimpa perubahan lain.');
+            }
+        }
+        // Menulis di tempat (bukan rename) supaya pemilik, grup, dan ACL file tetap.
+        if (file_put_contents($target, $content, LOCK_EX) === false) {
+            throw new HttpException(500, 'SAVE_FAILED', 'Gagal menyimpan file');
+        }
+        if ($create) {
+            @chmod($target, 0660);
+        }
+        clearstatcache(true, $target);
+        return ['path' => $relPath, 'size' => (int) filesize($target), 'version' => self::version($target)];
+    }
+
+    private static function isText(string $content): bool
+    {
+        return !str_contains($content, "\0") && mb_check_encoding($content, 'UTF-8');
+    }
+
+    private static function version(string $file): string
+    {
+        clearstatcache(true, $file);
+        return (string) filemtime($file) . '-' . (string) filesize($file);
+    }
+
     public function mkdir(string $relDir, string $name): string
     {
         Validator::fileName($name);

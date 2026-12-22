@@ -623,3 +623,10 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 .chat-msg:hover .msg-del, .msg-del:focus-visible { opacity: 1; }
 .msg-del:hover { transform: scale(1.12); background: var(--fail-bg); }
 @media (hover: none) { .msg-del { opacity: .85; } }
+
+/* ---- Editor teks di File Manager ---- */
+.modal.editor { max-width: min(1000px, 96vw); width: 100%; height: min(86vh, 760px); display: flex; flex-direction: column; gap: 10px; }
+.editor-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.editor-head .dirty { color: #b45309; font-weight: 700; }
+.code-editor { flex: 1; min-height: 0; width: 100%; resize: none; font: 13.5px/1.55 var(--mono); tab-size: 2; white-space: pre; overflow: auto; background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 10px; padding: 12px 14px; }
+.code-editor:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, .25); }

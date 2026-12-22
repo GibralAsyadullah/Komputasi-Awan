@@ -59,6 +59,21 @@ final class FileService
         });
     }
 
+    /** @return array{path: string, content: string, size: int, version: string} */
+    public function readText(string $path): array
+    {
+        return $this->fs->readText($path);
+    }
+
+    /** @return array{path: string, size: int, version: string} */
+    public function writeText(string $path, string $content, ?string $version, bool $create): array
+    {
+        return $this->logged($create ? 'file.create' : 'file.edit', $path, function () use ($path, $content, $version, $create): array {
+            $result = $this->fs->writeText($path, $content, $version, $create);
+            return [$result, sprintf('%s %s (%d byte)', $path, $create ? 'dibuat' : 'disimpan', $result['size'])];
+        });
+    }
+
     public function mkdir(string $dir, string $name): string
     {
         return $this->logged('file.mkdir', ltrim("$dir/$name", '/'), function () use ($dir, $name): array {
