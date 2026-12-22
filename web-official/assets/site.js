@@ -95,10 +95,57 @@
   };
   periodBtns.forEach((b) => b.addEventListener('click', () => setPeriod(Number(b.dataset.months))));
 
+  // Widget WhatsApp: panel pilihan topik + status jam layanan (Senin-Sabtu 08.00-21.00 WIB)
+  const wa = document.getElementById('wa');
+  if (wa) {
+    const fab = wa.querySelector('.wa-fab');
+    const panel = wa.querySelector('.wa-panel');
+    const statusText = wa.querySelector('#wa-status span');
+    const jakarta = () => {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(new Date());
+      const get = (t) => parts.find((x) => x.type === t)?.value || '';
+      return { day: get('weekday'), hour: Number(get('hour')) % 24 };
+    };
+    const refreshStatus = () => {
+      const { day, hour } = jakarta();
+      const open = day !== 'Sun' && hour >= 8 && hour < 21;
+      wa.classList.toggle('is-open-hours', open);
+      if (statusText) statusText.textContent = open ? 'Sedang melayani · 08.00–21.00 WIB'
+        : 'Di luar jam layanan · dibalas mulai 08.00 WIB';
+    };
+    refreshStatus();
+    const setOpen = (open) => {
+      panel.hidden = !open; wa.classList.toggle('open', open); fab.setAttribute('aria-expanded', String(open)); fab.classList.remove('attn');
+      if (open) { refreshStatus(); panel.querySelector('.wa-opt')?.focus({ preventScroll: true }); } else fab.focus({ preventScroll: true });
+    };
+    fab.addEventListener('click', () => setOpen(panel.hidden));
+    wa.querySelector('.wa-close').addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) setOpen(false); });
+    document.addEventListener('click', (e) => { if (!panel.hidden && !wa.contains(e.target)) setOpen(false); });
+    if (!reduce) setTimeout(() => { if (panel.hidden) fab.classList.add('attn'); }, 6000);   // sapaan halus sekali, bukan terus-menerus
+  }
+
+  // Angka statistik di hero menghitung naik sekali saat halaman dibuka
+  if (!reduce) {
+    document.querySelectorAll('.stat b').forEach((el) => {
+      const m = el.textContent.trim().match(/^(\D*)([\d.]+)(\D*)$/);
+      if (!m) return;
+      const target = Number(m[2].replace(/\./g, ''));
+      if (!Number.isFinite(target) || target <= 0) return;
+      const t0 = performance.now(); const dur = 1100;
+      const tick = (now) => {
+        const k = Math.min(1, (now - t0) / dur); const eased = 1 - Math.pow(1 - k, 3);
+        el.textContent = `${m[1]}${Math.round(target * eased).toLocaleString('id-ID')}${m[3]}`;
+        if (k < 1) requestAnimationFrame(tick); else el.textContent = `${m[1]}${target.toLocaleString('id-ID')}${m[3]}`;
+      };
+      el.textContent = `${m[1]}0${m[3]}`; requestAnimationFrame(tick);
+    });
+  }
+
   if (reduce || !('IntersectionObserver' in window)) return;
 
   const targets = document.querySelectorAll(
-    '.sec .eyebrow, .sec h2, .sec .sub, .grid.g3 > *, .grid.g4 > *, .grid.g2 > *, .layers > li, .stack > span, details, .note, .contact .wrap > *, .stat, .tab, .browser',
+    '.sec .eyebrow, .sec h2, .sec .sub, .grid.g3 > *, .grid.g4 > *, .grid.g2 > *, .layers > li, .tech > li, .who > li, .menu > li, details, .note, .contact .wrap > *, .stat, .tab, .browser',
   );
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {

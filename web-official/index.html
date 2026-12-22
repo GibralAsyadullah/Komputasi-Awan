@@ -71,7 +71,7 @@
         <li>Panel kontrol sendiri: CatPanel</li>
       </ul>
     </div>
-    <div class="hero-visual">
+    <div class="hero-visual"><span class="orbit-dot" aria-hidden="true"></span>
     <div class="mascot" data-mascot data-src="assets/mascot.js" role="img" aria-label="Maskot Cat-Server: kucing 3D yang mengikuti kursor. Klik untuk membuatnya melompat."><img class="mascot-still" src="assets/mascot.webp" alt="" width="300" height="407" decoding="async"><canvas></canvas></div>
     </div>
   </div>
@@ -208,10 +208,16 @@
       <li><b>PHP terisolasi</b><span>Setiap website menjalankan PHP sebagai pemiliknya sendiri (SuEXEC) dan terkunci di foldernya.</span></li>
       <li><b>Database &amp; FTP terbatas</b><span>User database dan FTP hanya bisa mengakses milik akunnya sendiri.</span></li>
     </ol>
-    <div class="stack">
-      <span>OpenLiteSpeed</span><span>PHP 8.3</span><span>MariaDB</span><span>phpMyAdmin</span>
-      <span>Pure-FTPd</span><span>Cloudflare</span><span>Ubuntu Server</span><span>LXD</span>
-    </div>
+    <ul class="tech" aria-label="Teknologi yang dipakai">
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><b>OpenLiteSpeed</b><small>Web server cepat</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 3 12l5 4M16 8l5 4-5 4M14 5l-4 14"/></svg></span><b>PHP 8.3</b><small>Bahasa pemrograman</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><b>MariaDB</b><small>Database</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18M3 14h18M9 4v16"/></svg></span><b>phpMyAdmin</b><small>Kelola database</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg></span><b>Pure-FTPd</b><small>Unggah lewat FTP</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9.5 4.5 4.5 0 0 1 17.5 18z"/></svg></span><b>Cloudflare</b><small>HTTPS dan jaringan</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM7 10l3 2-3 2M12 15h5"/></svg></span><b>Ubuntu Server</b><small>Sistem operasi</small></li>
+      <li><span class="t-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></svg></span><b>LXD</b><small>Container terpisah</small></li>
+    </ul>
   </div>
 </section>
 
@@ -237,11 +243,11 @@
       <article class="card support-yes">
         <h3><span class="mark yes" aria-hidden="true">✓</span> Bisa dipasang</h3>
         <ul class="checklist yes">
-          <li><b>PHP biasa</b> + MariaDB, PHP 8.3 <span class="ok-tag">sudah diuji</span></li>
-          <li><b>Laravel</b> (bersama Filament); proyek disiapkan di komputer Anda lalu diunggah <span class="ok-tag">sudah diuji</span></li>
-          <li><b>Website statis</b>: HTML, CSS, JavaScript <span class="ok-tag">sudah diuji</span></li>
-          <li><b>WordPress</b> dan CMS PHP lain, lewat unggah ZIP <span class="ok-tag soft">kompatibel</span></li>
-          <li>Framework PHP lain seperti <b>CodeIgniter</b> <span class="ok-tag soft">kompatibel</span></li>
+          <li class="tagged"><span><b>PHP biasa</b> + MariaDB, PHP 8.3</span><span class="ok-tag">sudah diuji</span></li>
+          <li class="tagged"><span><b>Laravel</b> (bersama Filament); proyek disiapkan di komputer Anda lalu diunggah</span><span class="ok-tag">sudah diuji</span></li>
+          <li class="tagged"><span><b>Website statis</b>: HTML, CSS, JavaScript</span><span class="ok-tag">sudah diuji</span></li>
+          <li class="tagged"><span><b>WordPress</b> dan CMS PHP lain, lewat unggah ZIP</span><span class="ok-tag soft">kompatibel</span></li>
+          <li class="tagged"><span>Framework PHP lain seperti <b>CodeIgniter</b></span><span class="ok-tag soft">kompatibel</span></li>
           <li>Subdomain gratis dan <b>domain milik sendiri</b></li>
           <li>Web Terminal dan phpMyAdmin untuk pengguna mahir</li>
         </ul>
@@ -326,9 +332,27 @@
   <div class="wrap foot-bottom"><p>© 2026 Cat-Server Hosting. Seluruh hak cipta dilindungi. · <a href="syarat.html">Syarat Layanan</a> · <a href="privasi.html">Kebijakan Privasi</a></p></div>
 </footer>
 
-<a class="wa" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20bertanya%20tentang%20hosting." aria-label="Chat WhatsApp">
-  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5"/></svg><span>Tanya via WhatsApp</span>
-</a>
+<div class="wa-widget" id="wa">
+  <div class="wa-panel" id="wa-panel" role="dialog" aria-label="Chat WhatsApp Cat-Server" hidden>
+    <div class="wa-head">
+      <img src="assets/logo.svg" alt="" width="36" height="36">
+      <div><b>Cat-Server</b><small id="wa-status"><i class="wa-dot"></i><span>Senin–Sabtu, 08.00–21.00 WIB</span></small></div>
+      <button class="wa-close" type="button" aria-label="Tutup">×</button>
+    </div>
+    <div class="wa-body">
+      <p class="wa-hello">Halo! Pilih topik, pesannya terisi otomatis di WhatsApp.</p>
+      <a class="wa-opt" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20bertanya%20tentang%20paket%20dan%20harga%20hosting." target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span><b>Tanya paket &amp; harga</b><small>Pilih paket yang pas</small></span><i aria-hidden="true">→</i></a>
+      <a class="wa-opt" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20website%20saya%20mengalami%20kendala.%20Username%20akun%20saya%3A%20" target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 8v5M12 16.5h.01"/></svg><span><b>Website bermasalah</b><small>Error, tidak bisa dibuka</small></span><i aria-hidden="true">→</i></a>
+      <a class="wa-opt" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20bertanya%20tentang%20pembayaran%20dan%20tagihan.%20Nomor%20tagihan%3A%20" target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h4"/></svg><span><b>Pembayaran &amp; tagihan</b><small>Konfirmasi atau perpanjangan</small></span><i aria-hidden="true">→</i></a>
+      <a class="wa-opt" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20ingin%20memasang%20domain%20milik%20sendiri.%20Domain%20saya%3A%20" target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span><b>Pasang domain sendiri</b><small>Sambungkan domain Anda</small></span><i aria-hidden="true">→</i></a>
+      <a class="wa-opt" href="https://wa.me/6281285201568?text=Halo%20Cat-Server%2C%20saya%20butuh%20layanan%20yang%20belum%20tersedia%3A%20" target="_blank" rel="noopener"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span><b>Butuh fitur lain?</b><small>Kami catat untuk pengembangan</small></span><i aria-hidden="true">→</i></a>
+      <div class="wa-links"><a href="https://panel.cat-server.my.id/#register">Daftar langsung</a><a href="https://panel.cat-server.my.id/#login">Sudah pelanggan? Chat di panel</a></div>
+    </div>
+  </div>
+  <button class="wa-fab" type="button" aria-expanded="false" aria-controls="wa-panel">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5"/></svg><span>Tanya via WhatsApp</span>
+  </button>
+</div>
 
 <script src="assets/site.js" defer></script>
 </body>
