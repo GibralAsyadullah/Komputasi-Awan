@@ -134,7 +134,7 @@ final class DatabaseService
     }
 
     /** Password pilihan pemilik: kosong = dibuat acak (null); selain itu 8-72 karakter ASCII yang bisa diketik. */
-    private static function chosenPassword(?string $password): ?string
+    public static function chosenPassword(?string $password): ?string
     {
         if ($password === null || $password === '') {
             return null;

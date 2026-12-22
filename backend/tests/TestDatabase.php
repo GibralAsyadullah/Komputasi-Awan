@@ -37,6 +37,7 @@ final class TestDatabase
             payment_note TEXT, proof_file TEXT, admin_note TEXT, paid_at TEXT, handled_by INT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE password_resets (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, ip TEXT, status TEXT DEFAULT 'pending', created_at TEXT $now, handled_at TEXT)");
         $pdo->exec("CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INT, sender_id INT, sender_role TEXT, body TEXT, read_at TEXT, notified_at TEXT, hidden_customer INT DEFAULT 0, created_at TEXT $now)");
+        $pdo->exec("CREATE TABLE password_reset_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, code_hash TEXT, attempts INT DEFAULT 0, expires_at TEXT, used_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE chat_templates (event TEXT PRIMARY KEY, enabled INT DEFAULT 1, body TEXT, updated_at TEXT $now)");
         $pdo->exec("CREATE TABLE oauth_flows (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, token_hash TEXT, verifier TEXT, nonce TEXT, mode TEXT, user_id INT,
             expires_at TEXT, created_at TEXT $now, UNIQUE (kind, token_hash))");

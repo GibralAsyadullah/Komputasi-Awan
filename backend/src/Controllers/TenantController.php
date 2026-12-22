@@ -100,10 +100,10 @@ final class TenantController
         return Response::json(['data' => $tenant]);
     }
 
-    /** POST /tenants/{id}/reset-password — password Linux baru untuk Web Terminal. */
+    /** POST /tenants/{id}/reset-password {password?} — password Linux baru untuk Web Terminal (kosong = acak). */
     public function resetPassword(Request $request): Response
     {
-        return Response::json(['data' => $this->tenants->resetPassword((int) $request->user['id'], $request->intParam('id'))]);
+        return Response::json(['data' => $this->tenants->resetPassword((int) $request->user['id'], $request->intParam('id'), is_string($request->input('password')) ? $request->input('password') : null)]);
     }
 
     /** GET /tenants/{id}/usage — disk, proses, dan pemakaian kuota paket. */

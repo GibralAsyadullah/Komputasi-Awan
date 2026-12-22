@@ -38,6 +38,7 @@ $r->add('GET', "$v1/plans", [PlanController::class, 'index'], ['auth' => false])
 // Auth
 $r->add('POST', "$v1/auth/login", [AuthController::class, 'login'], ['auth' => false]);
 $r->add('POST', "$v1/auth/forgot", [AuthController::class, 'forgot'], ['auth' => false]);
+$r->add('POST', "$v1/auth/reset", [AuthController::class, 'reset'], ['auth' => false]);
 $r->add('GET', "$v1/auth/providers", [GoogleAuthController::class, 'providers'], ['auth' => false]);
 $r->add('GET', "$v1/auth/google/start", [GoogleAuthController::class, 'start'], ['auth' => false]);
 $r->add('GET', "$v1/auth/google/callback", [GoogleAuthController::class, 'callback'], ['auth' => false]);

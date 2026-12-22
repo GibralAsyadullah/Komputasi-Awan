@@ -36,6 +36,9 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Domain milik pelanggan belum tersambung | Nameserver belum ke Cloudflare kita | `docs/domain-sendiri.md` |
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
+## Lupa password pelanggan
+Pelanggan mengatur ulang sendiri: **Lupa password?** di halaman masuk → kode 6 digit dikirim ke WhatsApp yang terdaftar di akunnya (berlaku 10 menit) → password baru. Tanpa admin. Syaratnya WhatsApp aktif dengan driver Fonnte (`WA_NOTIFY=1`, `docs/notifikasi-wa.md`); `WA_NOTIFY_CUSTOMERS` tidak perlu. Bila WhatsApp mati atau pelanggan tanpa nomor yang valid, permintaan masuk **antrean admin** (menu Pelanggan) seperti dulu. Riwayat pengiriman ada di Provisioning Logs (`auth.reset_code`, `auth.password_reset`). Kasus umum: kode tidak datang karena nomor di profil salah → admin mengatur ulang lewat tombol Reset password di Pelanggan.
+
 ## Peringatan otomatis ke WhatsApp admin
 Cron di container memeriksa **tiap 5 menit**: 4 service stack, database panel, disk (batas 85%), dan memori (batas 92%). Pesan WhatsApp dikirim ke `WA_ADMIN_NUMBER` **hanya saat status berubah** (masalah muncul atau pulih) dan diulang tiap 6 jam bila belum selesai. Backup harian yang gagal, atau salinan luar PC yang gagal, juga dikabari. Pengaturan di `.env` (semua opsional): `HEALTH_ALERT=0` untuk mematikan, `HEALTH_DISK_PCT`, `HEALTH_MEM_PCT`, `HEALTH_REPEAT_HOURS`. Log: `/var/log/catpanel-health.log`. Syaratnya notifikasi WhatsApp sudah aktif (`docs/notifikasi-wa.md`).
 
