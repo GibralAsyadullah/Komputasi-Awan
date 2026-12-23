@@ -52,7 +52,7 @@ Pelanggan:
 
 ### Membatalkan / mengembalikan
 
-Hapus domain di menu Domain (vhost dihapus), hapus zona di Cloudflare, dan pelanggan mengembalikan
+Hapus domain di menu Alamat Website (vhost dihapus), hapus zona di Cloudflare, dan pelanggan mengembalikan
 nameserver ke registrar. Data website pelanggan tidak ikut terhapus.
 
 ## Alternatif cara B: Cloudflare for SaaS (CNAME saja), belum dipakai

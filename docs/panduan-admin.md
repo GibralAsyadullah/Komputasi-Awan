@@ -37,7 +37,7 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
 ## Versi PHP per layanan (7.4, 8.1, 8.3, 8.4, 8.5, 8.6)
-Pelanggan memilih versi PHP di menu **Domain → Versi PHP layanan ini** (admin juga bisa untuk layanan mana pun). Pilihan berlaku untuk **semua website di layanan itu** dan domain yang ditambahkan sesudahnya. Bawaan 8.3.
+Pelanggan memilih versi PHP di menu **Alamat Website → Versi PHP layanan ini** (admin juga bisa untuk layanan mana pun). Pilihan berlaku untuk **semua website di layanan itu** dan domain yang ditambahkan sesudahnya. Bawaan 8.3.
 
 Pasang versi tambahan sekali saja di container (8.3 sudah ada dari Tahap 1.1):
 ```bash

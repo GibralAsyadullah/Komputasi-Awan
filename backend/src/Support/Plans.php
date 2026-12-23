@@ -33,7 +33,7 @@ final class Plans
     public const ADDONS = [
         'database' => ['label' => 'Database tambahan', 'unit' => 'database', 'price_month' => 5000, 'max_qty' => 10,
             'column' => 'addon_databases', 'limit' => 'max_databases', 'step' => 1, 'table' => 'tenant_databases'],
-        'domain' => ['label' => 'Domain tambahan', 'unit' => 'domain', 'price_month' => 5000, 'max_qty' => 10,
+        'domain' => ['label' => 'Alamat tambahan', 'unit' => 'alamat', 'price_month' => 5000, 'max_qty' => 10,
             'column' => 'addon_domains', 'limit' => 'max_domains', 'step' => 1, 'table' => 'domains'],
         'disk' => ['label' => 'Disk tambahan', 'unit' => 'GB disk', 'price_month' => 3000, 'max_qty' => 10,
             'column' => 'addon_disk_gb', 'limit' => 'disk_mb', 'step' => 1024, 'table' => null],
