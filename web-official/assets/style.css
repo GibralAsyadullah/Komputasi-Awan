@@ -858,3 +858,14 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .fly-mascot { animation: fly-mascot 1.5s cubic-bezier(.3, .7, .3, 1); }
 .feature .ico, .who .ico, .t-ico, .brand img, .mascot-still { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .fly-up, .spin-once, .fly-mascot { animation: none; } }
+
+/* ===== Tombol Masuk terbaca saat disentuh + ikon lebih tenang ===== */
+.nav nav a.btn-ghost:hover, [data-theme="dark"] .nav nav a.btn-ghost:hover { background: var(--soft); color: var(--ink); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+[data-theme="dark"] .nav nav a.btn-ghost:hover { box-shadow: 2px 2px 0 var(--soft-2); }
+.nav nav a.btn:not(.btn-ghost):hover { color: #fff; }
+:root { --orange: #b8651f; --orange-t: #f7ebdb; }
+[data-theme="dark"] { --orange: #e6a05a; --orange-t: #2f2417; }
+.feature .ico, .card .ico, .who .ico { background: var(--orange-t); color: var(--orange); stroke-width: 1.6; }
+.card:hover .ico, .who li:hover .ico { background: var(--orange-t); color: var(--red); box-shadow: inset 0 0 0 1.5px var(--orange); }
+.tech li:hover .t-ico { background: var(--orange-t); color: var(--red); border-color: var(--orange); }
+.t-ico, .tech li:nth-child(n) .t-ico { border-color: transparent; }
