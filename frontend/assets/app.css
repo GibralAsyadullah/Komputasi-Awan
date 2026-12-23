@@ -978,3 +978,37 @@ table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
 .php-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .php-row label { flex: 0 0 auto; }
 .php-row select { min-width: 220px; }
+
+/* ===== Perbaikan halaman masuk di layar pendek + ikon oranye/krem + animasi klik ===== */
+.back-btn { position: fixed; }
+.side-copy { position: relative; z-index: 2; }
+.login-side .side-art { right: 36px; }
+.login-side .side-art img { width: 240px; }
+.login-side .side-art::before { width: 250px; height: 250px; margin: -125px 0 0 -125px; }
+.login-side .side-art::after { width: 282px; height: 282px; margin: -141px 0 0 -141px; }
+@media (max-height: 760px) {
+  .login-side { padding-top: 76px; gap: 18px; }
+  .login-side .side-art img { width: 190px; }
+  .login-side .side-art::before { width: 200px; height: 200px; margin: -100px 0 0 -100px; }
+  .login-side .side-art::after { width: 230px; height: 230px; margin: -115px 0 0 -115px; }
+  .login-side .side-art { right: 28px; }
+  .mascot-say { display: none; }
+}
+@media (max-height: 640px) { .login-side .side-art { display: none; } }
+
+/* Petak ikon: oranye di atas krem (warna lonceng maskot) */
+.tone-blue, .tone-indigo, .tone-violet, .tone-pink, .tone-rose, .tone-amber, .tone-green, .tone-teal, .tone-sky, .tone-slate
+  { --fg: #c9691d; --soft: #fbead3; --lt: #efc08a; --dk: rgba(245, 160, 78, .18); --g1: #e8923f; --g2: #c9691d; }
+[data-theme="dark"] .tone-blue, [data-theme="dark"] .tone-indigo, [data-theme="dark"] .tone-violet, [data-theme="dark"] .tone-pink, [data-theme="dark"] .tone-rose,
+[data-theme="dark"] .tone-amber, [data-theme="dark"] .tone-green, [data-theme="dark"] .tone-teal, [data-theme="dark"] .tone-sky, [data-theme="dark"] .tone-slate
+  { --fg: #f5a04e; --soft: #3a2a16; --lt: #7a5428; --dk: rgba(245, 160, 78, .18); --g1: #e8923f; --g2: #b85f17; }
+.points li .ico, .login-side .points li .ico { color: #d9772b; }
+[data-theme="dark"] .points li .ico { color: #f5a04e; }
+.nav .chip-ico, .stat-ico .chip-ico { background: var(--soft); color: var(--fg); }
+.nav button[aria-current="page"] .chip-ico { background: #fbead3; color: #c9691d; }
+
+/* Klik maskot: terbang dan kembali; bubble ganti kata */
+@keyframes mascot-fly { 0% { transform: none; opacity: 1; } 30% { transform: translateY(-160px) rotate(-8deg) scale(.9); opacity: 1; } 52% { transform: translateY(-320px) rotate(8deg) scale(.6); opacity: 0; } 53% { transform: translateY(140px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.mascot-fly { animation: mascot-fly 1.4s cubic-bezier(.3, .7, .3, 1) !important; }
+.side-art img, .welcome-art { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .mascot-fly { animation: none !important; } }
