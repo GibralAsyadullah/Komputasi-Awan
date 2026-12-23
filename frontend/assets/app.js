@@ -580,6 +580,18 @@ function authShell(...children) {
       site ? h('p', { class: 'small muted center' }, h('a', { href: site }, '← Kembali ke website')) : null)));
 }
 
+// Klik maskot: terbang lalu kembali (dan balon ucapannya ganti kata). Mati bila pengguna memilih "kurangi gerakan".
+const MASCOT_SAYS = ['Meong!', 'Terbaaang~', 'Mrrr…', 'Halo lagi!', 'Pssst, klik lagi'];
+document.addEventListener('click', (e) => {
+  const img = e.target instanceof Element ? e.target.closest('.side-art img, .welcome-art') : null;
+  if (!img || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  img.classList.remove('mascot-fly'); img.getBoundingClientRect();
+  img.classList.add('mascot-fly');
+  img.addEventListener('animationend', () => img.classList.remove('mascot-fly'), { once: true });
+  const say = document.querySelector('.mascot-say');
+  if (say) say.textContent = MASCOT_SAYS[Math.floor(Math.random() * MASCOT_SAYS.length)];
+});
+
 function renderLogin() {
   const { route, params } = hashRoute();
   return route === 'register' ? renderRegister(params) : renderLoginForm();

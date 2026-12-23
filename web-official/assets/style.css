@@ -834,3 +834,27 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .contact, [data-theme="dark"] .contact { background: var(--alt); }
 .c1 .cp-ico, .c2 .cp-ico, .c3 .cp-ico { background: var(--soft); color: var(--ink); }
 .c1:hover, .c2:hover, .c3:hover { border-color: var(--ink); }
+
+/* ===== Ikon oranye di atas krem (warna lonceng maskot) + animasi klik ===== */
+:root { --orange: #d9772b; --orange-t: #fbead3; }
+[data-theme="dark"] { --orange: #f5a04e; --orange-t: #3a2a16; }
+.feature .ico, .card .ico, .who .ico { width: 44px; height: 44px; padding: 10px; border-radius: 12px; background: var(--orange-t); color: var(--orange); stroke-width: 1.7; margin-bottom: 16px; display: block; }
+.grid.g3 > .card:nth-child(n) .ico, .grid.g4 > .card:nth-child(n) .ico, .feature .ico { color: var(--orange); }
+.card:hover .ico, .who li:hover .ico { color: #fff; background: var(--orange); transform: none; }
+.menu li:nth-child(n) .ico { color: var(--orange); }
+.menu li:hover .ico { color: var(--red); }
+.t-ico, .tech li:nth-child(n) .t-ico { background: var(--orange-t); border-color: color-mix(in srgb, var(--orange) 55%, transparent); color: var(--orange); }
+.tech li:hover .t-ico { background: var(--orange); color: #fff; border-color: var(--orange); }
+.wa-opt .ico { color: var(--orange); }
+.c1 .cp-ico, .c2 .cp-ico, .c3 .cp-ico { background: var(--orange-t); color: var(--orange); }
+.eyebrow::before { color: var(--orange); }
+
+/* Klik ikon: terbang lalu muncul lagi; klik logo: berputar; klik maskot (gambar diam): terbang dan kembali */
+@keyframes fly-up { 0% { transform: none; opacity: 1; } 35% { transform: translateY(-70px) rotate(-14deg) scale(1.15); opacity: 1; } 60% { transform: translateY(-120px) rotate(12deg) scale(.7); opacity: 0; } 61% { transform: translateY(46px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes spin-once { to { transform: rotate(360deg) scale(1.1); } }
+@keyframes fly-mascot { 0% { transform: none; opacity: 1; } 35% { transform: translateY(-200px) rotate(-10deg) scale(.9); opacity: 1; } 55% { transform: translateY(-380px) rotate(8deg) scale(.6); opacity: 0; } 56% { transform: translateY(160px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.fly-up { animation: fly-up .95s cubic-bezier(.3, .7, .3, 1); transform-box: fill-box; }
+.spin-once { animation: spin-once .7s cubic-bezier(.3, .7, .3, 1); }
+.fly-mascot { animation: fly-mascot 1.5s cubic-bezier(.3, .7, .3, 1); }
+.feature .ico, .who .ico, .t-ico, .brand img, .mascot-still { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .fly-up, .spin-once, .fly-mascot { animation: none; } }

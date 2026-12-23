@@ -95,6 +95,19 @@
   };
   periodBtns.forEach((b) => b.addEventListener('click', () => setPeriod(Number(b.dataset.months))));
 
+  // Klik ikon -> terbang lalu muncul lagi; klik logo -> berputar; klik maskot diam -> terbang dan kembali
+  const play = (el, cls) => {
+    if (reduce) return;
+    el.classList.remove(cls); el.getBoundingClientRect();   // paksa hitung ulang agar animasi bisa diulang
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest ? e.target.closest('.feature .ico, .who .ico, .t-ico, .menu .ico, .brand img, .mascot-still') : null;
+    if (!t) return;
+    play(t, t.matches('.brand img') ? 'spin-once' : t.matches('.mascot-still') ? 'fly-mascot' : 'fly-up');
+  });
+
   // Widget WhatsApp: panel pilihan topik + status jam layanan (Senin-Sabtu 08.00-21.00 WIB)
   const wa = document.getElementById('wa');
   if (wa) {
