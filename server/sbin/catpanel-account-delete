@@ -26,5 +26,5 @@ sleep 1
 userdel --remove "$user" 2>/dev/null || userdel "$user" 2>/dev/null || true
 id "$user" &>/dev/null && warn "user Linux $user belum terhapus, jalankan: userdel $user"
 rm -rf "${HOME_ROOT:?}/${user:?}"
-rm -f "${SP_ACCOUNTS:?}/${user:?}" "${SP_ETC:?}/suspended/${user:?}"
+rm -f "${SP_ACCOUNTS:?}/${user:?}" "${SP_ETC:?}/suspended/${user:?}" "${SP_ETC:?}/php/${user:?}"
 info "akun $user dihapus"

@@ -21,7 +21,7 @@ final class TestDatabase
         $pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, full_name TEXT, email TEXT UNIQUE, google_sub TEXT UNIQUE, phone TEXT,
             password_hash TEXT, password_set INT DEFAULT 1, role TEXT DEFAULT 'customer', tenant_id INT, created_ip TEXT, admin_note TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE api_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INT, token_hash TEXT, expires_at TEXT, impersonated_by INT)");
-        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, disk_mb INT,
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, owner_id INT, plan TEXT, php_version TEXT DEFAULT '8.3', disk_mb INT,
             max_domains INT, max_databases INT, max_ftp INT, addon_databases INT DEFAULT 0, addon_domains INT DEFAULT 0, addon_disk_gb INT DEFAULT 0, status TEXT, internal INT DEFAULT 0, expires_at TEXT, created_at TEXT $now)");
         $pdo->exec("CREATE TABLE domains (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, name TEXT UNIQUE, document_root TEXT, ssl_enabled INT DEFAULT 0, created_at TEXT $now)");
         $pdo->exec('CREATE TABLE tenant_databases (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INT, db_name TEXT UNIQUE, db_user TEXT UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');

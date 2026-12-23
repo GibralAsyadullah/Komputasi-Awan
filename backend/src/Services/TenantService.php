@@ -9,6 +9,7 @@ use App\Provisioners\Contracts\DatabaseProvisioner;
 use App\Provisioners\Contracts\DnsProvisioner;
 use App\Provisioners\Contracts\TenantProvisioner;
 use App\Provisioners\ProvisionException;
+use App\Support\PhpVersions;
 use App\Support\Plans;
 use App\Support\ProvisioningLogger;
 use PDO;
@@ -195,6 +196,30 @@ final class TenantService
         $this->pdo->prepare('UPDATE tenants SET name = ? WHERE id = ?')->execute([$name, $tenantId]);
         $logId = $this->logger->start($userId, $tenantId, 'tenant.rename', $tenant['slug']);
         $this->logger->success($logId, "nama \"{$tenant['name']}\" → \"$name\"");
+        return $this->find($tenantId);
+    }
+
+    /** Ganti versi PHP seluruh website akun. Skrip di server mengubah vhost dan mengembalikannya bila OpenLiteSpeed gagal. @return array<string, mixed> */
+    public function setPhpVersion(int $userId, int $tenantId, string $version): array
+    {
+        $version = PhpVersions::validate($version);
+        $tenant = $this->find($tenantId);
+        if ($tenant['status'] !== 'active') {
+            throw new HttpException(409, 'TENANT_NOT_ACTIVE', 'Versi PHP hanya bisa diganti pada layanan yang aktif');
+        }
+        $old = (string) ($tenant['php_version'] ?? PhpVersions::DEFAULT);
+        if ($old === $version) {
+            return $tenant;
+        }
+        $logId = $this->logger->start($userId, $tenantId, 'tenant.php_version', $tenant['slug']);
+        try {
+            $output = $this->provisioner->setPhpVersion($tenant['slug'], PhpVersions::code($version));
+        } catch (ProvisionException $e) {
+            $this->logger->fail($logId, $e->getMessage());
+            throw new HttpException(500, 'PROVISION_FAILED', 'Gagal mengganti versi PHP: ' . $e->getMessage(), ['log_id' => $logId]);
+        }
+        $this->pdo->prepare('UPDATE tenants SET php_version = ? WHERE id = ?')->execute([$version, $tenantId]);
+        $this->logger->success($logId, "PHP $old → $version. $output");
         return $this->find($tenantId);
     }
 

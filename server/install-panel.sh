@@ -57,7 +57,7 @@ catpanel ALL=(root) NOPASSWD: /usr/local/sbin/catpanel-account-create, \
   /usr/local/sbin/catpanel-account-suspend, /usr/local/sbin/catpanel-account-unsuspend, \
   /usr/local/sbin/catpanel-vhost-add, /usr/local/sbin/catpanel-vhost-remove, \
   /usr/local/sbin/catpanel-ftp, /usr/local/sbin/catpanel-service, /usr/local/sbin/catpanel-usage, \
-  /usr/local/sbin/catpanel-sitelog
+  /usr/local/sbin/catpanel-sitelog, /usr/local/sbin/catpanel-php-version
 SUDO
 chmod 440 /etc/sudoers.d/catpanel
 visudo -cf /etc/sudoers.d/catpanel >/dev/null

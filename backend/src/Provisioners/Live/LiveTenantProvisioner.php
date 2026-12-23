@@ -39,6 +39,11 @@ final class LiveTenantProvisioner implements TenantProvisioner
         return $this->runner->sudo('catpanel-account-unsuspend', [$slug])->orFail();
     }
 
+    public function setPhpVersion(string $slug, string $code): string
+    {
+        return $this->runner->sudo('catpanel-php-version', [$slug, $code])->orFail();
+    }
+
     public function usage(string $slug): array
     {
         $v = CommandRunner::parseKeyValues($this->runner->sudo('catpanel-usage', [$slug])->orFail());
