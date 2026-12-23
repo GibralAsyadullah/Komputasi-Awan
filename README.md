@@ -10,6 +10,7 @@ di 1 PC server (i5 gen 4, 8 GB RAM, 128 GB SSD).
 - Backup & pemulihan: [docs/backup.md](docs/backup.md)
 - Skenario demo sidang: [docs/skenario-demo.md](docs/skenario-demo.md)
 - SOP Call Center: [docs/sop-call-center.md](docs/sop-call-center.md)
+- Dokumen penilaian dan persiapan klien pertama (HAKI, klien nyata): [docs/dokumen-penilaian.md](docs/dokumen-penilaian.md)
 - Maskot 3D company profile: [docs/maskot-3d.md](docs/maskot-3d.md)
 - Domain milik pelanggan (tokoku.com): [docs/domain-sendiri.md](docs/domain-sendiri.md)
 - Notifikasi chat ke WhatsApp: [docs/notifikasi-wa.md](docs/notifikasi-wa.md)

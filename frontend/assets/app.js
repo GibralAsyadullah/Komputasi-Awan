@@ -324,7 +324,11 @@ async function viewProof(invoice) {
 /** Unduh file (CSV) dari endpoint ber-otorisasi: header Authorization tidak bisa dikirim lewat tautan biasa. */
 async function downloadWithAuth(path, fallbackName) {
   const res = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${store.token}` } });
-  if (!res.ok) { toast('Gagal mengunduh laporan', 'fail'); return; }
+  if (!res.ok) {
+    let msg = 'Gagal mengunduh';
+    try { msg = (await res.json()).error?.message || msg; } catch { /* bukan JSON */ }
+    toast(msg, 'fail'); return;
+  }
   const url = URL.createObjectURL(await res.blob());
   const a = h('a', { href: url, download: fallbackName });
   document.body.append(a); a.click(); a.remove();
@@ -2264,6 +2268,7 @@ async function renderFiles() {
             const name = await promptDialog({ title: 'File baru', confirmText: 'Buat dan edit', input: { label: 'Nama file', placeholder: 'mis. index.php atau style.css' } });
             if (name) openEditor({ tid, path: path ? `${path}/${name}` : name, create: true });
           } }, 'File baru'),
+          h('button', { class: 'btn', title: 'Unduh seluruh isi public_html sebagai satu berkas ZIP', onclick: (e) => busy(e.currentTarget, () => downloadWithAuth(`/tenants/${tid}/files/backup`, `${currentTenant()?.slug ?? 'website'}-website-${new Date().toISOString().slice(0, 10)}.zip`)) }, 'Unduh cadangan'),
           h('button', { class: 'btn', onclick: () => { store.filesView = 'trash'; refresh(); } }, trashCount ? `Tempat sampah (${trashCount})` : 'Tempat sampah'),
           h('button', { class: 'btn primary', onclick: () => picker.click() }, 'Upload file'), picker))),
     listing.entries.length === 0 && !path

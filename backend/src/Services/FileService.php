@@ -30,6 +30,15 @@ final class FileService
         return $this->fs->fileForDownload($path);
     }
 
+    /** @return array{files: int, bytes: int, skipped: int} */
+    public function backup(string $dest): array
+    {
+        return $this->logged('file.backup', 'public_html', function () use ($dest): array {
+            $r = $this->fs->backupZip($dest);
+            return [$r, sprintf('cadangan public_html diunduh: %d berkas, %d byte, %d dilewati', $r['files'], $r['bytes'], $r['skipped'])];
+        });
+    }
+
     /** @return array<string, mixed> */
     public function upload(string $dir, string $name, string $tmpPath, bool $overwrite): array
     {
