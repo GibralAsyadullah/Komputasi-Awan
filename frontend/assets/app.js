@@ -140,6 +140,7 @@ const ICONS = {
   databases: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   services: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
   stack: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  reports: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   ftp: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   logs: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
   menu: 'M3 6h18M3 12h18M3 18h18',
@@ -152,10 +153,10 @@ const ICONS = {
   logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
 };
 /** Ikon dengan isian lembut (duotone) hanya untuk bentuk tertutup supaya tetap bersih. */
-const DUO = new Set(['dashboard', 'home', 'services', 'tenants', 'dns', 'order', 'orders', 'billing', 'files', 'folder', 'file', 'logs', 'chat', 'databases', 'disk', 'memory', 'cpu', 'customers', 'profile', 'help', 'domains']);
+const DUO = new Set(['reports', 'dashboard', 'home', 'services', 'tenants', 'dns', 'order', 'orders', 'billing', 'files', 'folder', 'file', 'logs', 'chat', 'databases', 'disk', 'memory', 'cpu', 'customers', 'profile', 'help', 'domains']);
 /** Warna ikon per menu: dipakai pada chip ikon di menu, judul halaman, dan kartu statistik. */
 const TONES = { dashboard: 'blue', home: 'blue', services: 'indigo', tenants: 'indigo', order: 'amber', orders: 'amber', billing: 'green', customers: 'violet', files: 'amber',
-  domains: 'teal', dns: 'sky', databases: 'violet', ftp: 'green', stack: 'rose', logs: 'slate', help: 'sky', profile: 'slate', chat: 'pink', cpu: 'blue', memory: 'violet', disk: 'amber', back: 'slate' };
+  reports: 'amber', domains: 'teal', dns: 'sky', databases: 'violet', ftp: 'green', stack: 'rose', logs: 'slate', help: 'sky', profile: 'slate', chat: 'pink', cpu: 'blue', memory: 'violet', disk: 'amber', back: 'slate' };
 /** Ikon di dalam kotak berwarna. variant: '' (lembut) | 'solid' (gradasi) | 'lg' (besar). */
 function iconChip(name, variant = '') {
   return h('span', { class: `chip-ico tone-${TONES[name] || 'blue'} ${variant}`.trim(), 'aria-hidden': 'true' }, icon(name));
@@ -442,6 +443,7 @@ const SECTIONS = [
   { id: 'order', roles: ['customer'], cgroup: 'Area Klien', label: 'Pesan Layanan', desc: 'Pilih paket hosting dan lama berlangganan.', render: renderOrder },
   { id: 'billing', roles: ['admin', 'customer'], group: 'Utama', cgroup: 'Area Klien', label: 'Tagihan', desc: 'Tagihan dan pembayaran.', render: renderBilling },
   { id: 'customers', roles: ['admin'], group: 'Utama', label: 'Pelanggan', desc: 'Pelanggan yang terdaftar beserta layanan dan tagihannya.', render: renderCustomers },
+  { id: 'reports', roles: ['admin'], group: 'Utama', label: 'Laporan', desc: 'Grafik pendapatan, pertumbuhan pelanggan, komposisi paket, dan aktivitas.', render: renderReports },
   { id: 'tenants', roles: ['admin'], group: 'Utama', label: 'Akun Hosting', desc: 'Semua akun hosting beserta paket dan masa aktifnya.', render: renderTenants },
   { id: 'files', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Files', desc: 'Kelola file website di folder public_html.', render: renderFiles },
   { id: 'domains', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Alamat Website', desc: 'Subdomain, atau domain yang sudah Anda punya, yang mengarah ke website ini.', render: renderDomains },
@@ -2409,6 +2411,157 @@ async function renderDomains() {
           busy(btn, async () => { await api('DELETE', `/tenants/${tid}/domains/${d.id}`); toast('Domain dihapus'); refresh(); });
         } }, 'Hapus'))]), 'Belum ada domain.'),
       h('p', { class: 'note' }, 'Domain baru langsung aktif lewat HTTPS. Bila ada yang gagal, perubahan dibatalkan otomatis.')));
+}
+
+// ---------------------------------------------------------------- Laporan (grafik SVG murni, tanpa pustaka)
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined && v !== false) el.setAttribute(k, String(v));
+  for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+const niceMax = (v) => { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; };
+const shortIdr = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)} jt` : n >= 1e3 ? `${Math.round(n / 1e3)} rb` : String(Math.round(n)));
+const monthShort = (key) => new Date(`${key}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'short', year: '2-digit' });
+const dayShort = (key) => new Date(`${key}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+
+/** Kerangka sumbu: garis kisi + angka sumbu-Y. */
+function chartFrame(maxVal, fmtTick, { width = 640, height = 250, left = 50, right = 10, top = 10, bottom = 28 } = {}) {
+  const w = width - left - right; const ph = height - top - bottom;
+  const svg = sv('svg', { viewBox: `0 0 ${width} ${height}`, class: 'chart', role: 'img', preserveAspectRatio: 'xMidYMid meet' });
+  const y = (v) => top + ph - (v / maxVal) * ph;
+  for (let i = 0; i <= 4; i++) {
+    const v = (maxVal * i) / 4;
+    svg.append(sv('line', { x1: left, x2: width - right, y1: y(v), y2: y(v), class: i === 0 ? 'axis' : 'grid-line' }),
+      sv('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, fmtTick(v)));
+  }
+  return { svg, y, left, top, w, ph, width, height };
+}
+
+/** Batang bertumpuk (mis. pendapatan per jenis tagihan). rows: [{label, values:{kunci: angka}, total}] */
+function stackedBars(rows, keys, onHover, fmtTick, size) {
+  const f = chartFrame(niceMax(Math.max(1, ...rows.map((r) => r.total))), fmtTick, size);
+  const step = f.w / rows.length; const bw = Math.min(36, step * 0.62); const every = Math.ceil(rows.length / ((size?.width ?? 640) >= 900 ? 16 : 8));
+  rows.forEach((r, i) => {
+    const x = f.left + step * i + (step - bw) / 2; let acc = 0;
+    const g = sv('g', { class: 'bar-group', tabindex: 0, 'aria-label': r.aria });
+    for (const k of keys) {
+      const v = r.values[k] || 0; if (!v) continue;
+      const y0 = f.y(acc + v); const y1 = f.y(acc);
+      g.append(sv('rect', { x, y: y0, width: bw, height: Math.max(0, y1 - y0), class: `s-${k}`, rx: 2 })); acc += v;
+    }
+    g.append(sv('rect', { x: f.left + step * i, y: f.top, width: step, height: f.ph, class: 'hit' }));
+    g.addEventListener('mouseenter', () => onHover(r)); g.addEventListener('focus', () => onHover(r));
+    f.svg.append(g, (rows.length - 1 - i) % every === 0 ? sv('text', { x: x + bw / 2, y: f.height - 8, 'text-anchor': 'middle' }, r.label) : null);
+  });
+  return f.svg;
+}
+
+/** Garis banyak seri. rows: [{label, values:{kunci: angka}}] */
+function lineChart(rows, series, onHover, size) {
+  const max = Math.max(4, niceMax(Math.max(1, ...rows.flatMap((r) => series.map((s) => r.values[s.key] || 0)))));
+  const f = chartFrame(max, (v) => String(Math.round(v)), size);
+  const step = f.w / rows.length; const xs = (i) => f.left + step * (i + 0.5); const y = f.y; const every = Math.ceil(rows.length / 8);
+  for (const s of series) {
+    f.svg.append(sv('polyline', { points: rows.map((r, i) => `${xs(i)},${y(r.values[s.key] || 0)}`).join(' '), class: `line ${s.cls}`, fill: 'none' }));
+    rows.forEach((r, i) => f.svg.append(sv('circle', { cx: xs(i), cy: y(r.values[s.key] || 0), r: 3.5, class: `dot ${s.cls}` })));
+  }
+  rows.forEach((r, i) => {
+    const g = sv('g', { class: 'bar-group', tabindex: 0, 'aria-label': r.aria });
+    g.append(sv('rect', { x: f.left + step * i, y: f.top, width: step, height: f.ph, class: 'hit' }));
+    g.addEventListener('mouseenter', () => onHover(r)); g.addEventListener('focus', () => onHover(r));
+    f.svg.append(g, (rows.length - 1 - i) % every === 0 ? sv('text', { x: xs(i), y: f.height - 8, 'text-anchor': 'middle' }, r.label) : null);
+  });
+  return f.svg;
+}
+
+/** Donat: items [{label, value, cls}] */
+function donut(items, centerText) {
+  const R = 54; const C = 2 * Math.PI * R; const total = items.reduce((a, i) => a + i.value, 0);
+  const svg = sv('svg', { viewBox: '0 0 160 160', class: 'chart donut', role: 'img' });
+  svg.append(sv('circle', { cx: 80, cy: 80, r: R, class: 'donut-bg', fill: 'none' }));
+  let acc = 0;
+  if (total > 0) {
+    for (const it of items) {
+      if (!it.value) continue;
+      const len = (it.value / total) * C;
+      svg.append(sv('circle', { cx: 80, cy: 80, r: R, fill: 'none', class: `donut-seg ${it.cls}`, 'stroke-dasharray': `${len} ${C - len}`, 'stroke-dashoffset': -acc, transform: 'rotate(-90 80 80)' })); acc += len;
+    }
+  }
+  svg.append(sv('text', { x: 80, y: 82, 'text-anchor': 'middle', class: 'donut-num' }, total > 0 ? String(total) : '—'),
+    sv('text', { x: 80, y: 100, 'text-anchor': 'middle', class: 'donut-sub' }, centerText));
+  return svg;
+}
+
+const legend = (items) => h('ul', { class: 'legend' }, items.map((i) => h('li', {}, h('i', { class: `sw ${i.cls}` }), h('span', {}, i.label), i.right ? h('b', {}, i.right) : null)));
+
+async function renderReports() {
+  const months = [6, 12, 24].includes(store.reportMonths) ? store.reportMonths : 12;
+  const [rev, ov, subs] = await Promise.all([
+    api('GET', `/reports/revenue?months=${months}`).then((r) => r.data),
+    api('GET', `/reports/overview?months=${months}`).then((r) => r.data),
+    api('GET', '/subscriptions').then((r) => r.data),
+  ]);
+  const KIND = { new: 'Pesanan baru', renewal: 'Perpanjangan', upgrade: 'Upgrade', addon: 'Topping' };
+  const kinds = Object.keys(KIND);
+  const info1 = h('p', { class: 'chart-info small muted' }, 'Arahkan kursor (atau tekan Tab) ke batang untuk melihat rinciannya.');
+  const info2 = h('p', { class: 'chart-info small muted' }, 'Arahkan kursor ke bulan untuk melihat angkanya.');
+  const diff = rev.summary.this_month - rev.summary.last_month;
+
+  const revenueRows = rev.months.map((m) => ({ label: monthShort(m.month), total: m.total, values: m,
+    aria: `${monthShort(m.month)}: ${idr(m.total)}`, month: m.month }));
+  const growthRows = ov.growth.map((g) => ({ label: monthShort(g.month), values: g, aria: `${monthShort(g.month)}: ${g.customers} pelanggan baru, ${g.tenants} layanan baru`, month: g.month }));
+  const actRows = ov.activity.map((a) => ({ label: dayShort(a.date).replace(/ .*/, ''), total: a.success + a.failed, values: a, aria: `${dayShort(a.date)}: ${a.success} berhasil, ${a.failed} gagal`, date: a.date }));
+  const info3 = h('p', { class: 'chart-info small muted' }, 'Aksi provisioning 14 hari terakhir (berhasil dan gagal).');
+
+  const period = h('div', { class: 'seg-btns', role: 'group', 'aria-label': 'Rentang laporan' }, [6, 12, 24].map((n) =>
+    h('button', { class: `btn sm${n === months ? ' primary' : ''}`, 'aria-pressed': String(n === months), onclick: () => { store.reportMonths = n; refresh(); } }, `${n} bulan`)));
+
+  const planItems = ov.plans.map((p, i) => ({ label: p.label, value: p.count, cls: `d-${p.plan}`, right: String(p.count) }));
+  const statusLabel = { paid: 'Lunas', unpaid: 'Belum dibayar', verifying: 'Menunggu verifikasi', cancelled: 'Dibatalkan' };
+  const invTotal = ov.invoice_status.reduce((a, i) => a + i.count, 0);
+  const invBar = sv('svg', { viewBox: '0 0 400 22', class: 'chart stackbar', role: 'img', 'aria-label': 'Komposisi status tagihan', preserveAspectRatio: 'none' });
+  let xacc = 0;
+  for (const i of ov.invoice_status) {
+    if (!i.count) continue; const w = (i.count / invTotal) * 400;
+    invBar.append(sv('rect', { x: xacc, y: 0, width: w, height: 22, class: `i-${i.status}` })); xacc += w;
+  }
+  if (!invTotal) invBar.append(sv('rect', { x: 0, y: 0, width: 400, height: 22, class: 'donut-bg-fill' }));
+
+  return h('div', { class: 'stack reports' },
+    h('div', { class: 'topbar' }, period,
+      h('button', { class: 'btn sm', onclick: (e) => busy(e.currentTarget, () => downloadWithAuth('/invoices/export?status=paid', `pendapatan-catpanel-${new Date().toISOString().slice(0, 10)}.csv`)) }, 'Ekspor tagihan lunas (CSV)'),
+      h('button', { class: 'btn sm', onclick: () => window.print() }, 'Cetak laporan')),
+    h('div', { class: 'grid stats' },
+      statCard('Pendapatan bulan ini', idr(rev.summary.this_month), rev.summary.last_month ? `${diff >= 0 ? '▲' : '▼'} ${idr(Math.abs(diff))} dari bulan lalu` : 'belum ada pembanding', null, 'billing'),
+      statCard(`Pendapatan ${months} bulan`, idr(rev.summary.period_total), `total semua waktu ${idr(rev.summary.all_time_total)}`, null, 'reports'),
+      statCard('Pendapatan bulanan berulang', idr(subs.summary.monthly_revenue), `${subs.summary.active + subs.summary.expiring} langganan berjalan`, null, 'services'),
+      statCard('Pelanggan', String(ov.totals.customers), `${ov.totals.tenants_active} layanan aktif`, null, 'customers'),
+      statCard('Tagihan terbuka', String(ov.totals.open_invoices), 'belum dibayar atau menunggu verifikasi', () => { location.hash = 'billing'; }, 'billing')),
+    h('section', { class: 'card chart-card' }, h('h2', {}, 'Pendapatan per bulan'),
+      h('p', { class: 'small muted' }, 'Tagihan lunas, dipisah menurut jenisnya.'),
+      stackedBars(revenueRows, kinds, (r) => { info1.textContent = `${monthShort(r.month)} · total ${idr(r.total)}${kinds.filter((k) => r.values[k]).map((k) => ` · ${KIND[k]} ${idr(r.values[k])}`).join('')}`; }, shortIdr, { width: 1000, height: 280 }),
+      info1, legend(kinds.map((k) => ({ label: KIND[k], cls: `s-${k}` })))),
+    h('div', { class: 'grid reports-2' },
+      h('section', { class: 'card chart-card' }, h('h2', {}, 'Pelanggan dan layanan baru'),
+        h('p', { class: 'small muted' }, 'Per bulan; akun internal/demo tidak dihitung.'),
+        lineChart(growthRows, [{ key: 'customers', cls: 'l-customers' }, { key: 'tenants', cls: 'l-tenants' }],
+          (r) => { info2.textContent = `${monthShort(r.month)} · ${r.values.customers} pelanggan baru · ${r.values.tenants} layanan baru`; }, { width: 520, height: 250 }),
+        info2, legend([{ label: 'Pelanggan baru', cls: 'l-customers' }, { label: 'Layanan baru', cls: 'l-tenants' }])),
+      h('section', { class: 'card chart-card' }, h('h2', {}, 'Komposisi paket'),
+        h('p', { class: 'small muted' }, 'Layanan pelanggan yang aktif atau ditangguhkan.'),
+        h('div', { class: 'donut-wrap' }, donut(planItems, 'layanan'), legend(planItems)),
+        h('p', { class: 'small muted' }, `Aktif ${ov.tenant_status.active} · ditangguhkan ${ov.tenant_status.suspended}${ov.tenant_status.failed ? ` · gagal ${ov.tenant_status.failed}` : ''}${ov.totals.tenants_internal ? ` · internal ${ov.totals.tenants_internal} (tidak dihitung)` : ''}`))),
+    h('div', { class: 'grid reports-2' },
+      h('section', { class: 'card chart-card' }, h('h2', {}, 'Status tagihan'),
+        h('p', { class: 'small muted' }, `${invTotal} tagihan sejak awal.`), invBar,
+        legend(ov.invoice_status.map((i) => ({ label: statusLabel[i.status], cls: `i-${i.status}`, right: `${i.count} · ${idr(i.amount)}` })))),
+      h('section', { class: 'card chart-card' }, h('h2', {}, 'Aktivitas sistem'),
+        h('p', { class: 'small muted' }, 'Aksi provisioning per hari.'),
+        stackedBars(actRows, ['success', 'failed'], (r) => { info3.textContent = `${dayShort(r.date)} · ${r.values.success} berhasil · ${r.values.failed} gagal`; }, (v) => String(Math.round(v)), { width: 520, height: 250 }),
+        info3, legend([{ label: 'Berhasil', cls: 's-success' }, { label: 'Gagal', cls: 's-failed' }]))));
 }
 
 // ---------------------------------------------------------------- Versi PHP
