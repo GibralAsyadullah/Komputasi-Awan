@@ -541,7 +541,7 @@ async function handleGoogleReturn() {
 
 function authShell(...children) {
   const site = location.hostname.startsWith('panel.') ? `https://${location.hostname.slice(6)}` : null;
-  const point = (ico, title, text) => h('li', {}, icon(ico, 'ico'), h('div', {}, h('b', {}, title), h('span', {}, text)));
+  const point = (ico, title, text) => h('li', {}, icon(ico, 'ico'), h('div', {}, h('b', {}, title)));
   const statusChip = h('div', { class: 'status-chip', role: 'status', hidden: true }, h('i'), h('span', {}));
   api('GET', '/health').then((r) => {
     const ok = r.status === 'ok' && r.database === 'ok';
@@ -560,13 +560,13 @@ function authShell(...children) {
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Panel hosting Cat-Server'))),
       h('div', { class: 'side-copy' },
         h('h2', {}, 'Kelola hosting Anda dalam satu tempat'),
-        h('p', {}, 'Website, domain, database, dan tagihan, semuanya dari satu panel.'),
+        h('p', {}, 'Website, domain, database, dan tagihan dalam satu panel.'),
         h('ul', { class: 'points' },
           point('files', 'File Manager, domain, database', 'Unggah website, pasang domain, dan kelola FTP.'),
           point('billing', 'Tagihan dan perpanjangan otomatis', 'Bayar lewat transfer atau QRIS, kami ingatkan sebelum berakhir.'),
           point('stack', 'Terisolasi dan dicadangkan', 'Setiap akun terpisah, backup berjalan setiap hari.')),
         statusChip),
-      h('div', { class: 'side-art', 'aria-hidden': 'true' }, h('div', { class: 'mascot-say' }, 'Meong! Halo 👋'),
+      h('div', { class: 'side-art', 'aria-hidden': 'true' }, h('div', { class: 'mascot-say' }, 'Meong! Halo'),
         h('img', { src: 'assets/mascot.webp', alt: '', width: 300, height: 407 }))),
     h('div', { class: 'login-main' }, themeFab, h('div', { class: 'login-card' },
       h('div', { class: 'brand' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 38, height: 38 }),

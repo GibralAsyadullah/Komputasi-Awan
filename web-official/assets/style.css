@@ -753,3 +753,21 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .c2 .cp-ico { background: rgba(126, 162, 255, .2); color: #9db8ff; } .c2:hover { border-color: #7ea2ff; }
 .c3 .cp-ico { background: rgba(242, 184, 67, .2); color: #f5c85e; } .c3:hover { border-color: #f2b843; }
 @media (max-width: 860px) { .contact-grid { grid-template-columns: 1fr; gap: 32px; } }
+/* =====================================================================
+   Sederhana & warna maskot: tinta, krem, merah kerah, emas lonceng, zaitun mata, merah muda telinga
+   ===================================================================== */
+:root { --c1: #6f8a2a; --c1-t: #e9efd2; --c2: #9a6a2f; --c2-t: #f1e4d0; --c3: #b98512; --c3-t: #f7ebc6; --c4: #c0677b; --c4-t: #f6dfe4; --c5: #c93a26; --c5-t: #f8dfd9; }
+[data-theme="dark"] { --c1: #b5cc5a; --c1-t: #2a3312; --c2: #d9a066; --c2-t: #3a2a16; --c3: #f2c14e; --c3-t: #3a2f0d; --c4: #f09ab0; --c4-t: #3d1d26; --c5: #ff7a63; --c5-t: #3d1c16; }
+.hero::before { background: radial-gradient(520px 380px at 84% 34%, color-mix(in srgb, var(--c3) 24%, transparent), transparent 70%); }
+.stats { background: linear-gradient(var(--ink), var(--ink)) top / 100% 2px no-repeat; }
+.card, .grid.g3 > .card:nth-child(n), .grid.g4 > .card:nth-child(n) { border-top: 1px solid var(--line); }
+.card:hover { border-color: var(--ink); }
+.contact, [data-theme="dark"] .contact { background: radial-gradient(520px 340px at 6% 0%, rgba(201, 58, 38, .4), transparent 70%), radial-gradient(480px 340px at 100% 100%, rgba(185, 133, 18, .34), transparent 70%), #14161b; }
+.contact .eyebrow, .contact .eyebrow::before { color: #f2c14e; }
+.nb { color: #ff9f8c; }
+.c1 .cp-ico { background: rgba(181, 204, 90, .2); color: #c9dd78; } .c1:hover { border-color: #b5cc5a; }
+.c2 .cp-ico { background: rgba(240, 154, 176, .2); color: #f5b3c4; } .c2:hover { border-color: #f09ab0; }
+.c3 .cp-ico { background: rgba(242, 193, 78, .2); color: #f5cf73; } .c3:hover { border-color: #f2c14e; }
+.contact-points li { grid-template-columns: 44px 1fr; padding: 14px 16px; }
+.cp-ico { width: 44px; height: 44px; }
+.contact-points b { font-size: 1.05rem; }

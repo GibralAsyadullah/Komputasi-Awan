@@ -772,3 +772,35 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 [data-theme="dark"] .login-card .alert { background: #2a1613; border-color: #6b2a21; color: #ffb4a8; }
 [data-theme="dark"] .login-main { background: #101216; }
 .login-card .btn:not(.primary):not(.link) { border-radius: 6px; }
+
+/* Masuk/daftar: satu tema utuh (kiri dan kanan sama), warna maskot, seni visual ringan */
+.login-side { background: #f3efe6; color: #16181d; border-right: 1px solid #ddd6c8; }
+.login-side .brand-name, .login-side .side-copy h2, .points li b { color: #16181d; }
+.login-side .small, .login-side .side-copy p { color: #5d616b; }
+.points li .ico { color: #c93a26; }
+.points li { padding: 14px 0; border-bottom-color: #ddd6c8; }
+.side-copy ul.points { border-top-color: #ddd6c8; }
+.points li div { align-self: center; }
+.login-side .status-chip { color: #16181d; }
+[data-theme="dark"] .login-side .status-chip { color: #ede9e0; }
+/* seni: lingkaran krem + cincin bintik merah di belakang maskot, kisi titik emas di pojok */
+.login-side .side-art { right: 76px; }
+.login-side .side-art::before { content: ""; position: absolute; left: 50%; top: 52%; width: 300px; height: 300px; margin: -150px 0 0 -150px; transform: none; border-radius: 50%; background: #e9e1d0; z-index: 0; }
+.login-side .side-art::after { content: ""; position: absolute; left: 50%; top: 52%; right: auto; bottom: auto; width: 334px; height: 334px; margin: -167px 0 0 -167px; border-radius: 50%; background: none; border: 2px dotted #c93a26; opacity: .55; z-index: 0; animation: orbit-slow 90s linear infinite; }
+@keyframes orbit-slow { to { transform: rotate(360deg); } }
+.login-side .side-art img { position: relative; z-index: 1; }
+.login-side::before { display: block; content: ""; position: absolute; right: 36px; top: 40px; width: 96px; height: 96px; border-radius: 0; background: radial-gradient(circle, #c28a12 1.6px, transparent 2px) 0 0 / 16px 16px; opacity: .55; filter: none; animation: none; }
+.login-side::after { display: none; }
+.mascot-say { background: #16181d; color: #fbf9f5; }
+.mascot-say::after { border-top-color: #16181d; border-bottom-color: #16181d; }
+[data-theme="dark"] .login-side { background: #0c0e12; border-right-color: #2b303b; color: #ede9e0; }
+[data-theme="dark"] .login-side .brand-name, [data-theme="dark"] .login-side .side-copy h2, [data-theme="dark"] .points li b { color: #ede9e0; }
+[data-theme="dark"] .login-side .small, [data-theme="dark"] .login-side .side-copy p { color: #a4a8b2; }
+[data-theme="dark"] .points li { border-bottom-color: #2b303b; } [data-theme="dark"] .side-copy ul.points { border-top-color: #2b303b; }
+[data-theme="dark"] .points li .ico { color: #ff7a63; }
+[data-theme="dark"] .login-side .side-art::before { background: #1a1d24; }
+[data-theme="dark"] .login-side .side-art::after { border-color: #ff7a63; opacity: .5; }
+[data-theme="dark"] .login-side::before { background: radial-gradient(circle, #f2c14e 1.6px, transparent 2px) 0 0 / 16px 16px; opacity: .4; }
+[data-theme="dark"] .mascot-say { background: #ede9e0; color: #16181d; }
+[data-theme="dark"] .mascot-say::after { border-top-color: #ede9e0; border-bottom-color: #ede9e0; }
+@media (prefers-reduced-motion: reduce) { .login-side .side-art::after { animation: none; } }
