@@ -690,7 +690,7 @@ final class BillingServiceTest extends TestCase
         // Perpanjangan memuat semua topping aktif.
         $renew = $this->billing->renew($this->user(), $biz, 1);
         self::assertSame(45000 + 2 * 5000 + 3 * 3000, $renew['amount']);
-        self::assertStringContainsString('2 domain tambahan', $renew['description']);
+        self::assertStringContainsString('2 alamat tambahan', $renew['description']);
         self::assertStringContainsString('3 GB disk tambahan', $renew['description']);
     }
 

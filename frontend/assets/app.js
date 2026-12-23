@@ -444,7 +444,7 @@ const SECTIONS = [
   { id: 'customers', roles: ['admin'], group: 'Utama', label: 'Pelanggan', desc: 'Pelanggan yang terdaftar beserta layanan dan tagihannya.', render: renderCustomers },
   { id: 'tenants', roles: ['admin'], group: 'Utama', label: 'Akun Hosting', desc: 'Semua akun hosting beserta paket dan masa aktifnya.', render: renderTenants },
   { id: 'files', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Files', desc: 'Kelola file website di folder public_html.', render: renderFiles },
-  { id: 'domains', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Domain', desc: 'Domain dan subdomain yang mengarah ke website ini.', render: renderDomains },
+  { id: 'domains', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Alamat Website', desc: 'Subdomain, atau domain yang sudah Anda punya, yang mengarah ke website ini.', render: renderDomains },
   { id: 'dns', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'DNS', desc: 'Record DNS di Cloudflare, dibuat otomatis saat domain ditambahkan.', render: renderDns },
   { id: 'databases', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Database', desc: 'Database MariaDB untuk website (maks 15 koneksi per user).', render: renderDatabases },
   { id: 'ftp', roles: ['admin', 'customer'], manage: true, group: 'Website', label: 'Manage FTP', desc: 'Akun FTP untuk mengunggah file dari komputer, mis. lewat FileZilla.', render: renderFtp },
@@ -567,7 +567,7 @@ function authShell(...children) {
         h('h2', {}, 'Kelola hosting Anda dalam satu tempat'),
         h('p', {}, 'Website, domain, database, dan tagihan dalam satu panel.'),
         h('ul', { class: 'points' },
-          point('files', 'File Manager, domain, database', 'Unggah website, pasang domain, dan kelola FTP.'),
+          point('files', 'File Manager, subdomain, database', 'Unggah website, atur alamatnya, dan kelola FTP.'),
           point('billing', 'Tagihan dan perpanjangan otomatis', 'Bayar lewat transfer atau QRIS, kami ingatkan sebelum berakhir.'),
           point('stack', 'Terisolasi dan dicadangkan', 'Setiap akun terpisah, backup berjalan setiap hari.')),
         statusChip),
@@ -834,7 +834,7 @@ function refresh() { render(); }
 
 // ---------------------------------------------------------------- Chat
 
-const QUICK_REPLIES = ['Website saya tidak bisa dibuka', 'Saya sudah transfer, mohon dicek', 'Bagaimana cara upgrade paket?', 'Tolong bantu pasang domain'];
+const QUICK_REPLIES = ['Website saya tidak bisa dibuka', 'Saya sudah transfer, mohon dicek', 'Bagaimana cara upgrade paket?', 'Tolong bantu sambungkan domain saya'];
 const parseTs = (v) => new Date(String(v).replace(' ', 'T'));
 const chatTime = (v) => parseTs(v).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 function chatDay(v) {
@@ -1230,7 +1230,7 @@ async function renderClientHome() {
     ['Lengkapi profil', 'Email dan WhatsApp untuk pemesanan.', profileDone, () => { location.hash = 'profile'; }],
     ['Pesan layanan', 'Pilih paket Starter atau Bisnis.', ordered, () => { location.hash = 'order'; }],
     ['Bayar tagihan', 'Transfer atau scan QRIS, lalu unggah bukti.', store.tenants.length > 0, () => { location.hash = 'billing'; }],
-    ['Kelola website', 'Unggah file website dan pasang domain.', false, () => { location.hash = 'services'; }],
+    ['Kelola website', 'Unggah file website dan atur alamatnya.', false, () => { location.hash = 'services'; }],
   ];
   const current = steps.findIndex((x) => !x[2]);
   const onboarding = store.tenants.length === 0 ? h('section', { class: 'card' },
@@ -1289,7 +1289,7 @@ async function startUpgrade(t) {
 /** Tampilan tiap jenis topping: ikon, deskripsi singkat, dan cara menyebut batas yang berlaku. */
 const ADDON_UI = {
   database: { ico: 'databases', blurb: 'Database sendiri untuk website atau aplikasi tambahan di akun yang sama.' },
-  domain: { ico: 'domains', blurb: 'Pasang domain atau subdomain lain ke akun yang sama.' },
+  domain: { ico: 'domains', blurb: 'Tambah subdomain lain, atau sambungkan domain yang sudah Anda punya.' },
   disk: { ico: 'disk', blurb: 'Menambah kuota penyimpanan akun per 1 GB. Berlaku untuk akun FTP yang dibuat sesudahnya.' },
 };
 
@@ -1406,7 +1406,7 @@ function serviceCard(t) {
   const detail = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
   const canUpgrade = t.status === 'active' && t.expires_at && store.plans.some((p) => p.price_month > (store.plans.find((x) => x.key === t.plan)?.price_month ?? 0) && p.key !== 'utama');
   const canAddon = t.status === 'active' && t.expires_at && t.plan !== 'utama';
-  const toppings = [['addon_databases', 'database'], ['addon_domains', 'domain'], ['addon_disk_gb', 'GB disk']]
+  const toppings = [['addon_databases', 'database'], ['addon_domains', 'alamat'], ['addon_disk_gb', 'GB disk']]
     .filter(([key]) => Number(t[key]) > 0).map(([key, unit]) => h('span', { class: 'badge ok' }, `+${t[key]} ${unit}`));
   const terminalPassword = async (e) => {
     const btn = e.currentTarget;
@@ -1848,7 +1848,7 @@ async function renderHelp() {
         topic('Apa alamat website saya?',
           h('p', {}, 'Alamat gratis Anda: ', h('b', { class: 'mono' }, `username.${baseDomain()}`), ' (username = yang Anda pilih saat memesan). Aktif setelah pembayaran dikonfirmasi. Subdomain lain bisa ditambah di menu Domain sesuai batas paket.')),
         topic('Bisakah memakai domain sendiri (mis. tokoku.com)?',
-          h('p', {}, 'Bisa. Tambahkan domain Anda di menu Domain, lalu klik ', h('b', {}, 'Sambungkan'), ' dan ikuti panduannya: admin menyiapkan dua nameserver Cloudflare, Anda mengganti nameserver di tempat membeli domain, lalu klik ', h('b', {}, 'Cek DNS'), '. Prosesnya setengah manual (admin menyiapkan sisi server), biasanya selesai dalam 1 hari kerja setelah nameserver diganti.'),
+          h('p', {}, 'Bisa. Tambahkan domain Anda di menu Alamat Website, lalu klik ', h('b', {}, 'Sambungkan'), ' dan ikuti panduannya: admin menyiapkan dua nameserver Cloudflare, Anda mengganti nameserver di tempat membeli domain, lalu klik ', h('b', {}, 'Cek DNS'), '. Prosesnya setengah manual (admin menyiapkan sisi server), biasanya selesai dalam 1 hari kerja setelah nameserver diganti.'),
           h('p', {}, 'Bila domain Anda dipakai untuk email (mis. info@tokoku.com), beri tahu admin lewat Chat agar record emailnya ikut disalin.')),
         topic('Bagaimana membuat database dan menyambungkannya?',
           h('p', {}, 'Kelola → Database → Buat database. Catat password yang tampil sekali. Lalu di PHP:'),
@@ -1863,7 +1863,7 @@ async function renderHelp() {
         topic('Bagaimana upgrade paket?',
           h('p', {}, 'Layanan Saya → Upgrade paket. Biaya hanya selisih harga untuk sisa masa aktif. Paket baru aktif setelah pembayaran dikonfirmasi; masa aktif tidak berubah.')),
         topic('Database atau domain penuh, bagaimana menambah tanpa pindah paket?',
-          h('p', {}, 'Layanan Saya → Topping (atau tombol Tambah topping di halaman Database dan Domain saat batas tercapai). Tersedia database tambahan (Rp5.000 per database per bulan), domain tambahan (Rp5.000 per domain per bulan), dan disk tambahan (Rp3.000 per GB per bulan). Biaya dihitung untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi. Topping bisa dikurangi kapan saja selama yang terpakai masih muat, tanpa pengembalian dana. Disk tambahan berlaku untuk kuota akun FTP yang dibuat sesudahnya.')),
+          h('p', {}, 'Layanan Saya → Topping (atau tombol Tambah topping di halaman Database dan Alamat Website saat batas tercapai). Tersedia database tambahan (Rp5.000 per database per bulan), alamat tambahan, yaitu subdomain atau domain yang sudah Anda punya (Rp5.000 per alamat per bulan), dan disk tambahan (Rp3.000 per GB per bulan). Biaya dihitung untuk sisa masa aktif, lalu otomatis ikut tagihan perpanjangan. Batas bertambah setelah pembayaran dikonfirmasi. Topping bisa dikurangi kapan saja selama yang terpakai masih muat, tanpa pengembalian dana. Disk tambahan berlaku untuk kuota akun FTP yang dibuat sesudahnya.')),
         topic('File terhapus tidak sengaja, bisakah dipulihkan?',
           h('p', {}, 'Bisa. Files → Tempat sampah → Pulihkan. File disimpan di sana 30 hari sebelum dihapus permanen.')),
         topic('Saya lupa password.',
@@ -2386,11 +2386,11 @@ async function renderDomains() {
   const tn = currentTenant();
   const full = !isAdmin() && tn && tn.status === 'active' && tn.plan !== 'utama' && tn.expires_at && list.length >= (tn.max_domains ?? Infinity);
   return h('div', { class: 'stack' },
-    full ? banner('info', `Batas domain tercapai (${list.length} dari ${tn.max_domains}). Butuh lebih banyak? Tambah topping domain, ${idr(5000)} per domain per bulan.`,
+    full ? banner('info', `Batas alamat website tercapai (${list.length} dari ${tn.max_domains}). Butuh lebih banyak? Tambah topping alamat, ${idr(5000)} per domain per bulan.`,
       { label: 'Tambah topping', onclick: () => startAddons(tn, 'domain') }) : null,
     hint('Setiap layanan mendapat alamat gratis ', h('b', { class: 'mono' }, `${currentTenant()?.slug ?? 'namaanda'}.${baseDomain()}`),
       ' (aktif otomatis setelah pembayaran dikonfirmasi). Gunakan menu ini untuk menambah ', h('b', {}, 'subdomain lain'),
-      ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) bisa dipakai: tambahkan di sini lalu klik ', h('b', {}, 'Sambungkan'), ' untuk panduan lengkapnya.'),
+      ` seperti toko.${baseDomain()} sesuai batas paket. Kami `, h('b', {}, 'tidak menjual domain'), '. Bila Anda sudah punya domain (dibeli di tempat lain, mis. tokoku.com), tambahkan di sini lalu klik ', h('b', {}, 'Sambungkan'), ' untuk panduan lengkapnya.'),
     h('section', { class: 'card' }, form),
     phpVersionCard(currentTenant()),
     h('section', { class: 'card flush' },
