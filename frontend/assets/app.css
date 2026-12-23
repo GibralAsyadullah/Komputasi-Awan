@@ -956,3 +956,20 @@ table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
 .grid.stats > *:nth-child(4) { animation-delay: .2s; } .grid.stats > *:nth-child(5) { animation-delay: .25s; }
 @media (prefers-reduced-motion: reduce) { .welcome::after, .bar span, .grid.stats > * { animation: none !important; } .nav button:hover, .stat-card:hover, .btn:hover { transform: none !important; } }
 .card.stat-card::after { display: none; }
+
+/* ===== Satu palet: tinta + krem + satu aksen merah. Ikon dan petak netral; warna status tetap (hijau/kuning/merah) tapi redup ===== */
+.tone-blue, .tone-indigo, .tone-violet, .tone-pink, .tone-rose, .tone-amber, .tone-green, .tone-teal, .tone-sky, .tone-slate
+  { --fg: #3a3d45; --soft: #ebe6da; --lt: #cfc8b7; --dk: rgba(237, 233, 224, .14); --g1: #3a3d45; --g2: #16181d; }
+[data-theme="dark"] .tone-blue, [data-theme="dark"] .tone-indigo, [data-theme="dark"] .tone-violet, [data-theme="dark"] .tone-pink, [data-theme="dark"] .tone-rose,
+[data-theme="dark"] .tone-amber, [data-theme="dark"] .tone-green, [data-theme="dark"] .tone-teal, [data-theme="dark"] .tone-sky, [data-theme="dark"] .tone-slate
+  { --fg: #ede9e0; --soft: #262a33; --lt: #4a4f5c; --dk: rgba(237, 233, 224, .14); --g1: #3a3f4b; --g2: #262a33; }
+.grid.stats > .stat-card:nth-child(n), .stat-card:nth-child(n) { border-top-color: var(--line); }
+.stat-card:hover { border-top-color: #c93a26; }
+.ico.ft-html, .ico.ft-php, .ico.ft-css, .ico.ft-js, .ico.ft-img, .ico.ft-zip, .ico.ft-sql, .ico.ft-txt, .ico.ft-other { color: var(--muted); }
+.ico.ft-html, .ico.ft-php { color: var(--text); }
+.ico.folder { color: #c93a26; }
+.badge.warn, .nav .badge, .nav-badge { background: #c93a26; color: #fff; }
+.caps-hint { color: #c93a26; }
+.welcome::before { background: radial-gradient(circle, rgba(237, 233, 224, .6) 1.5px, transparent 2px) 0 0 / 15px 15px; opacity: .22; }
+.welcome { background: radial-gradient(420px 260px at 92% 100%, rgba(201, 58, 38, .4), transparent 70%), #16181d; }
+.table-wrap tr:hover td:first-child, table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
