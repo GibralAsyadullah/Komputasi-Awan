@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Memasang versi PHP tambahan (LiteSpeed lsphpNN) di container hosting-server.
-# Pemakaian: bash server/install-php-versions.sh [74] [81]     (tanpa argumen: 74 dan 81; 83 sudah terpasang dari Tahap 1.1)
+# Pemakaian: bash server/install-php-versions.sh [74] [81] [84] [85] [86]     (tanpa argumen: 74 dan 81; 83 sudah terpasang dari Tahap 1.1)
 # Aman diulang. Setiap versi memakai ±30–80 MB RAM hanya saat ada website yang memakainya.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "ERROR: jalankan sebagai root"; exit 1; }
 versions=("$@"); (( ${#versions[@]} )) || versions=(74 81)
 for v in "${versions[@]}"; do
-  [[ $v =~ ^(74|81|83)$ ]] || { echo "ERROR: versi tidak didukung: $v (pilihan 74, 81, 83)"; exit 1; }
+  [[ $v =~ ^(74|81|83|84|85|86)$ ]] || { echo "ERROR: versi tidak didukung: $v (pilihan 74, 81, 83, 84, 85, 86)"; exit 1; }
 done
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq

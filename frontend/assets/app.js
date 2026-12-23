@@ -2403,8 +2403,11 @@ async function renderDomains() {
 
 const PHP_OPTIONS = [
   { v: '7.4', note: 'Untuk aplikasi lama. Tidak lagi menerima pembaruan keamanan.', eol: true },
-  { v: '8.1', note: 'Seimbang untuk banyak CMS dan framework.' },
+  { v: '8.1', note: 'Untuk aplikasi yang belum siap ke 8.3. Pembaruan keamanannya sudah berakhir.', eol: true },
   { v: '8.3', note: 'Bawaan, direkomendasikan (Laravel terbaru, WordPress).' },
+  { v: '8.4', note: 'Lebih baru dari bawaan; pastikan aplikasimu mendukungnya.' },
+  { v: '8.5', note: 'Versi stabil terbaru sebelum 8.6.' },
+  { v: '8.6', note: 'Rilis terbaru (8.6.1). Cocok untuk kode baru; plugin lama bisa belum kompatibel.' },
 ];
 
 function phpVersionCard(t) {
@@ -2419,7 +2422,7 @@ function phpVersionCard(t) {
     if (v === current) { toast('Versi PHP tidak berubah'); return; }
     const opt = PHP_OPTIONS.find((o) => o.v === v);
     if (!await confirmDialog({ title: `Ganti ke PHP ${v}?`, confirmText: `Pakai PHP ${v}`, danger: Boolean(opt?.eol),
-      message: `Semua website di layanan ${t.slug} akan memakai PHP ${v}. Bila kode website tidak cocok dengan versi ini, halaman bisa menampilkan error; kamu bisa kembali ke versi sebelumnya kapan saja.${opt?.eol ? ' PHP 7.4 sudah tidak menerima pembaruan keamanan, pakai hanya bila aplikasimu membutuhkannya.' : ''}` })) return;
+      message: `Semua website di layanan ${t.slug} akan memakai PHP ${v}. Bila kode website tidak cocok dengan versi ini, halaman bisa menampilkan error; kamu bisa kembali ke versi sebelumnya kapan saja.${opt?.eol ? ' Versi ini sudah tidak menerima pembaruan keamanan, pakai hanya bila aplikasimu membutuhkannya.' : ''}` })) return;
     busy(e.currentTarget, async () => { await api('PATCH', `/tenants/${t.id}`, { php_version: v }); toast(`Layanan ${t.slug} kini memakai PHP ${v}`, 'ok'); await loadTenants(); refresh(); });
   } }, 'Terapkan');
   return h('section', { class: 'card' },
