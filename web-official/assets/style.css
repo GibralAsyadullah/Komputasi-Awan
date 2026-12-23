@@ -680,3 +680,94 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .menu { max-width: none; }
 .menu li { grid-template-columns: 30px minmax(0, 26rem) 1fr auto; }
 @media (max-width: 860px) { .menu li { grid-template-columns: 30px 1fr; } }
+
+/* =====================================================================
+   Warna: aksen teal, biru, kuning, ungu berdampingan dengan merah kerah (tetap di atas kertas krem dan tinta)
+   ===================================================================== */
+:root { --c1: #0f8f82; --c1-t: #dcf3ef; --c2: #3a63d8; --c2-t: #e0e8fc; --c3: #c98200; --c3-t: #fbeccb; --c4: #7a56d0; --c4-t: #ebe3fa; --c5: #c93a26; --c5-t: #f8dfd9; }
+[data-theme="dark"] { --c1: #3fd0bf; --c1-t: #12332f; --c2: #7ea2ff; --c2-t: #1a2750; --c3: #f2b843; --c3-t: #3a2d0d; --c4: #b69cff; --c4-t: #2a2150; --c5: #ff7a63; --c5-t: #3d1c16; }
+
+/* Hero: dua gumpalan warna lembut di belakang maskot dan garis atas berwarna */
+.hero { position: relative; overflow: hidden; }
+.hero::before { content: ""; display: block; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(520px 380px at 82% 30%, color-mix(in srgb, var(--c3) 38%, transparent), transparent 70%),
+              radial-gradient(460px 360px at 96% 78%, color-mix(in srgb, var(--c1) 34%, transparent), transparent 70%),
+              radial-gradient(420px 320px at 62% 8%, color-mix(in srgb, var(--c4) 26%, transparent), transparent 70%); }
+.hero > * { position: relative; }
+.stat:nth-child(1) b { color: var(--c5); } .stat:nth-child(2) b { color: var(--c1); } .stat:nth-child(3) b { color: var(--c2); } .stat:nth-child(4) b { color: var(--c3); }
+.stats { border-top-color: var(--ink); background: linear-gradient(90deg, var(--c5), var(--c3), var(--c1), var(--c2)) top / 100% 3px no-repeat; border-top: 0; padding-top: 3px; }
+
+/* Ikon berwarna per baris */
+.who li:nth-child(1) .ico { color: var(--c2); } .who li:nth-child(2) .ico { color: var(--c3); } .who li:nth-child(3) .ico { color: var(--c1); } .who li:nth-child(4) .ico { color: var(--c4); }
+.who li:hover .ico { color: var(--red); }
+.menu li:nth-child(1) .ico { color: var(--c2); } .menu li:nth-child(2) .ico { color: var(--c1); } .menu li:nth-child(3) .ico { color: var(--c3); }
+.layers li:nth-child(1)::before { color: var(--c5); } .layers li:nth-child(2)::before { color: var(--c3); } .layers li:nth-child(3)::before { color: var(--c1); } .layers li:nth-child(4)::before { color: var(--c2); } .layers li:nth-child(5)::before { color: var(--c4); }
+.layers li:nth-child(1):hover { box-shadow: inset 3px 0 var(--c5); } .layers li:nth-child(2):hover { box-shadow: inset 3px 0 var(--c3); } .layers li:nth-child(3):hover { box-shadow: inset 3px 0 var(--c1); } .layers li:nth-child(4):hover { box-shadow: inset 3px 0 var(--c2); } .layers li:nth-child(5):hover { box-shadow: inset 3px 0 var(--c4); }
+
+/* Teknologi: petak ikon berwarna */
+.tech li:nth-child(8n+1) { --t: var(--c3); --tt: var(--c3-t); } .tech li:nth-child(8n+2) { --t: var(--c4); --tt: var(--c4-t); }
+.tech li:nth-child(8n+3) { --t: var(--c2); --tt: var(--c2-t); } .tech li:nth-child(8n+4) { --t: var(--c1); --tt: var(--c1-t); }
+.tech li:nth-child(8n+5) { --t: var(--c5); --tt: var(--c5-t); } .tech li:nth-child(8n+6) { --t: var(--c3); --tt: var(--c3-t); }
+.tech li:nth-child(8n+7) { --t: var(--c1); --tt: var(--c1-t); } .tech li:nth-child(8n+8) { --t: var(--c2); --tt: var(--c2-t); }
+.t-ico { background: var(--tt); border-color: var(--t); color: var(--t); }
+.tech li:hover .t-ico { background: var(--t); color: var(--card); border-color: var(--t); }
+
+/* Kartu paket: pita warna di atas */
+.price { border-top: 4px solid var(--c1); } .price.best { border-top-color: var(--red); }
+.card { border-top: 3px solid var(--line); }
+.grid.g3 > .card:nth-child(3n+1), .grid.g4 > .card:nth-child(4n+1) { border-top-color: var(--c5); }
+.grid.g3 > .card:nth-child(3n+2), .grid.g4 > .card:nth-child(4n+2) { border-top-color: var(--c1); }
+.grid.g3 > .card:nth-child(3n+3), .grid.g4 > .card:nth-child(4n+3) { border-top-color: var(--c2); }
+.grid.g4 > .card:nth-child(4n+4) { border-top-color: var(--c3); }
+.card .ico { color: var(--ink); }
+.grid.g3 > .card:nth-child(3n+1) .ico, .grid.g4 > .card:nth-child(4n+1) .ico { color: var(--c5); }
+.grid.g3 > .card:nth-child(3n+2) .ico, .grid.g4 > .card:nth-child(4n+2) .ico { color: var(--c1); }
+.grid.g3 > .card:nth-child(3n+3) .ico, .grid.g4 > .card:nth-child(4n+3) .ico { color: var(--c2); }
+.grid.g4 > .card:nth-child(4n+4) .ico { color: var(--c3); }
+
+/* Label dan nomor bagian */
+.ok-tag { background: var(--c1-t); color: var(--c1); } .ok-tag.soft { background: var(--c3-t); color: var(--c3); }
+.eyebrow::before { color: var(--c3); }
+
+/* Pita kontak: tinta dengan cahaya warna, dua kolom */
+.contact, [data-theme="dark"] .contact { position: relative; overflow: hidden; border-top: 0;
+  background: radial-gradient(560px 360px at 8% 0%, rgba(201, 58, 38, .5), transparent 70%), radial-gradient(520px 380px at 100% 100%, rgba(15, 143, 130, .5), transparent 70%), radial-gradient(380px 300px at 70% 0%, rgba(201, 130, 0, .32), transparent 70%), #14161b; color: #ede9e0; }
+.contact-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: center; }
+.contact-main { text-align: left; }
+.contact .eyebrow, .contact h2, .contact .sub { text-align: left; justify-content: flex-start; }
+.contact .eyebrow { color: #f2b843; } .contact .eyebrow::before { display: inline; color: #f2b843; } .contact .eyebrow::after { background: #4a4f5c; }
+.contact h2 { max-width: none; text-wrap: balance; color: #fff; }
+.nb { white-space: nowrap; color: #ffb199; }
+.contact .cta { justify-content: flex-start; }
+.contact .hours { text-align: left; color: #b9bcc6; }
+.contact .btn:not(.btn-ghost) { background: #25a35a; border-color: #25a35a; color: #fff; }
+.contact .btn:not(.btn-ghost):hover { background: #2dbd69; border-color: #2dbd69; box-shadow: 3px 3px 0 #ede9e0; }
+.contact-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.contact-points li { display: grid; grid-template-columns: 48px 1fr; gap: 16px; align-items: center; padding: 16px 18px; border: 1px solid rgba(237, 233, 224, .16); border-radius: 10px; background: rgba(255, 255, 255, .05); backdrop-filter: blur(4px); transition: transform .2s, background .2s, border-color .2s; }
+.contact-points li:hover { transform: translateX(6px); background: rgba(255, 255, 255, .09); }
+.contact-points b { display: block; color: #fff; font-family: var(--serif); font-size: 1.1rem; }
+.contact-points small { color: #b9bcc6; font-size: .9rem; }
+.cp-ico { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px; }
+.cp-ico .ico { width: 24px; height: 24px; stroke-width: 1.7; }
+.c1 .cp-ico { background: rgba(63, 208, 191, .18); color: #5ee0d0; } .c1:hover { border-color: #3fd0bf; }
+.c2 .cp-ico { background: rgba(126, 162, 255, .2); color: #9db8ff; } .c2:hover { border-color: #7ea2ff; }
+.c3 .cp-ico { background: rgba(242, 184, 67, .2); color: #f5c85e; } .c3:hover { border-color: #f2b843; }
+@media (max-width: 860px) { .contact-grid { grid-template-columns: 1fr; gap: 32px; } }
+/* =====================================================================
+   Sederhana & warna maskot: tinta, krem, merah kerah, emas lonceng, zaitun mata, merah muda telinga
+   ===================================================================== */
+:root { --c1: #6f8a2a; --c1-t: #e9efd2; --c2: #9a6a2f; --c2-t: #f1e4d0; --c3: #b98512; --c3-t: #f7ebc6; --c4: #c0677b; --c4-t: #f6dfe4; --c5: #c93a26; --c5-t: #f8dfd9; }
+[data-theme="dark"] { --c1: #b5cc5a; --c1-t: #2a3312; --c2: #d9a066; --c2-t: #3a2a16; --c3: #f2c14e; --c3-t: #3a2f0d; --c4: #f09ab0; --c4-t: #3d1d26; --c5: #ff7a63; --c5-t: #3d1c16; }
+.hero::before { background: radial-gradient(520px 380px at 84% 34%, color-mix(in srgb, var(--c3) 24%, transparent), transparent 70%); }
+.stats { background: linear-gradient(var(--ink), var(--ink)) top / 100% 2px no-repeat; }
+.card, .grid.g3 > .card:nth-child(n), .grid.g4 > .card:nth-child(n) { border-top: 1px solid var(--line); }
+.card:hover { border-color: var(--ink); }
+.contact, [data-theme="dark"] .contact { background: radial-gradient(520px 340px at 6% 0%, rgba(201, 58, 38, .4), transparent 70%), radial-gradient(480px 340px at 100% 100%, rgba(185, 133, 18, .34), transparent 70%), #14161b; }
+.contact .eyebrow, .contact .eyebrow::before { color: #f2c14e; }
+.nb { color: #ff9f8c; }
+.c1 .cp-ico { background: rgba(181, 204, 90, .2); color: #c9dd78; } .c1:hover { border-color: #b5cc5a; }
+.c2 .cp-ico { background: rgba(240, 154, 176, .2); color: #f5b3c4; } .c2:hover { border-color: #f09ab0; }
+.c3 .cp-ico { background: rgba(242, 193, 78, .2); color: #f5cf73; } .c3:hover { border-color: #f2c14e; }
+.contact-points li { grid-template-columns: 44px 1fr; padding: 14px 16px; }
+.cp-ico { width: 44px; height: 44px; }
+.contact-points b { font-size: 1.05rem; }
