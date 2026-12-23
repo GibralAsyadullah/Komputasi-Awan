@@ -36,6 +36,32 @@ final class FileController
         return Response::json(['data' => $this->service($request)->list($path)]);
     }
 
+    /** GET /tenants/{id}/files/backup — unduh seluruh public_html sebagai ZIP (maks 1 kali per 2 menit per layanan). */
+    public function backup(Request $request): Response
+    {
+        $pdo = Database::connection();
+        $tenant = TenantService::findById($pdo, $request->intParam('id'));
+        $recent = $pdo->prepare("SELECT COUNT(*) FROM provisioning_logs WHERE tenant_id = ? AND action = 'file.backup' AND status = 'success' AND created_at >= ?");
+        $recent->execute([$tenant['id'], date('Y-m-d H:i:s', time() - 120)]);
+        if ((int) $recent->fetchColumn() > 0) {
+            throw new HttpException(429, 'TOO_MANY_REQUESTS', 'Cadangan baru saja dibuat. Tunggu 2 menit sebelum mengunduh lagi.');
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'cpbk');
+        if ($tmp === false) {
+            throw new HttpException(500, 'BACKUP_FAILED', 'Tidak bisa membuat berkas sementara');
+        }
+        try {
+            $this->service($request)->backup($tmp);
+        } catch (\Throwable $e) {
+            @unlink($tmp);
+            throw $e;
+        }
+        Response::afterSend(static function () use ($tmp): void {
+            @unlink($tmp);
+        });
+        return Response::download($tmp, sprintf('%s-website-%s.zip', $tenant['slug'], date('Ymd-Hi')));
+    }
+
     /** GET /tenants/{id}/files/download?path= */
     public function download(Request $request): Response
     {

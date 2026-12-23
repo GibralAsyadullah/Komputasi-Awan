@@ -36,6 +36,12 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Domain milik pelanggan belum tersambung | Nameserver belum ke Cloudflare kita | `docs/domain-sendiri.md` |
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
+## Cadangan website untuk pelanggan
+Di **Files** ada tombol **Unduh cadangan**: seluruh isi `public_html` diunduh sebagai satu berkas ZIP (maksimal 500 MB / 40.000 berkas, 1 kali per 2 menit per layanan; symlink dilewati dan tidak pernah mengikuti ke luar folder). Tercatat di Provisioning Logs (`file.backup`). **Database tidak ikut**: ekspor lewat phpMyAdmin. Ini cadangan mandiri pelanggan; backup harian server tetap berjalan (`docs/backup.md`).
+
+## Halaman Laporan (admin)
+Menu **Laporan** menampilkan grafik: pendapatan per bulan (bertumpuk menurut pesanan baru, perpanjangan, upgrade, topping), pelanggan dan layanan baru per bulan, komposisi paket (donat), status tagihan, dan aktivitas provisioning 14 hari terakhir. Rentang bisa 6, 12, atau 24 bulan. Arahkan kursor (atau Tab) ke batang/bulan untuk rinciannya. Tombol **Cetak laporan** membuat tampilan cetak/PDF tanpa menu; **Ekspor** mengunduh tagihan lunas (CSV). Akun internal/demo tidak dihitung sebagai pendapatan atau pertumbuhan. Data dari `GET /reports/revenue` dan `GET /reports/overview`; grafiknya SVG murni (tanpa pustaka).
+
 ## Versi PHP per layanan (7.4, 8.1, 8.3, 8.4, 8.5, 8.6)
 Pelanggan memilih versi PHP di menu **Alamat Website → Versi PHP layanan ini** (admin juga bisa untuk layanan mana pun). Pilihan berlaku untuk **semua website di layanan itu** dan domain yang ditambahkan sesudahnya. Bawaan 8.3.
 

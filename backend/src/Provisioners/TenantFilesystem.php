@@ -42,6 +42,80 @@ final class TenantFilesystem
         $this->trashRoot = $trashRoot ?? dirname($real) . DIRECTORY_SEPARATOR . '.trash';
     }
 
+    public const BACKUP_MAX_TOTAL = 500 * 1024 * 1024;
+    public const BACKUP_MAX_FILES = 40000;
+
+    /**
+     * Cadangan seluruh isi public_html menjadi satu ZIP di $dest (di luar root). Symlink dilewati (tidak pernah
+     * mengikuti keluar dari root), berkas yang tidak terbaca dilewati dan dihitung. Batas ukuran/jumlah berkas
+     * dicek SEBELUM menulis agar server tidak kehabisan disk.
+     *
+     * @return array{files: int, bytes: int, skipped: int}
+     */
+    public function backupZip(string $dest): array
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            throw new HttpException(500, 'ZIP_UNAVAILABLE', 'Ekstensi zip PHP belum aktif di server');
+        }
+        $items = [];
+        $bytes = 0;
+        $skipped = 0;
+        $it = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST,
+        );
+        foreach ($it as $info) {
+            if ($info->isLink()) {
+                $skipped++;
+                continue;
+            }
+            $rel = substr($info->getPathname(), strlen($this->root) + 1);
+            if ($info->isDir()) {
+                $items[] = [$info->getPathname(), $rel . '/'];
+                continue;
+            }
+            if (!$info->isFile() || !$info->isReadable()) {
+                $skipped++;
+                continue;
+            }
+            $bytes += $info->getSize();
+            $items[] = [$info->getPathname(), $rel];
+            if (count($items) > self::BACKUP_MAX_FILES || $bytes > self::BACKUP_MAX_TOTAL) {
+                throw new HttpException(422, 'BACKUP_TOO_LARGE', sprintf(
+                    'Website terlalu besar untuk diunduh sekaligus (batas %d MB atau %d berkas). Unduh per folder lewat Files, atau minta admin.',
+                    intdiv(self::BACKUP_MAX_TOTAL, 1048576),
+                    self::BACKUP_MAX_FILES,
+                ));
+            }
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($dest, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            throw new HttpException(500, 'BACKUP_FAILED', 'Tidak bisa membuat berkas cadangan sementara');
+        }
+        if ($items === []) {
+            $zip->addFromString('KOSONG.txt', "Folder public_html masih kosong saat cadangan dibuat.\n");
+        }
+        $files = 0;
+        foreach ($items as [$abs, $rel]) {
+            if (str_ends_with($rel, '/')) {
+                $zip->addEmptyDir(rtrim($rel, '/'));
+                continue;
+            }
+            if ($zip->addFile($abs, $rel)) {
+                $files++;
+                // berkas besar tidak dikompres ulang (lebih cepat); teks tetap dikompres
+                $zip->setCompressionName($rel, filesize($abs) > 5 * 1048576 ? \ZipArchive::CM_STORE : \ZipArchive::CM_DEFLATE);
+            } else {
+                $skipped++;
+            }
+        }
+        if (!$zip->close()) {
+            @unlink($dest);
+            throw new HttpException(500, 'BACKUP_FAILED', 'Gagal menyusun berkas cadangan');
+        }
+        return ['files' => $files, 'bytes' => $bytes, 'skipped' => $skipped];
+    }
+
     /** @return array{path: string, entries: list<array<string, mixed>>} */
     public function list(string $relPath): array
     {

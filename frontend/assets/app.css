@@ -1022,3 +1022,54 @@ table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
 .sidebar .nav .chip-ico { background: rgba(237, 233, 224, .07); color: #e6a05a; }
 .nav button[aria-current="page"] .chip-ico { background: #f7ebdb; color: #b8651f; }
 .nav button:hover:not([aria-current="page"]) .chip-ico { background: rgba(237, 233, 224, .14); }
+
+/* ===== Laporan: grafik SVG ===== */
+:root { --c-ink: #16181d; --c-red: #c93a26; --c-orange: #d9772b; --c-sand: #b9b2a2; --c-olive: #6f8a2a; --c-gold: #c28a12; }
+[data-theme="dark"] { --c-ink: #ede9e0; --c-red: #ff7a63; --c-orange: #f5a04e; --c-sand: #6b6759; --c-olive: #b5cc5a; --c-gold: #f2c14e; }
+.reports .topbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.reports .seg-btns { display: flex; gap: 6px; margin-right: auto; }
+.reports-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chart-card h2 { margin-bottom: 2px; }
+.chart { width: 100%; height: auto; display: block; margin-top: 10px; overflow: visible; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.chart .grid-line { stroke: var(--line); stroke-dasharray: 3 4; }
+.chart .axis { stroke: var(--text); stroke-width: 1; opacity: .5; }
+.chart .hit { fill: transparent; }
+.chart .bar-group:hover .hit, .chart .bar-group:focus .hit { fill: var(--c-ink); opacity: .06; }
+.chart .bar-group { outline: none; cursor: default; }
+.chart-info { min-height: 20px; margin: 8px 0 4px; }
+.s-new { fill: var(--c-ink); background: var(--c-ink); } .s-renewal { fill: var(--c-red); background: var(--c-red); }
+.s-upgrade { fill: var(--c-orange); background: var(--c-orange); } .s-addon { fill: var(--c-sand); background: var(--c-sand); }
+.s-success { fill: var(--c-olive); background: var(--c-olive); } .s-failed { fill: var(--c-red); background: var(--c-red); }
+.i-paid { fill: var(--c-olive); background: var(--c-olive); } .i-unpaid { fill: var(--c-orange); background: var(--c-orange); }
+.i-verifying { fill: var(--c-gold); background: var(--c-gold); } .i-cancelled { fill: var(--c-sand); background: var(--c-sand); }
+.line { stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.line.l-customers { stroke: var(--c-red); } .line.l-tenants { stroke: var(--c-ink); }
+.dot.l-customers { fill: var(--c-red); } .dot.l-tenants { fill: var(--c-ink); }
+.sw.l-customers { background: var(--c-red); } .sw.l-tenants { background: var(--c-ink); }
+.donut { max-width: 170px; margin: 0; flex: 0 0 auto; }
+.donut-bg { stroke: var(--line); stroke-width: 20; } .donut-seg { stroke-width: 20; }
+.donut-seg.d-starter { stroke: var(--c-orange); } .donut-seg.d-bisnis { stroke: var(--c-red); } .donut-seg.d-utama { stroke: var(--c-ink); }
+.sw.d-starter { background: var(--c-orange); } .sw.d-bisnis { background: var(--c-red); } .sw.d-utama { background: var(--c-ink); }
+.chart .donut-num { fill: var(--text); font-size: 26px; font-weight: 700; font-family: "Iowan Old Style", Palatino, Georgia, serif; }
+.chart .donut-sub { font-size: 11px; }
+.donut-bg-fill { fill: var(--line); }
+.donut-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-top: 6px; }
+.donut-wrap .legend { flex: 1 1 140px; }
+.stackbar { height: 22px; border-radius: 6px; margin: 12px 0 6px; overflow: hidden; }
+.legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.legend li { display: inline-flex; align-items: center; gap: 7px; }
+.legend b { color: var(--text); font-weight: 600; margin-left: 4px; }
+.donut-wrap .legend, .chart-card > .legend:last-child { flex-direction: row; }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: 0 0 auto; }
+.chart-card .stackbar + .legend { flex-direction: column; gap: 6px; }
+.chart-card .stackbar + .legend li { width: 100%; }
+.chart-card .stackbar + .legend li b { margin-left: auto; }
+@media (max-width: 900px) { .reports-2 { grid-template-columns: 1fr; } }
+@media print {
+  .sidebar, .topbar .btn, .seg-btns, .chart-info, .back-btn { display: none !important; }
+  .content { padding: 0 !important; } body { background: #fff; background-image: none; }
+  .chart-card { break-inside: avoid; }
+}
+
+@media (max-width: 700px) { .chart-card { overflow-x: auto; } .chart:not(.donut):not(.stackbar) { min-width: 460px; } }
