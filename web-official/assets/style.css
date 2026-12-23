@@ -771,3 +771,23 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .contact-points li { grid-template-columns: 44px 1fr; padding: 14px 16px; }
 .cp-ico { width: 44px; height: 44px; }
 .contact-points b { font-size: 1.05rem; }
+
+/* Pita kontak senada dengan halaman: krem/tinta (terang) atau gelap hangat (gelap), bukan blok hitam tersendiri */
+.contact, [data-theme="dark"] .contact { background: var(--alt); color: var(--ink); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.contact::before, .contact::after { display: none; }
+.contact h2, .contact .sub { color: var(--ink); }
+.contact .sub, .contact .hours { color: var(--muted); }
+.contact .eyebrow, .contact .eyebrow::before { color: var(--red); }
+.contact .eyebrow::after { background: var(--line); }
+.nb { color: var(--red); }
+.contact .btn:not(.btn-ghost), [data-theme="dark"] .contact .btn:not(.btn-ghost) { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.contact .btn:not(.btn-ghost):hover { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 3px 3px 0 var(--ink); }
+.contact .btn-ghost, [data-theme="dark"] .contact .btn-ghost { background: transparent; border-color: var(--ink); color: var(--ink); }
+.contact .btn-ghost:hover { background: var(--soft); border-color: var(--ink); color: var(--ink); }
+.contact a { color: inherit; }
+.contact-points li { background: var(--card); border: 1px solid var(--line); backdrop-filter: none; }
+.contact-points li:hover { background: var(--card); border-color: var(--ink); }
+.contact-points b { color: var(--ink); }
+.c1 .cp-ico { background: var(--c1-t); color: var(--c1); } .c1:hover { border-color: var(--c1); }
+.c2 .cp-ico { background: var(--c4-t); color: var(--c4); } .c2:hover { border-color: var(--c4); }
+.c3 .cp-ico { background: var(--c3-t); color: var(--c3); } .c3:hover { border-color: var(--c3); }
