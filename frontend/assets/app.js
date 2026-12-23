@@ -1116,11 +1116,20 @@ async function renderDashboard() {
     const u = fmtBytes(used); const t = fmtBytes(total); const unit = t.split(' ')[1];
     return u.endsWith(` ${unit}`) ? `${u.split(' ')[0]} / ${t}` : `${u} / ${t}`;
   };
-  const stat = (label, value, pct, note, ico) => h('div', { class: 'card stat-card' },
+  const stat = (label, value, pct, note, ico) => countUp(h('div', { class: 'card stat-card' },
     ico ? h('span', { class: 'stat-ico', 'aria-hidden': 'true' }, iconChip(ico)) : null,
     h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, value),
     pct === null ? null : (() => { const s = h('span'); s.style.width = `${Math.min(100, Math.max(0, pct))}%`; return h('div', { class: `bar${pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : ''}`, role: 'img', 'aria-label': `${Math.round(pct)} persen terpakai` }, s); })(),
-    h('div', { class: 'small muted' }, note));
+    h('div', { class: 'small muted' }, note)));
+  // angka bulat menghitung naik sekali saat kartu muncul (mati bila "kurangi gerakan")
+  const countUp = (card) => {
+    const el = card.querySelector('.stat-value');
+    if (!el || !/^\d{1,6}$/.test(el.textContent) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return card;
+    const target = Number(el.textContent); if (target < 2) return card;
+    const t0 = performance.now();
+    const tick = (now) => { const k = Math.min(1, (now - t0) / 800); el.textContent = String(Math.round(target * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(tick); };
+    el.textContent = '0'; requestAnimationFrame(tick); return card;
+  };
 
   const stats = [];
   if (server) {
