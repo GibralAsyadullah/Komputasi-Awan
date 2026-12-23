@@ -554,7 +554,12 @@ function authShell(...children) {
     localStorage.setItem(THEME_KEY, next); applyTheme(next);
     e.currentTarget.replaceChildren(icon(next === 'dark' ? 'sun' : 'moon'));
   } }, icon(currentTheme() === 'dark' ? 'sun' : 'moon'));
+  const onRegister = hashRoute().route === 'register';
+  const backBtn = onRegister || site
+    ? h('a', { class: 'back-btn', href: onRegister ? '#login' : site }, icon('back', 'ico'), 'Kembali')
+    : null;
   return h('main', { class: 'login' },
+    backBtn,
     h('aside', { class: 'login-side' },
       h('div', { class: 'brand light' }, h('img', { class: 'brand-img', src: 'assets/logo.svg', alt: '', width: 44, height: 44 }),
         h('div', {}, h('div', { class: 'brand-name' }, 'CatPanel'), h('div', { class: 'small' }, 'Panel hosting Cat-Server'))),
@@ -686,18 +691,18 @@ function renderRegister(params) {
       } catch (err) { error.textContent = err.message; error.hidden = false; } finally { btn.disabled = false; btn.classList.remove('loading'); }
     },
   },
-  h('div', {}, h('h1', {}, 'Daftar'), h('p', { class: 'muted small' }, 'Buat akun untuk memesan dan mengelola hosting.')),
+  h('div', {}, h('h1', {}, 'Daftar'), h('p', { class: 'muted small' }, 'Buat akun baru.')),
   googleSlot('Daftar dengan Google', 'atau isi data berikut'),
   error,
   h('label', {}, 'Nama lengkap', h('input', { name: 'full_name', required: true, minlength: 3, maxlength: 100, autocomplete: 'name', autofocus: true })),
   h('label', {}, 'Username',
     h('input', { name: 'username', required: true, pattern: '[a-z][a-z0-9_]{2,20}', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'username', title: 'huruf kecil/angka/_, 3-21 karakter, diawali huruf' }),
-    h('span', { class: 'field-hint' }, 'Huruf kecil, angka, _ (3–21 karakter), diawali huruf.')),
+    h('span', { class: 'field-hint' }, 'Huruf kecil dan angka, 3–21 karakter.')),
   h('label', {}, 'Nomor WhatsApp', h('input', { name: 'phone', type: 'tel', required: true, autocomplete: 'tel', placeholder: '081234567890' }),
-    h('span', { class: 'field-hint' }, 'Pastikan benar: kode reset password dan kabar tagihan dikirim ke nomor ini.')),
+    h('span', { class: 'field-hint' }, 'Untuk kode reset dan info tagihan.')),
   h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
   passwordField('password', 'new-password', 'Password (minimal 8 karakter)'),
-  h('p', { class: 'small muted legal' }, 'Dengan mendaftar, Anda menyetujui ', h('a', { href: `https://${baseDomain()}/syarat.html`, target: '_blank', rel: 'noopener' }, 'Syarat Layanan'), ' dan ', h('a', { href: `https://${baseDomain()}/privasi.html`, target: '_blank', rel: 'noopener' }, 'Kebijakan Privasi'), '.'),
+  h('p', { class: 'small muted legal' }, 'Mendaftar berarti setuju dengan ', h('a', { href: `https://${baseDomain()}/syarat.html`, target: '_blank', rel: 'noopener' }, 'Syarat'), ' dan ', h('a', { href: `https://${baseDomain()}/privasi.html`, target: '_blank', rel: 'noopener' }, 'Privasi'), '.'),
   h('button', { class: 'btn primary block', type: 'submit' }, 'Buat akun'));
   return authShell(form, h('p', { class: 'small muted center' }, 'Sudah punya akun? ', h('a', { href: '#login' }, 'Masuk')));
 }

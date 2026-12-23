@@ -791,3 +791,20 @@ h1 span, [data-theme="dark"] h1 span { box-shadow: none; background: linear-grad
 .c1 .cp-ico { background: var(--c1-t); color: var(--c1); } .c1:hover { border-color: var(--c1); }
 .c2 .cp-ico { background: var(--c4-t); color: var(--c4); } .c2:hover { border-color: var(--c4); }
 .c3 .cp-ico { background: var(--c3-t); color: var(--c3); } .c3:hover { border-color: var(--c3); }
+
+/* Gerak tambahan: pita teknologi berjalan, titik melayang di hero */
+.ticker { overflow: hidden; border-bottom: 1px solid var(--line); background: var(--alt); padding: 14px 0; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.ticker-track { display: flex; width: max-content; animation: tick 38s linear infinite; }
+.ticker:hover .ticker-track { animation-play-state: paused; }
+.ticker span { display: inline-flex; align-items: center; padding: 0 22px; font-family: var(--serif); font-size: 1.05rem; color: var(--muted); white-space: nowrap; }
+.ticker span::after { content: ""; width: 6px; height: 6px; margin-left: 44px; border-radius: 50%; background: var(--red); opacity: .7; }
+.ticker span:nth-child(3n+2)::after { background: var(--c3); } .ticker span:nth-child(3n)::after { background: var(--c1); }
+@keyframes tick { to { transform: translateX(-50%); } }
+.hero-visual .mascot, .hero-visual [data-mascot] { animation: hero-bob 5s ease-in-out infinite; }
+@keyframes hero-bob { 50% { transform: translateY(-8px); } }
+.hero .tag { animation: tag-in .6s both; }
+@keyframes tag-in { from { opacity: 0; transform: translateY(-8px); } }
+.price, .card, .tech li, .contact-points li { will-change: auto; }
+.btn-lg.btn:not(.btn-ghost) { background-image: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%); background-size: 250% 100%; background-position: 130% 0; background-repeat: no-repeat; transition: background-position .6s, background-color .15s, border-color .15s, color .15s, transform .12s, box-shadow .12s; }
+.btn-lg.btn:not(.btn-ghost):hover { background-position: -30% 0; }
+@media (prefers-reduced-motion: reduce) { .ticker-track, .hero-visual .mascot, .hero .tag { animation: none; } }

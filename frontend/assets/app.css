@@ -804,3 +804,38 @@ dl.kv dd { margin: 0; font-weight: 500; text-align: left; justify-self: start; }
 [data-theme="dark"] .mascot-say { background: #ede9e0; color: #16181d; }
 [data-theme="dark"] .mascot-say::after { border-top-color: #ede9e0; border-bottom-color: #ede9e0; }
 @media (prefers-reduced-motion: reduce) { .login-side .side-art::after { animation: none; } }
+
+/* Masuk/daftar: tombol Kembali kiri atas + gerak masuk bertahap */
+.back-btn { position: absolute; top: 16px; left: 20px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px 7px 10px; border: 1px solid #ddd6c8; border-radius: 6px; background: rgba(251, 249, 245, .85); color: #16181d; font-size: 13px; font-weight: 600; text-decoration: none; backdrop-filter: blur(6px); transition: transform .15s, background .15s, border-color .15s; }
+.back-btn .ico { width: 16px; height: 16px; stroke-width: 2; transition: transform .2s; }
+.back-btn:hover { background: #fff; border-color: #16181d; }
+.back-btn:hover .ico { transform: translateX(-3px); }
+[data-theme="dark"] .back-btn { background: rgba(25, 29, 36, .85); border-color: #2b303b; color: #ede9e0; }
+[data-theme="dark"] .back-btn:hover { background: #20242d; border-color: #ede9e0; }
+.login { position: relative; }
+.login-side { padding-top: 84px; }
+@keyframes auth-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes auth-slide { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@keyframes auth-pop { from { opacity: 0; transform: translateY(24px) scale(.97); } to { opacity: 1; transform: none; } }
+.login-side .brand { animation: auth-slide .5s both; }
+.login-side .side-copy h2 { animation: auth-rise .6s .08s both; }
+.login-side .side-copy > p { animation: auth-rise .6s .16s both; }
+.points li { animation: auth-slide .5s both; }
+.points li:nth-child(1) { animation-delay: .24s; } .points li:nth-child(2) { animation-delay: .32s; } .points li:nth-child(3) { animation-delay: .4s; }
+.points li .ico { transition: transform .25s; }
+.points li:hover .ico { transform: scale(1.18) rotate(-6deg); }
+.status-chip { animation: auth-rise .5s .5s both; }
+.login-card { animation: auth-pop .6s .1s cubic-bezier(.2, .8, .2, 1) both; }
+.login-card .auth-form > * { animation: auth-rise .5s both; }
+.login-card .auth-form > *:nth-child(1) { animation-delay: .18s; } .login-card .auth-form > *:nth-child(2) { animation-delay: .24s; } .login-card .auth-form > *:nth-child(3) { animation-delay: .3s; }
+.login-card .auth-form > *:nth-child(4) { animation-delay: .36s; } .login-card .auth-form > *:nth-child(5) { animation-delay: .42s; } .login-card .auth-form > *:nth-child(6) { animation-delay: .48s; }
+.login-card .auth-form > *:nth-child(n+7) { animation-delay: .54s; }
+.mascot-say { animation: auth-rise .5s .7s both, say-float 3.6s 1.2s ease-in-out infinite; }
+@keyframes say-float { 50% { transform: translateY(-5px); } }
+.login-card .btn.primary { position: relative; overflow: hidden; }
+.login-card .btn.primary::after { content: ""; position: absolute; inset: 0 auto 0 -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-20deg); transition: left .6s; }
+.login-card .btn.primary:hover::after { left: 130%; }
+.login-card input { transition: border-color .15s, box-shadow .15s, transform .15s; }
+.login-card input:focus { transform: translateY(-1px); }
+@media (max-width: 900px) { .login-side { padding-top: 64px; } .back-btn { top: 12px; left: 14px; } }
+@media (prefers-reduced-motion: reduce) { .login-side *, .login-card, .login-card .auth-form > *, .status-chip, .mascot-say { animation: none !important; } }
