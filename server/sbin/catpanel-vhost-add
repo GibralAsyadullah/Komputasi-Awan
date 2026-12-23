@@ -16,10 +16,13 @@ home=$HOME_ROOT/$user
 docroot="$home/public_html${rel:+/$rel}"
 [[ -d $docroot ]] || runuser -u "$user" -- mkdir -p "$docroot"
 
+phpv=$(account_phpver "$user")
+[[ -x /usr/local/lsws/lsphp$phpv/bin/lsphp ]] || { warn "lsphp$phpv belum terpasang, memakai lsphp$PHP_DEFAULT"; phpv=$PHP_DEFAULT; }
+
 lock_ols
 install -d -o lsadm -g nogroup -m 750 "$VHOSTS_DIR/$vh"
 render_template "$SP_TEMPLATES/vhconf.conf" "$VHOSTS_DIR/$vh/vhconf.conf" \
-  "USER=$user" "DOMAIN=$domain" "DOCROOT=$docroot" "VH=$vh"
+  "USER=$user" "DOMAIN=$domain" "DOCROOT=$docroot" "VH=$vh" "PHPV=$phpv"
 chown lsadm:nogroup "$VHOSTS_DIR/$vh/vhconf.conf"; chmod 640 "$VHOSTS_DIR/$vh/vhconf.conf"
 
 backup=$(mktemp); cp "$HTTPD_CONF" "$backup"

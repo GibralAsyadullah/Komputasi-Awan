@@ -48,6 +48,11 @@ final class DryRunTenantProvisioner implements TenantProvisioner
         return "[dryrun] echo '***' | sudo -n /usr/local/sbin/catpanel-account-passwd $slug";
     }
 
+    public function setPhpVersion(string $slug, string $code): string
+    {
+        return "[dryrun] sudo -n /usr/local/sbin/catpanel-php-version $slug $code";
+    }
+
     public function suspendTenant(string $slug): string
     {
         return "[dryrun] sudo -n /usr/local/sbin/catpanel-account-suspend $slug";

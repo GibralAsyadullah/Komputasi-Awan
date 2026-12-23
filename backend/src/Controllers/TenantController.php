@@ -94,8 +94,11 @@ final class TenantController
             }
             $tenant = $this->tenants->setInternal($userId, $id, Validator::bool($request->input('internal')));
         }
+        if ($request->input('php_version') !== null) {
+            $tenant = $this->tenants->setPhpVersion($userId, $id, (string) $request->input('php_version'));
+        }
         if ($tenant === null) {
-            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim "name", "plan", atau "internal" yang ingin diubah');
+            throw new HttpException(422, 'VALIDATION_ERROR', 'Kirim "name", "plan", "internal", atau "php_version" yang ingin diubah');
         }
         return Response::json(['data' => $tenant]);
     }

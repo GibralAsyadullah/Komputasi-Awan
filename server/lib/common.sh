@@ -36,6 +36,21 @@ validate_domain() {
 validate_relpath() {
   [[ -z ${1:-} || $1 =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]] || die "folder tidak valid: '$1'"
 }
+# Versi PHP yang boleh dipilih akun (kode = nama paket lsphpNN di OpenLiteSpeed: 74 = 7.4, 81 = 8.1, 83 = 8.3).
+PHP_VERSIONS=(74 81 83)
+PHP_DEFAULT=83
+validate_phpver() {
+  local v
+  for v in "${PHP_VERSIONS[@]}"; do [[ ${1:-} == "$v" ]] && return 0; done
+  die "versi PHP tidak valid: '${1:-}' (pilihan: ${PHP_VERSIONS[*]})"
+}
+# Versi PHP akun (disimpan di /etc/catpanel/php/<akun>); tanpa catatan = bawaan.
+account_phpver() {
+  local f=$SP_ETC/php/$1 v=""
+  [[ -f $f ]] && v=$(tr -dc '0-9' < "$f")
+  local x; for x in "${PHP_VERSIONS[@]}"; do [[ $v == "$x" ]] && { echo "$v"; return; }; done
+  echo "$PHP_DEFAULT"
+}
 validate_ftp_user() { [[ ${1:-} =~ ^[a-z][a-z0-9_]{2,31}$ ]] || die "username FTP tidak valid: '${1:-}'"; }
 validate_int() { [[ $2 =~ ^[0-9]+$ ]] && (( $2 >= $3 && $2 <= $4 )) || die "$1 harus angka $3..$4"; }
 

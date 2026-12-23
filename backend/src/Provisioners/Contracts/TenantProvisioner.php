@@ -22,6 +22,9 @@ interface TenantProvisioner
 
     public function unsuspendTenant(string $slug): string;
 
+    /** Arahkan semua website akun ke versi PHP tertentu ($code mis. "81" untuk PHP 8.1). */
+    public function setPhpVersion(string $slug, string $code): string;
+
     /** @return array{disk_bytes: int|null, processes: int|null} */
     public function usage(string $slug): array;
 }

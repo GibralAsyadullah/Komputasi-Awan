@@ -36,6 +36,16 @@ Lalu **Ctrl+F5** di browser (berkas statis diberi penanda versi otomatis).
 | Domain milik pelanggan belum tersambung | Nameserver belum ke Cloudflare kita | `docs/domain-sendiri.md` |
 | Tampilan tidak berubah setelah update | Cache browser/Cloudflare | Ctrl+F5; pastikan `install-panel.sh` selesai tanpa error |
 
+## Versi PHP per layanan (7.4 / 8.1 / 8.3)
+Pelanggan memilih versi PHP di menu **Domain → Versi PHP layanan ini** (admin juga bisa untuk layanan mana pun). Pilihan berlaku untuk **semua website di layanan itu** dan domain yang ditambahkan sesudahnya. Bawaan 8.3.
+
+Pasang versi tambahan sekali saja di container (8.3 sudah ada dari Tahap 1.1):
+```bash
+bash server/install-php-versions.sh          # memasang 7.4 dan 8.1; atau sebut satu: ... 74
+/usr/local/lsws/lsphp74/bin/php -m | grep -iE "pdo_mysql|mbstring|curl|zip"
+```
+Dari baris perintah: `catpanel-php-version <akun> <74|81|83>` (atau `show`). Skrip hanya mengubah baris `path` di vhost milik akun itu, mengecek konfigurasi OpenLiteSpeed, dan mengembalikan semuanya bila gagal. Bila versi belum terpasang, panel menampilkan galat dan versi lama tetap dipakai. PHP 7.4 sudah tidak menerima pembaruan keamanan; panel memberi peringatan sebelum dipilih. Tiap versi menambah RAM hanya saat ada website yang memakainya.
+
 ## Widget WhatsApp di company profile
 Tombol "Tanya via WhatsApp" membuka panel lima topik (paket dan harga, website bermasalah, pembayaran, domain sendiri, butuh fitur lain). Tiap topik membuka WhatsApp dengan pesan yang sudah terisi, ditambah tautan Daftar dan Chat di panel. Statusnya menyala hijau pada jam layanan **Senin–Sabtu 08.00–21.00 WIB** (dihitung dari waktu WIB di browser pengunjung, bukan jam perangkat), di luar itu tertulis "dibalas mulai 08.00 WIB". Nomor, topik, dan teks pesan ada di blok `wa-widget` pada `web-official/index.html`; jam layanan di `web-official/assets/site.js`.
 

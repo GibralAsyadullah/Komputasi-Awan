@@ -973,3 +973,8 @@ table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
 .welcome::before { background: radial-gradient(circle, rgba(237, 233, 224, .6) 1.5px, transparent 2px) 0 0 / 15px 15px; opacity: .22; }
 .welcome { background: radial-gradient(420px 260px at 92% 100%, rgba(201, 58, 38, .4), transparent 70%), #16181d; }
 .table-wrap tr:hover td:first-child, table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
+
+/* Kartu versi PHP (menu Domain) */
+.php-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.php-row label { flex: 0 0 auto; }
+.php-row select { min-width: 220px; }

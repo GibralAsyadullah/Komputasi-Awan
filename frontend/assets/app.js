@@ -2380,6 +2380,7 @@ async function renderDomains() {
       ' (aktif otomatis setelah pembayaran dikonfirmasi). Gunakan menu ini untuk menambah ', h('b', {}, 'subdomain lain'),
       ` seperti toko.${baseDomain()} sesuai batas paket. `, h('b', {}, 'Domain milik sendiri'), ' (mis. tokoku.com) bisa dipakai: tambahkan di sini lalu klik ', h('b', {}, 'Sambungkan'), ' untuk panduan lengkapnya.'),
     h('section', { class: 'card' }, form),
+    phpVersionCard(currentTenant()),
     h('section', { class: 'card flush' },
       table(['Domain', 'Document root', 'DNS otomatis', 'Ditambahkan', 'Aksi'], list.map((d) => [
         h('div', {}, h('a', { href: `http://${d.name}`, target: '_blank', rel: 'noopener', class: 'mono' }, d.name),
@@ -2396,6 +2397,35 @@ async function renderDomains() {
           busy(btn, async () => { await api('DELETE', `/tenants/${tid}/domains/${d.id}`); toast('Domain dihapus'); refresh(); });
         } }, 'Hapus'))]), 'Belum ada domain.'),
       h('p', { class: 'note' }, 'Domain baru langsung aktif lewat HTTPS. Bila ada yang gagal, perubahan dibatalkan otomatis.')));
+}
+
+// ---------------------------------------------------------------- Versi PHP
+
+const PHP_OPTIONS = [
+  { v: '7.4', note: 'Untuk aplikasi lama. Tidak lagi menerima pembaruan keamanan.', eol: true },
+  { v: '8.1', note: 'Seimbang untuk banyak CMS dan framework.' },
+  { v: '8.3', note: 'Bawaan, direkomendasikan (Laravel terbaru, WordPress).' },
+];
+
+function phpVersionCard(t) {
+  if (!t) return null;
+  const current = t.php_version || '8.3';
+  const select = h('select', { name: 'php_version', 'aria-label': 'Versi PHP', disabled: t.status !== 'active' },
+    PHP_OPTIONS.map((o) => h('option', { value: o.v, selected: o.v === current }, `PHP ${o.v}`)));
+  const note = h('p', { class: 'small muted' }, PHP_OPTIONS.find((o) => o.v === current)?.note ?? '');
+  select.addEventListener('change', () => { note.textContent = PHP_OPTIONS.find((o) => o.v === select.value)?.note ?? ''; });
+  const save = h('button', { class: 'btn primary', type: 'button', disabled: t.status !== 'active', onclick: async (e) => {
+    const v = select.value;
+    if (v === current) { toast('Versi PHP tidak berubah'); return; }
+    const opt = PHP_OPTIONS.find((o) => o.v === v);
+    if (!await confirmDialog({ title: `Ganti ke PHP ${v}?`, confirmText: `Pakai PHP ${v}`, danger: Boolean(opt?.eol),
+      message: `Semua website di layanan ${t.slug} akan memakai PHP ${v}. Bila kode website tidak cocok dengan versi ini, halaman bisa menampilkan error; kamu bisa kembali ke versi sebelumnya kapan saja.${opt?.eol ? ' PHP 7.4 sudah tidak menerima pembaruan keamanan, pakai hanya bila aplikasimu membutuhkannya.' : ''}` })) return;
+    busy(e.currentTarget, async () => { await api('PATCH', `/tenants/${t.id}`, { php_version: v }); toast(`Layanan ${t.slug} kini memakai PHP ${v}`, 'ok'); await loadTenants(); refresh(); });
+  } }, 'Terapkan');
+  return h('section', { class: 'card' },
+    h('div', { class: 'php-row' }, h('label', {}, 'Versi PHP layanan ini', select), save),
+    note,
+    t.status !== 'active' ? h('p', { class: 'small muted' }, 'Versi PHP hanya bisa diganti saat layanan aktif.') : null);
 }
 
 // ---------------------------------------------------------------- DNS
