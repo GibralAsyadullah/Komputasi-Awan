@@ -1012,3 +1012,13 @@ table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #c93a26; }
 .mascot-fly { animation: mascot-fly 1.4s cubic-bezier(.3, .7, .3, 1) !important; }
 .side-art img, .welcome-art { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .mascot-fly { animation: none !important; } }
+
+/* ===== Ikon lebih tenang: petak krem lembut, judul halaman tinta, sidebar redup ===== */
+.tone-blue, .tone-indigo, .tone-violet, .tone-pink, .tone-rose, .tone-amber, .tone-green, .tone-teal, .tone-sky, .tone-slate
+  { --fg: #b8651f; --soft: #f7ebdb; --lt: #e5c49b; --dk: rgba(230, 160, 90, .16); --g1: #3a3d45; --g2: #16181d; }
+[data-theme="dark"] .tone-blue, [data-theme="dark"] .tone-indigo, [data-theme="dark"] .tone-violet, [data-theme="dark"] .tone-pink, [data-theme="dark"] .tone-rose,
+[data-theme="dark"] .tone-amber, [data-theme="dark"] .tone-green, [data-theme="dark"] .tone-teal, [data-theme="dark"] .tone-sky, [data-theme="dark"] .tone-slate
+  { --fg: #e6a05a; --soft: #2f2417; --lt: #6b4a26; --dk: rgba(230, 160, 90, .16); --g1: #3a3f4b; --g2: #262a33; }
+.sidebar .nav .chip-ico { background: rgba(237, 233, 224, .07); color: #e6a05a; }
+.nav button[aria-current="page"] .chip-ico { background: #f7ebdb; color: #b8651f; }
+.nav button:hover:not([aria-current="page"]) .chip-ico { background: rgba(237, 233, 224, .14); }
