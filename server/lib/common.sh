@@ -36,8 +36,8 @@ validate_domain() {
 validate_relpath() {
   [[ -z ${1:-} || $1 =~ ^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]] || die "folder tidak valid: '$1'"
 }
-# Versi PHP yang boleh dipilih akun (kode = nama paket lsphpNN di OpenLiteSpeed: 74 = 7.4, 81 = 8.1, 83 = 8.3).
-PHP_VERSIONS=(74 81 83)
+# Versi PHP yang boleh dipilih akun (kode = nama paket lsphpNN di OpenLiteSpeed: 74 = 7.4, 81 = 8.1, 83 = 8.3, 84 = 8.4, 85 = 8.5, 86 = 8.6).
+PHP_VERSIONS=(74 81 83 84 85 86)
 PHP_DEFAULT=83
 validate_phpver() {
   local v

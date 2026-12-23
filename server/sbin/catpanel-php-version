@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Memilih versi PHP satu akun: semua vhost akun itu (extUser = akun) diarahkan ke lsphpNN yang dipilih.
-# Pemakaian: catpanel-php-version <user> <74|81|83>   atau   catpanel-php-version <user> show
+# Pemakaian: catpanel-php-version <user> <74|81|83|84|85|86>   atau   catpanel-php-version <user> show
 # Versi baru harus sudah terpasang (server/install-php-versions.sh). Konfigurasi dicek dan OLS dikembalikan bila gagal.
 . "${SP_LIB:-/usr/local/lib/catpanel/common.sh}"
 require_root

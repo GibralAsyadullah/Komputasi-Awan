@@ -118,7 +118,7 @@ Komputasi-Awan/
 │   └── menjalankan-backend-lokal.md  # jalan panel di laptop (Laragon/XAMPP, mode dryrun)
 ├── server/                      # dijalankan DI DALAM container hosting-server
 │   ├── install-panel.sh         # Tahap 2.0: pasang/perbarui panel (aman diulang)
-│   ├── install-php-versions.sh  # pasang lsphp74/lsphp81 tambahan (8.3 dari Tahap 1.1)
+│   ├── install-php-versions.sh  # pasang lsphp tambahan: 74/81 (bawaan) atau 84/85/86 (8.3 dari Tahap 1.1)
 │   ├── lib/common.sh            # validasi input & fungsi bersama (lock + rollback OLS)
 │   ├── sbin/                    # → /usr/local/sbin, dipanggil panel via sudo
 │   │   ├── catpanel-account-create   <user>              (password via stdin)
@@ -131,7 +131,7 @@ Komputasi-Awan/
 │   │   ├── catpanel-ftp              add|passwd|del <ftpuser> <user> [kuota_mb] [folder]
 │   │   ├── catpanel-service          status | restart <service>
 │   │   ├── catpanel-sitelog          <user> <domain> <error|access> [baris]  (log web server, dibaca dengan hak akun)
-│   │   ├── catpanel-php-version      <user> <74|81|83|show>  (versi PHP akun: ganti `path` lsphpNN di vhost milik akun, cek OLS, rollback)
+│   │   ├── catpanel-php-version      <user> <74|81|83|84|85|86|show>  (versi PHP akun: ganti `path` lsphpNN di vhost milik akun, cek OLS, rollback)
 │   │   └── catpanel-usage            <user>
 │   └── templates/               # vhconf.conf (format Tahap 1.1 Bagian 3), index.php
 ├── server/host/                 # dijalankan di UBUNTU HOST: catpanel-backup, install-backup.sh, lxd-preseed.yaml
@@ -180,7 +180,7 @@ Role `admin` (semua akun) dan `customer` (hanya akun miliknya). `{t}` = `/tenant
 | Auth | `GET /auth/providers` (publik: tombol Google aktif?), `GET /auth/google/start` + `GET /auth/google/callback` (publik, OAuth Google + PKCE → redirect `#google=<kode sekali pakai>`), `POST /auth/google/exchange` `{code}` (publik → token), `POST /auth/google/link` (pelanggan: hubungkan akun, kembali `#profile?google=linked`), `POST /auth/login` (username **atau email**), `POST /auth/register` (publik), `POST /auth/forgot` (publik: kode 6 digit dikirim ke WhatsApp terdaftar; bila WhatsApp mati / tanpa nomor → antrean admin; respons selalu sama; 5/jam/IP), `POST /auth/reset` `{username, code, new_password}` (publik: kode benar → password baru, semua sesi dicabut), `POST /auth/logout`, `GET\|PATCH /auth/me`, `POST /auth/password` | `users`, `api_tokens` |
 | Akun | `GET /tenants`, `GET {t}`, `POST /tenants` `{name,slug,plan}` (admin), `PATCH {t}` `{plan}` (admin), `DELETE {t}` (admin) | `catpanel-account-*` |
 | | `POST {t}/reset-password` `{password?}` (password Linux untuk Web Terminal; kosong = acak tampil sekali, diisi = pilihan pemilik 8–72 karakter tanpa `:`), `GET {t}/usage` | `catpanel-account-passwd`, `catpanel-usage` |
-| | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan), `{php_version}` (pemilik/admin: `7.4`/`8.1`/`8.3`, semua website layanan ikut; hanya layanan aktif; `catpanel-php-version`), `{plan}` atau `{internal}` (admin; akun internal/demo tidak dihitung dalam pendapatan & ringkasan langganan) | `tenants` |
+| | `PATCH {t}` `{name}` (pemilik/admin: ubah nama tampilan), `{php_version}` (pemilik/admin: `7.4`/`8.1`/`8.3`/`8.4`/`8.5`/`8.6`, semua website layanan ikut; hanya layanan aktif; `catpanel-php-version`), `{plan}` atau `{internal}` (admin; akun internal/demo tidak dihitung dalam pendapatan & ringkasan langganan) | `tenants` |
 | | `GET {t}/addons` (topping: jumlah aktif, batas, sisa hari, `available`, `open_invoice`), `POST {t}/addons` `{kind, quantity}` (pemilik: beli topping, invoice `kind=addon`, harga = harga/bulan × jumlah × sisa hari ÷ 30, dibulatkan ke Rp1.000; batas bertambah saat admin mengonfirmasi), `PATCH {t}/addons/{kind}` `{quantity}` (kurangi, tanpa pengembalian dana; `409 ADDON_IN_USE` bila database terpakai melebihi batas baru) | invoice `kind=addon`, `tenants.addon_databases` |
 | | `GET {t}/upgrade-quote`, `POST {t}/upgrade` `{plan}` (pemilik: upgrade paket, biaya = selisih harga × sisa hari ÷ 30, dibulatkan ke Rp1.000; paket berubah saat admin mengonfirmasi) | invoice `kind=upgrade` |
 | | `POST {t}/suspend\|unsuspend` (admin), `POST {t}/renew` `{period_months}` (pemilik) | `catpanel-account-suspend`, invoice perpanjangan |
@@ -228,7 +228,7 @@ yang bisa dipesan/diperpanjang. Akun `utama` dan akun lama (tanpa `expires_at`) 
 users             (id, username, full_name, email, google_sub NULL UNIQUE, phone, admin_note NULL, password_hash, password_set [0 = akun Google tanpa password panel], role [admin|customer], tenant_id NULL [tautan lama], created_ip, created_at)
 api_tokens        (id, user_id, token_hash, expires_at, impersonated_by NULL [admin yang "masuk sebagai"], created_at)
 password_resets   (id, user_id NULL, ip, status [pending|done], created_at, handled_at)   # antrean lupa password
-tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, php_version [7.4|8.1|8.3, bawaan 8.3], disk_mb, max_domains, max_databases [batas TOTAL = paket + topping], max_ftp, addon_databases, addon_domains, addon_disk_gb [topping aktif], status [provisioning|active|suspended|failed], internal [akun internal/demo, tidak dihitung pendapatan; user1/user2/paket utama], expires_at NULL, created_at)
+tenants           (id, name, slug UNIQUE, owner_id NULL→users, plan, php_version [7.4|8.1|8.3|8.4|8.5|8.6, bawaan 8.3], disk_mb, max_domains, max_databases [batas TOTAL = paket + topping], max_ftp, addon_databases, addon_domains, addon_disk_gb [topping aktif], status [provisioning|active|suspended|failed], internal [akun internal/demo, tidak dihitung pendapatan; user1/user2/paket utama], expires_at NULL, created_at)
 domains           (id, tenant_id, name UNIQUE, document_root, ssl_enabled, created_at)
 tenant_databases  (id, tenant_id, db_name UNIQUE, db_user UNIQUE, created_at)
 ftp_accounts      (id, tenant_id, username UNIQUE, home_dir, created_at)

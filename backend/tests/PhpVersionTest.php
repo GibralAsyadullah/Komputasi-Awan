@@ -55,7 +55,7 @@ final class PhpVersionTest extends TestCase
     /** @return array<string, array{mixed}> */
     public static function badVersions(): array
     {
-        return ['tidak ada' => ['5.6'], 'kosong' => [''], 'injeksi' => ['8.3; rm -rf /'], 'angka kode' => ['83'], 'array' => [['8.3']]];
+        return ['tidak ada' => ['5.6'], 'kosong' => [''], 'injeksi' => ['8.3; rm -rf /'], 'angka kode' => ['83'], 'belum disediakan' => ['8.2'], 'terlalu baru' => ['9.0'], 'array' => [['8.3']]];
     }
 
     #[DataProvider('badVersions')]
@@ -113,5 +113,8 @@ final class PhpVersionTest extends TestCase
         self::assertSame('74', PhpVersions::code('7.4'));
         self::assertSame('81', PhpVersions::code('8.1'));
         self::assertSame('83', PhpVersions::code('8.3'));
+        self::assertSame('84', PhpVersions::code('8.4'));
+        self::assertSame('86', PhpVersions::code('8.6'));
+        self::assertSame(['7.4', '8.1', '8.3', '8.4', '8.5', '8.6'], array_keys(PhpVersions::ALL));
     }
 }
